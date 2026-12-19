@@ -732,12 +732,24 @@ python3 tools/port/tests/mission_openings.py "$GAME" "$DATA" --mission M03 --mis
 
 The movement check samples player coordinates and the mission clock in A New Life. It verifies that the first movement step uses the current input and that a one-poll stick press moves 47 exactly once. Across all six rates on both data sets, 47 ran 501.86–501.88 units in the first second. The clock stayed within one tick of the expected time.
 
-The draw check measures the time from the equip command in M03 to the first frame with the MP7 in hand. The observed frame intervals must overlap the 30 fps reference within one clock tick. The Steam data gave 0.486–0.500 s and the Xbox 360 data gave 0.521–0.533 s. Compare each data set against its own reference.
+The draw check equips the MP7 at 2.5 s in M03 and holsters it at 7 s, after the draw animation finishes. It measures the time from each command to the first frame with the new hand state. Each observed frame interval must overlap its 30 fps reference within one clock tick. Drawing took 0.486–0.500 s with Steam data and 0.521–0.533 s with Xbox 360 data. Holstering took 0.567–0.569 s with both data sets. Before the holster correction it took 0.567 s at 30 fps and 0.517 s at 120 fps.
 
 In the seed 47 hedge replay on both data sets, Vinnie reached the panic room at 22.67 s at 30 and 120 fps. Steam M08's largest idle position difference dropped from 115 to 28 units after stabilizing near-equal path choices.
 
-M03 still shows differences. In Steam seed 47, three idle actors and seven actors under gunfire differed by more than 100 units. The largest gap under gunfire fell from 1,586 to 213 units after correcting the draw timing. Run the opening check with `--mission M03 --seed 23` to reproduce a case where a second guard fired at 120 fps. At 12 s, 47 had 150 health at 30 fps and 106 at 120 fps. Before the draw change he had 130 at 120 fps. Use `--strict` to stop on the first different sample, including animation, player or clock differences.
+M03 still shows differences. In Steam seed 47, three idle actors and seven actors under gunfire differed by more than 100 units. The largest gap under gunfire fell from 1,586 to 213 units after correcting the draw timing. Run the opening check with `--mission M03 --seed 23` to reproduce a case where a second guard fired at 120 fps. Use `--strict` to stop on the first different sample, including animation, player or clock differences.
+
+The player animation and holster changes increased the health gap at 12 s in two of four Steam M03 gunfire replays compared with `dbdf4c6`. In seed 23, 47 had 150 health at 30 fps. At 120 fps his health dropped from 106 to 97. In seed 153, health stayed at 98 at 30 fps and rose from 114 to 120 at 120 fps. The gap narrowed from eight to four points in seed 47 and stayed at twelve in seed 8. Steam M06, M10 and M11 retained 190 health at both rates with seed 47.
 
 In that seed 23 replay, `BodyGuardSentry1` began the run animation at clock tick 3993 at 30 fps and 3976 at 120 fps. The initial animation speed was about 320.5 units/s in both runs. Waiting for the first 34 ticks of a path before running aligned the initial steps, but the routes diverged again and the extra damage remained. That experiment is excluded from the port.
+
+Around 5.9 s in seed 23, the tour guide took a different path around a photographer. By 7 s, when the replay issued the holster command, the guide's positions differed by 301 units. This changed which people blocked the guards near the stairs. Steering changes that reduced this gap worsened other seeds and were excluded.
+
+### Elevator and hatch timing
+
+Instrumented desktop runs with Steam and Xbox 360 data compared 30 and 120 fps. The full NPC elevator countdown in M06, M10 and M11 took 2.000 s at both rates. Previously it took 1.733 s at 30 fps and 1.392 s at 120 fps.
+
+For floor-to-floor travel, the test requested a valid floor through the elevator controller and timed the car from the start of motion to arrival. M10's 3,500-unit climb took 17.9668 s at both rates. M11's 800-unit descent took 8.9326 s at 30 fps and 8.9336 s at 120 fps, one game clock tick apart.
+
+Separate M11 tests triggered the hatch action at tick 1536. The stationary car resumed at tick 5051 at both rates. The moving car resumed at tick 1604 at both rates. Interrupting the climb on the next update released the original car once, including when the player's elevator reference had cleared.
 
 These are deterministic desktop port replays. They do not measure display performance or establish retail parity.

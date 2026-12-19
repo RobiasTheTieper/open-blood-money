@@ -379,15 +379,29 @@
      }
 --- a/engine/geomsextend/zlnkobj.cpp
 +++ b/engine/geomsextend/zlnkobj.cpp
-@@ -1,4 +1,7 @@
+@@ -1,4 +1,8 @@
  #include "engine/system/debugbreak.h"
 +#include "openblood/frameclock.h"
++#include "engine/geomsextend/zplayer.h"
 +#include "openblood/scriptrandom.h"
 +#include "engine/drawing/renderdrawbase.h"
  #include "engine/system/abs.h"
  #include "engine/eventsbase/checkvisible.h"
  #include "engine/geomsextend/zfactoryproducer.h"
-@@ -418,7 +421,8 @@
+@@ -179,8 +183,11 @@
+ 
+ // 0x001b73c8: ZLNKOBJ::LoadSaveAnimations (120 bytes)
+ void ZLNKOBJ::LoadSaveAnimations(ISerializerStream &stream, bool saving) {
+-    for (int i = 0; i < 4; i++)
++    for (int i = 0; i < 4; i++) {
++        if (!saving)
++            m_Model->m_finalPoseTicks[i] = 0;
+         m_Model->m_ActiveAnims[i].LoadSave(stream, saving);
++    }
+ }
+ 
+ // 0x001b7440: ZLNKOBJ::GetAnimCollectionProperty (12 bytes)
+@@ -418,7 +425,8 @@
  
  // 0x001b81b4: ZLNKOBJ::LoadAnimVariationsBuffer (716 bytes)
  const char *ZLNKOBJ::LoadAnimVariationsBuffer(const char *pFileName) {
@@ -397,10 +411,31 @@
      CHUNKFILE *pChunkFile = g_pEngineData->m_pPackedAnims;
      if (!pChunkFile)
          return 0;
-@@ -718,6 +722,11 @@
-                 if (frame > m_Model->m_ActiveAnims[c].endFrame)
-                     m_Model->m_ActiveAnims[c].frame = m_Model->m_ActiveAnims[c].endFrame;
+@@ -711,13 +719,26 @@
+                 continue;
+             if (m_Model->m_ActiveAnims[c].mode & Animation::ePaused)
+                 continue;
+-            if (m_Model->m_ActiveAnims[c].frame < m_Model->m_ActiveAnims[c].endFrame) {
+-                float frame = m_Model->m_ActiveAnims[c].frame
+-                    + m_Model->m_ActiveAnims[c].deltaframe * deltaFrameTime;
+-                m_Model->m_ActiveAnims[c].frame = frame;
+-                if (frame > m_Model->m_ActiveAnims[c].endFrame)
+-                    m_Model->m_ActiveAnims[c].frame = m_Model->m_ActiveAnims[c].endFrame;
++            Animation::ActiveAnimation &clip = m_Model->m_ActiveAnims[c];
++            uint8 &hold = m_Model->m_finalPoseTicks[c];
++            if (clip.frame < clip.endFrame) {
++                const float frame = clip.frame + clip.deltaframe * deltaFrameTime;
++                clip.frame = frame > clip.endFrame ? clip.endFrame : frame;
++                // The player advances every frame. Keep the final pose for
++                // its authored duration even when the last step is short.
++                if (pmode == Animation::eOnce && deltaFrameTime > 0.0f && clip.deltaframe > 0.0f
++                    && frame + clip.deltaframe / 1024.0f > clip.endFrame && IsGeomType<ZPlayer>(this)) {
++                    clip.frame = clip.endFrame;
++                    hold = FinalPoseTicks((frame - clip.endFrame) / clip.deltaframe);
++                }
              } else {
++                if (hold && HoldFinalPose(hold, deltaFrameTime))
++                    continue;
 +                // A one-shot stays on its last pose until the next gameplay
 +                // frame. Off-screen actors already advance in grouped steps.
 +                if (pmode == Animation::eOnce && !ScriptFrameTick()
@@ -409,7 +444,7 @@
                  m_Model->m_ActiveAnims[c].frame = m_Model->m_ActiveAnims[c].frame
                      + m_Model->m_ActiveAnims[c].deltaframe * deltaFrameTime;
              }
-@@ -1203,6 +1212,9 @@
+@@ -1203,6 +1224,9 @@
          if (lOldIndex != eBoneIndexNA)
              m_pMotions2[lNewIndex].m_PackedQuat = pOldMotions2[lOldIndex].m_PackedQuat;
      }
@@ -419,7 +454,15 @@
      m_pBaseGeom->SetPrim(lNewPrim);
      m_pBoneModify->PrimChanged(lNewPrim);
      m_Model->m_Valid = false;
-@@ -1506,7 +1518,9 @@
+@@ -1460,6 +1484,7 @@
+     else
+         blend = pAnimHeader->m_BlendFrames > 8.0f ? pAnimHeader->m_BlendFrames : 8.0f;
+     m_Model->m_ActiveAnims[slot].header = pAnimHeader;
++    m_Model->m_finalPoseTicks[slot] = 0;
+     m_Model->m_ActiveAnims[slot].frame = fStartFrame;
+     m_Model->m_ActiveAnims[slot].startFrame = fStartFrame;
+     m_Model->m_ActiveAnims[slot].endFrame = fEndFrame;
+@@ -1506,7 +1531,9 @@
  Animation::Header *ZLNKOBJ::GetAnimHeaderFromVariation(ZAnimVariationHandle animVariationHandle) const {
      ZAnimVariationHandle handle;
      handle = animVariationHandle;
@@ -430,7 +473,7 @@
  }
  
  // 0x001bb57c: ZLNKOBJ::GetAnimHeaderFromVariation (156 bytes)
-@@ -1810,6 +1824,8 @@
+@@ -1810,6 +1837,8 @@
  
      char *pDataPtr;
      for (int32 nPose = 0; nPose < Count(); nPose++) {
@@ -439,7 +482,7 @@
          char dwPoseID = *pPoseData;
          uint16 dwPoseDataSize = static_cast<uint16>((static_cast<uint8>(pPoseData[3]) << 8) | static_cast<uint8>(pPoseData[2]));
          pDataPtr = pPoseData + 4;
-@@ -1832,7 +1848,7 @@
+@@ -1832,7 +1861,7 @@
          pPoseData = pDataPtr + dwPoseDataSize * 3;
          if (reinterpret_cast<uintptr>(pPoseData) < lStartMetaData)
              return false;
@@ -448,7 +491,7 @@
              return false;
      }
      return true;
-@@ -1848,6 +1864,10 @@
+@@ -1848,6 +1877,10 @@
              if (pSound) {
                  char *pPoseData = pSound->m_pPoseData;
                  if (pPoseData) {
@@ -459,7 +502,7 @@
                      if (!UpdateData(pPoseData))
                          return false;
                      m_fFrameStartTime = g_pSysInterface->RealTime();
-@@ -1923,7 +1943,7 @@
+@@ -1923,7 +1956,7 @@
  // 0x001bc90c: ZPoseModel::~ZPoseModel (52 bytes)
  ZPoseModel::~ZPoseModel() {
      if (m_bLoaded) {
@@ -468,7 +511,7 @@
          m_pPoseKeys = 0;
      }
  }
-@@ -1943,21 +1963,15 @@
+@@ -1943,21 +1976,15 @@
      if (!pPoseKeys)
          return fWeight;
  
@@ -499,7 +542,7 @@
          int8 lModel;
          if (m_dwSize - m_dwIndex >= 4 && m_dwIndex)
              lModel = 2;
-@@ -2023,7 +2037,7 @@
+@@ -2023,7 +2050,7 @@
  // 0x001bcc98: ZPoseModel::DeleteKeys (60 bytes)
  void ZPoseModel::DeleteKeys() {
      if (m_pPoseKeys) {
@@ -508,7 +551,7 @@
          m_pPoseKeys = 0;
      }
      m_bLoaded = false;
-@@ -2048,6 +2062,12 @@
+@@ -2048,6 +2075,12 @@
      }
      if (bLoaded) {
          for (uint32 i = 0; i < m_dwSize; i++) {
@@ -585,7 +628,7 @@
 +            // the animation. Preserve the elapsed lead-in before guards
 +            // can see the weapon, even if those updates have different dt.
 +            if (weapon && fFrameNr > 0.0f && !IsGeomType<ZActor>(m_pActor)) {
-+                const float delay = WeaponRevealDelay(m_drawStartTick, g_pSysInterface->FrameTime.secs);
++                const float delay = WeaponQueueDelay(m_drawStartTick, g_pSysInterface->FrameTime.secs);
 +                if (delay > 0.0f)
 +                    fFrameNr = ZMIN(fFrameNr + pActiveAnim->deltaframe * delay, pActiveAnim->endFrame);
 +            }
@@ -601,7 +644,51 @@
      ZLnkAction::LoadSave(stream, saving);
      ZGEOM *pActor = m_pActor;
      stream.Exchange("pActor", pActor);
-@@ -168,8 +182,17 @@
+@@ -131,7 +145,7 @@
+ }
+ 
+ // 0x001c4744: ZActionPutItem::ZActionPutItem (52 bytes)
+-ZActionPutItem::ZActionPutItem(const uint32 lActionId, ZLNKWHANDS *pActor, ZIKHAND *pHand, Header *pAnimPutItem, Header *pAnimPutWeapon, bool bMirrorLHandAnims) : ZLnkAction(lActionId), m_pActor(pActor), m_pHand(pHand), m_pAnimPutItem(pAnimPutItem), m_pAnimPutWeapon(pAnimPutWeapon), m_bMirrorLHandAnims(bMirrorLHandAnims), m_fHideItemFrame(0.0f), m_pBoneAnim(0) {
++ZActionPutItem::ZActionPutItem(const uint32 lActionId, ZLNKWHANDS *pActor, ZIKHAND *pHand, Header *pAnimPutItem, Header *pAnimPutWeapon, bool bMirrorLHandAnims) : ZLnkAction(lActionId), m_pActor(pActor), m_pHand(pHand), m_pAnimPutItem(pAnimPutItem), m_pAnimPutWeapon(pAnimPutWeapon), m_bMirrorLHandAnims(bMirrorLHandAnims), m_fHideItemFrame(0.0f), m_pBoneAnim(0), m_putStartTick(g_pSysInterface->PreFrameTime.secs) {
+ }
+ 
+ // 0x001c4778: ZActionPutItem::ZActionPutItem (52 bytes)
+@@ -139,9 +153,12 @@
+ // 0x001c47ac: ZActionPutItem::Execute (360 bytes)
+ bool ZActionPutItem::Execute() {
+     ZItem *pItem = m_pHand->GetItem();
++    if (!pItem)
++        return false;
+     ZItemTemplate *pItemTemplate = pItem->GetItemTemplate();
+     Header *pAnim;
+-    if (IsGeomType<ZItemTemplateWeapon>(pItemTemplate))
++    const bool weapon = IsGeomType<ZItemTemplateWeapon>(pItemTemplate);
++    if (weapon)
+         pAnim = m_pAnimPutWeapon;
+     else
+         pAnim = m_pAnimPutItem;
+@@ -156,7 +173,19 @@
+                 m_fHideItemFrame = 0.0f;
+             if (m_fHideItemFrame > 12.5f)
+                 m_fHideItemFrame = 0.0f;
+-            m_pBoneAnim->AddCallBackAlways(12.5f, static_cast<Animation::ActiveAnimation::ActiveAnimCB>(&ZIKLNKOBJ::CallBackLnkActionBone), 0);
++            // The visual hide and the release from the hand share the same
++            // queue delay. Keep the two markers in order on shorter clips.
++            float release = 12.5f;
++            if (weapon && !IsGeomType<ZActor>(m_pActor) && m_pBoneAnim->endFrame >= release) {
++                const float delay = WeaponQueueDelay(m_putStartTick, g_pSysInterface->FrameTime.secs);
++                if (delay > 0.0f) {
++                    const float offset = ZMIN(m_pBoneAnim->deltaframe * delay, m_pBoneAnim->endFrame - release);
++                    release += offset;
++                    if (m_fHideItemFrame > 0.0f)
++                        m_fHideItemFrame += offset;
++                }
++            }
++            m_pBoneAnim->AddCallBackAlways(release, static_cast<Animation::ActiveAnimation::ActiveAnimCB>(&ZIKLNKOBJ::CallBackLnkActionBone), 0);
+         } else {
+             return CallBack();
+         }
+@@ -168,8 +197,17 @@
  
  // 0x001c4914: ZActionPutItem::Update (116 bytes)
  bool ZActionPutItem::Update() {
@@ -619,6 +706,23 @@
          m_pHand->GetItem()->SetState(IS_HIDE, 0);
      }
      return true;
+@@ -178,7 +216,6 @@
+ // 0x001c4988: ZActionPutItem::CallBack (156 bytes)
+ bool ZActionPutItem::CallBack() {
+     ZItem *pItem = m_pHand->GetItem();
+-    pItem->GetRef();
+     if (pItem) {
+         m_pHand->Remove(m_pActor, 0.0f, 0);
+         m_pActor->AttachItemToHand(m_pHand, 0);
+@@ -189,6 +226,8 @@
+ 
+ // 0x001c4a24: ZActionPutItem::LoadSave (220 bytes)
+ void ZActionPutItem::LoadSave(ISerializerStream &stream, bool saving) {
++    if (!saving)
++        m_putStartTick = -1;
+     ZLnkAction::LoadSave(stream, saving);
+     ZGEOM *pActor = m_pActor;
+     stream.Exchange("pActor", pActor);
 --- a/engine/geomsextend/ziklnkobj.cpp
 +++ b/engine/geomsextend/ziklnkobj.cpp
 @@ -1,4 +1,5 @@
@@ -668,12 +772,22 @@
  };
  
  class ZActionPutItem : public ZLnkAction {
-@@ -207,7 +208,7 @@
+@@ -91,6 +92,7 @@
+     bool m_bMirrorLHandAnims; // 0x18
+     float m_fHideItemFrame; // 0x1c
+     ActiveAnimation *m_pBoneAnim; // 0x20
++    int32 m_putStartTick; // transient, no change to the save stream
+ };
+ 
+ class ZActionPickupItem : public ZLnkAction {
+@@ -207,8 +209,8 @@
      float m_fChamberStartTime; // 0x2c
  };
  
 -typedef char check_zactiongetitem_size[(sizeof(void *) != 4 || (sizeof(ZActionGetItem) == 0x24)) ? 1 : -1];
+-typedef char check_zactionputitem_size[(sizeof(void *) != 4 || (sizeof(ZActionPutItem) == 0x24)) ? 1 : -1];
 +typedef char check_zactiongetitem_size[(sizeof(void *) != 4 || (sizeof(ZActionGetItem) == 0x28)) ? 1 : -1];
- typedef char check_zactionputitem_size[(sizeof(void *) != 4 || (sizeof(ZActionPutItem) == 0x24)) ? 1 : -1];
++typedef char check_zactionputitem_size[(sizeof(void *) != 4 || (sizeof(ZActionPutItem) == 0x28)) ? 1 : -1];
  typedef char check_zactionpickupitem_size[(sizeof(void *) != 4 || (sizeof(ZActionPickupItem) == 0x18)) ? 1 : -1];
  typedef char check_zactiondropitem_size[(sizeof(void *) != 4 || (sizeof(ZActionDropItem) == 0x14)) ? 1 : -1];
+ typedef char check_zactionswapitems_size[(sizeof(void *) != 4 || (sizeof(ZActionSwapItems) == 0x18)) ? 1 : -1];

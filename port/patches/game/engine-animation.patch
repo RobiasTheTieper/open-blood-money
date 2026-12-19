@@ -95,6 +95,23 @@
      static ZPoolAllocator s_AnimationCallbackAllocator;
  
      Header *header;                               // 0x00
+@@ -633,6 +637,7 @@
+     ::ZHumanState *m_State;                       // 0x298
+     char *m_StateStore;                           // 0x29c
+     ZBlendBone *m_BlendBones;                     // 0x2a0
++    uint8 m_finalPoseTicks[4] = {}; // transient, one per active animation
+ 
+     static int m_EyePoseId[2][4];
+     static int m_EyePoseIdOk;
+@@ -690,7 +695,7 @@
+ OBM_LAYOUT_CHECK(check_animation_model_m_Bones_offset, ((unsigned int)&((Animation::Model *)0)->m_Bones == 0x294));
+ OBM_LAYOUT_CHECK(check_animation_model_m_State_offset, ((unsigned int)&((Animation::Model *)0)->m_State == 0x298));
+ OBM_LAYOUT_CHECK(check_animation_model_m_BlendBones_offset, ((unsigned int)&((Animation::Model *)0)->m_BlendBones == 0x2a0));
+-typedef char check_animation_model_size[(sizeof(void *) != 4 || (sizeof(Animation::Model) == 0x2a4)) ? 1 : -1];
++typedef char check_animation_model_size[(sizeof(void *) != 4 || (sizeof(Animation::Model) == 0x2a8)) ? 1 : -1];
+ 
+ void CalculateLookAtMatrix(float *m0, const ZBone *pBones, const ZBoneConstraintLookAt *pBoneConstraintLookAt);
+ void PositionJointQuat(ZBoneQuat *bone1, ZBoneQuat *bone2, float angle, float *joint0, float *length, float *sqrlength);
 --- a/engine/animation/streampacker.cpp
 +++ b/engine/animation/streampacker.cpp
 @@ -151,7 +151,7 @@

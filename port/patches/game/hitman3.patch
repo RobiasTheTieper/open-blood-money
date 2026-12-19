@@ -117,14 +117,15 @@
      ZBloodTrail *GetNextElementInTrail();
 --- a/hitman3/characters/hm3actor.cpp
 +++ b/hitman3/characters/hm3actor.cpp
-@@ -1,4 +1,6 @@
+@@ -1,4 +1,7 @@
  #include "engine/geomsextend/zlnkwhandsactions.h"
 +#include "engine/geomsbase/bloodeffects.h"
++#include "openblood/elevatortiming.h"
 +#include "openblood/scriptrandom.h"
  #include "openblood/replaceable.h"
  #include "hitman3/characters/hm3actor.h"
  #include "hitman3/characters/hm3items.h"
-@@ -1586,14 +1586,14 @@
+@@ -1586,14 +1589,14 @@
      } else {
          vaddscalar(vTargetPos, p0, &m0[6], -100.0f);
      }
@@ -142,7 +143,7 @@
          if (offset < 0.0f) {
              offset -= 1.0f;
              error = 140.0f;
-@@ -1928,6 +1929,7 @@
+@@ -1928,6 +1931,7 @@
          EnableDrag(false);
      }
      if (m_iNumVariants) {
@@ -150,7 +151,7 @@
          SetVariantId(GetVariantId() + 1);
          IDraw::Instance().RemoveBaseGeom(m_pBaseGeom, true);
      }
-@@ -1938,6 +1940,7 @@
+@@ -1938,6 +1942,7 @@
      DisablePickupClothes();
      flags.bits.m_bWearingClothes = true;
      if (!flags.bits.m_bIsBodyBag && m_iNumVariants) {
@@ -158,7 +159,7 @@
          SetVariantId(GetVariantId() - 1);
          IDraw::Instance().RemoveBaseGeom(m_pBaseGeom, true);
      }
-@@ -2209,7 +2212,7 @@
+@@ -2209,7 +2214,7 @@
  
  // 0x003717c8: ZHM3Actor::CreateBloodSplatter (876 bytes)
  void ZHM3Actor::CreateBloodSplatter(float *vPos, float *vDir, uint8 lBoneId) {
@@ -167,7 +168,7 @@
          return;
      TScenePropertyID sceneProperty = BS_Runtime::ZMaterialDescriptionDB::Instance().GetScenePropertyId("BloodSplatter");
      REF m_rBloodSplatters = CComRead(g_pEngineData->GetSceneCom(), "rBloodSplatters");
-@@ -2290,7 +2293,7 @@
+@@ -2290,7 +2295,7 @@
  
  // 0x00371d24: ZHM3Actor::ActivateBloodSpurt (512 bytes)
  void ZHM3Actor::ActivateBloodSpurt(uint32 iBoneIndex, const float (&vSpurtDir)[3], const EBloodSpurtType eSpurtType) {
@@ -176,7 +177,7 @@
          return;
      if (!flags2.bits.m_bWantBloodOnHit)
          return;
-@@ -2324,7 +2327,7 @@
+@@ -2324,7 +2329,7 @@
  
  // 0x00371f24: ZHM3Actor::ActivateBloodSpurt (516 bytes)
  void ZHM3Actor::ActivateBloodSpurt(const float (&vLocation)[3], const float (&vSpurtDir)[3], const EBloodSpurtType eSpurtType) {
@@ -185,7 +186,7 @@
          return;
      if (!flags2.bits.m_bWantBloodOnHit)
          return;
-@@ -3587,7 +3587,7 @@
+@@ -3587,7 +3592,7 @@
  
  // 0x00375e28: ZHM3Actor::GetDrawWeaponSpeed (120 bytes)
  float ZHM3Actor::GetDrawWeaponSpeed() {
@@ -194,6 +195,16 @@
      return fSpeed * GetHM3GameData()->GetDifficultySettings().fdrawspeedmultiplier;
  }
  
+@@ -3900,7 +3905,8 @@
+         m_rContainingElevator = 0;
+         return;
+     }
+-    uint8 iTimeStep = static_cast<uint8>(FCeil(g_pSysInterface->DeltaFrameTime * 128.0f));
++    const int iTimeStep = ElevatorTimerTicks(g_pSysInterface->PreFrameTime.secs,
++                                            g_pSysInterface->FrameTime.secs);
+     if (iTimeStep <= flags2.bits.m_iTimeToNextElevatorUpdate && !bForce) {
+         flags2.bits.m_iTimeToNextElevatorUpdate -= iTimeStep;
+         return;
 --- a/hitman3/characters/hm3actormovesets.cpp
 +++ b/hitman3/characters/hm3actormovesets.cpp
 @@ -317,6 +317,10 @@
@@ -409,13 +420,14 @@
      static ZMSG g_msgHitmanAboutToDie;
 --- a/hitman3/characters/zhitman3actions.cpp
 +++ b/hitman3/characters/zhitman3actions.cpp
-@@ -1,4 +1,5 @@
+@@ -1,4 +1,6 @@
  #include "openblood/replaceable.h"
++#include "openblood/elevatortiming.h"
 +#include "hitman3/characters/characterstate.h"
  #include "hitman3/characters/zhitman3actions.h"
  #include "hitman3/characters/zhitman3.h"
  #include "hitman3/characters/zhitman3movement.h"
-@@ -195,7 +196,7 @@
+@@ -195,7 +197,7 @@
  // 0x00334334: ZHitmanActionChangeClothesFromBody::CallBack (1028 bytes)
  bool ZHitmanActionChangeClothesFromBody::CallBack() {
      if (m_nCounter == 0) {
@@ -424,7 +436,7 @@
              m_pHitman->EnableControls();
              return false;
          }
-@@ -206,17 +207,18 @@
+@@ -206,17 +208,18 @@
              CreateNewClothBundle(m_pHitman);
              memset(AccessoryGeoms, 0, sizeof(AccessoryGeoms));
              if (m_pActor->ChkEvents()) {
@@ -446,7 +458,7 @@
                                  pAttach->Detach();
                                  AccessoryGeoms[iAccessoryGeomCount].rGeom = pAttach->GetGeomToAttachRef();
                                  AccessoryGeoms[iAccessoryGeomCount].iBoneId = pAttach->GetBoneID();
-@@ -299,11 +301,7 @@
+@@ -299,11 +302,7 @@
  
  // 0x0033496c: ZHitmanActionChangeClothesFromBundle::CallBack (292 bytes)
  bool ZHitmanActionChangeClothesFromBundle::CallBack() {
@@ -459,7 +471,7 @@
          m_pHitman->EnableControls();
          return false;
      }
-@@ -428,7 +426,9 @@
+@@ -428,7 +427,9 @@
      m_fAnimPrc = 0.0f;
      m_iNrFrames = m_pAnimThrowTighten->m_Frames - 1;
      m_fTimeThrowStart = fTime;
@@ -470,6 +482,95 @@
      m_fTimeThrow = fTime;
      if (!m_bLeftHandThrow) {
          m_pItem = m_pHitman->GetRHandItem();
+@@ -3314,12 +3315,8 @@
+     : ZHitmanAction(lActionId) {
+     m_pHitman = static_cast<ZHitman3 *>(pActor);
+     m_pHatch = pHatch;
+-    REF rCameraGeom = 0;
+-    pHatch->m_pBaseGeom->ParentGroup()->SendCommand(g_pEngineData->RegisterZMsg("GetHatchCameraGeom", 0, 0, 0),
+-        &rCameraGeom, 0);
+-    m_pCameraGeom = ZGEOM::RefToPtr(rCameraGeom);
+-    m_iFrameCounter = 0;
+-    m_bPausedTillTermination = false;
++    m_rPausedElevator = 0;
++    m_pauseStartTick = -1;
+ }
+ 
+ // 0x0033eddc: ZHitmanActionClimbHatch::Execute (660 bytes)
+@@ -3346,9 +3343,11 @@
+     vscalar(v, 10.0f);
+     vadd(v0, v);
+     m_pHitman->SetForcedMatPos(m0, v0);
+-    ZGEOM::RefToPtr(m_pHitman->IsInElevator())->SendCommand(g_pEngineData->RegisterZMsg("PauseElevator", 0, 0, 0), 0, 0);
+-    if (m_pHitman->GetElevatorDeltaY() == 0.0f) {
+-        m_bPausedTillTermination = true;
++    m_rPausedElevator = m_pHitman->IsInElevator();
++    if (ZGEOM *car = ZGEOM::RefToPtr(m_rPausedElevator)) {
++        car->SendCommand(g_pEngineData->RegisterZMsg("PauseElevator", 0, 0, 0), 0, 0);
++        if (m_pHitman->GetElevatorDeltaY() != 0.0f)
++            m_pauseStartTick = g_pSysInterface->FrameTime.secs;
+     }
+     m_pBoneAnim = m_pHitman->ActivateAnimSegment(m_pAnimClimbHatch, ANIMCON_StopMatching, 0.0f, m_pAnimClimbHatch->m_Frames - 1, 1.0f);
+     return true;
+@@ -3356,13 +3355,8 @@
+ 
+ // 0x0033f070: ZHitmanActionClimbHatch::Update (328 bytes)
+ bool ZHitmanActionClimbHatch::Update() {
+-    if (m_iFrameCounter != -1) {
+-        m_iFrameCounter++;
+-    }
+-    if (m_iFrameCounter >= 3 && !m_bPausedTillTermination) {
+-        ZGEOM::RefToPtr(m_pHitman->IsInElevator())->SendCommand(g_pEngineData->RegisterZMsg("UnPauseElevator", 0, 0, 0), 0, 0);
+-        m_iFrameCounter = -1;
+-    }
++    if (ElevatorHatchReady(m_pauseStartTick, g_pSysInterface->FrameTime.secs))
++        ResumeElevator();
+     V3 v0;
+     V3 v1;
+     vset(v0, 0.0f, 0.0f, 0.0f);
+@@ -3381,13 +3375,20 @@
+ // 0x0033f1c8: ZHitmanActionClimbHatch::CallBack (8 bytes)
+ bool ZHitmanActionClimbHatch::CallBack() { return false; }
+ 
++// Leaving the car or interrupting the climb must release the original pause once.
++void ZHitmanActionClimbHatch::ResumeElevator() {
++    REF ref = m_rPausedElevator;
++    m_rPausedElevator = 0;
++    m_pauseStartTick = -1;
++    if (ZGEOM *car = ZGEOM::RefToPtr(ref))
++        car->SendCommand(g_pEngineData->RegisterZMsg("UnPauseElevator", 0, 0, 0), 0, 0);
++}
++
+ // 0x0033f1d0: ZHitmanActionClimbHatch::Terminate (240 bytes)
+ void ZHitmanActionClimbHatch::Terminate() {
+     m_pHitman->m_ActionState.m_bClimbingHatch = false;
+     m_pHitman->SetMovePoolWeight(1.0f);
+-    if (m_bPausedTillTermination) {
+-        ZGEOM::RefToPtr(m_pHitman->IsInElevator())->SendCommand(g_pEngineData->RegisterZMsg("UnPauseElevator", 0, 0, 0), 0, 0);
+-    }
++    ResumeElevator();
+     m_pHitman->CameraControl()->PopCameraMode(ZHM3Camera::eNoCamera);
+     m_pHitman->EnableCollision();
+     m_pHitman->EnableControls();
+@@ -3461,13 +3462,16 @@
+     createmat(mHM, vv, vUp);
+     zmath::vset(&m0[3], 0.0f, 1.0f, 0.0f);
+     mmmul(mHM, m0);
+-    if (m_pCameraGeom) {
++    REF rCameraGeom = 0;
++    m_pHatch->m_pBaseGeom->ParentGroup()->SendCommand(g_pEngineData->RegisterZMsg("GetHatchCameraGeom", 0, 0, 0),
++        &rCameraGeom, 0);
++    if (ZGEOM *camera = ZGEOM::RefToPtr(rCameraGeom)) {
+         V3 v0;
+         V3 v1;
+         vreset(v0);
+         vreset(v1);
+         m_pHatch->GetRootPoint(v0);
+-        m_pCameraGeom->GetRootPoint(v1);
++        camera->GetRootPoint(v1);
+         vsub(m_vCamOffset, v1, v0);
+         return;
+     }
 --- a/hitman3/characters/zhitman3inputcontrol.cpp
 +++ b/hitman3/characters/zhitman3inputcontrol.cpp
 @@ -46,11 +46,6 @@
@@ -1045,12 +1146,86 @@
  }
 --- a/hitman3/characters/zhitman3actions.h
 +++ b/hitman3/characters/zhitman3actions.h
-@@ -1008,7 +1008,7 @@
+@@ -1008,8 +1008,8 @@
  typedef char check_zhitmanactionplayanim_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionPlayAnim) == 0x1c)) ? 1 : -1];
  typedef char check_zhitmanactionsyringe_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionSyringe) == 0x58)) ? 1 : -1];
  typedef char check_zhitmanactiondropdeadbody_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionDropDeadBody) == 0x58)) ? 1 : -1];
 -typedef char check_zhitmanactiongetitem_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionGetItem) == 0x24)) ? 1 : -1];
+-typedef char check_zhitmanactionputitem_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionPutItem) == 0x24)) ? 1 : -1];
 +typedef char check_zhitmanactiongetitem_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionGetItem) == 0x28)) ? 1 : -1];
- typedef char check_zhitmanactionputitem_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionPutItem) == 0x24)) ? 1 : -1];
++typedef char check_zhitmanactionputitem_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionPutItem) == 0x28)) ? 1 : -1];
  typedef char check_zhitmanactionpickupitem_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionPickupItem) == 0x18)) ? 1 : -1];
  typedef char check_zhitmanactiondropitem_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionDropItem) == 0x14)) ? 1 : -1];
+ typedef char check_zhitmanactionswapitems_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionSwapItems) == 0x18)) ? 1 : -1];
+@@ -1306,10 +1306,9 @@
+     ZGEOM *m_pHatch; // 0x10
+     Header *m_pAnimClimbHatch; // 0x14
+     V3 m_vCamOffset; // 0x18
+-    ZGEOM *m_pCameraGeom; // 0x24
+-    int8 m_iFrameCounter; // 0x28
+-    bool m_bPausedTillTermination; // 0x29
+-    unsigned char unknown_02a[0x2];
++    void ResumeElevator();
++    REF m_rPausedElevator;
++    int32 m_pauseStartTick;
+ };
+ 
+ class ZHitmanActionBalconyJump : public ZHitmanAction {
+--- a/hitman3/background/elevator.cpp
++++ b/hitman3/background/elevator.cpp
+@@ -1,5 +1,6 @@
+ #include "engine/geomsextend/zfactoryproducer.h"
+ #include "hitman3/background/elevator.h"
++#include "openblood/elevatortiming.h"
+ #include "hitman3/background/zelevatorbound.h"
+ #include "engine/geomsbase/zparticleemitter.h"
+ #include "engine/geomsbase/zlist.h"
+@@ -462,25 +463,22 @@
+         }
+         GetBaseGeom()->GetPos(CurrentPos);
+         float deltay = m_vDestination[1] - CurrentPos[1];
+-        float fSpeed = m_fSpeed * g_pSysInterface->DeltaFrameTime * 10.0f;
+-        if (ZAbs(deltay) < fSpeed * 3.0f) {
++        const ElevatorStep step = AdvanceElevator(ZAbs(deltay), static_cast<float>(m_iShortDistance),
++                                                  m_fSpeed, g_pSysInterface->DeltaFrameTime);
++        if (step.arrived) {
+             m_eState = ES_ARRIVED;
+             if (g_pGameData && GetHM3GameData()->GetHitman() && GetHM3GameData()->GetHitman()->IsInElevator()) {
+                 SysInput::instance
+                     ->GetNthDevicePtr(SysInput::eGAMECONTROL_TYPE, SysInput::instance->m_iActiveController)
+                     ->StartHaptic(HE_BUMP_SMALL, 0.0f, 1.0f, false);
+             }
+-            fSpeed = deltay;
++            CurrentPos[1] = m_vDestination[1];
+             if (m_iStopSound) {
+                 AddSound(m_iStopSound);
+             }
+-        } else if (ZAbs(deltay) < static_cast<float>(m_iShortDistance)) {
+-            if (deltay > 0.0f) {
+-                fSpeed = fSpeed * 3.0f;
+-            } else {
+-                fSpeed = fSpeed * -3.0f;
+-            }
+-            if (m_bSlowDownBump) {
++        } else {
++            CurrentPos[1] += deltay > 0.0f ? step.distance : -step.distance;
++            if (step.slowing && m_bSlowDownBump) {
+                 if (g_pGameData && GetHM3GameData()->GetHitman() && GetHM3GameData()->GetHitman()->IsInElevator()) {
+                     SysInput::instance
+                         ->GetNthDevicePtr(SysInput::eGAMECONTROL_TYPE, SysInput::instance->m_iActiveController)
+@@ -488,14 +486,7 @@
+                 }
+                 m_bSlowDownBump = false;
+             }
+-        } else {
+-            if (deltay > 0.0f) {
+-                fSpeed = fSpeed * 10.0f;
+-            } else {
+-                fSpeed = fSpeed * -10.0f;
+-            }
+-        }
+-        CurrentPos[1] = CurrentPos[1] + fSpeed;
++        }
+         GetBaseGeom()->SetPos(CurrentPos);
+         break;
+     }

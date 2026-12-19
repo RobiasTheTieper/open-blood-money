@@ -1,4 +1,4 @@
-"""Compare A New Life openings, player movement or an M03 weapon draw against 30 fps."""
+"""Compare A New Life openings, player movement or M03 weapon handling against 30 fps."""
 
 import argparse
 from contextlib import contextmanager
@@ -216,13 +216,23 @@ def check_draw(executable, data, directory, fps):
         if lua('for _, item in ipairs(obm.player.inventory()) do '
                'if item.class == "smg" then return obm.player.equip(item.ref) end end') != [True]:
             raise RuntimeError("Could not equip the MP7")
-        # The right-hand weapon becomes available at the reveal callback.
-        for frame in range(1, fps + 1):
-            request("/step?frames=1")
-            if lua("return obm.player.weapon_state() ~= nil") == [True]:
-                print(f"{fps} fps: MP7 revealed after {frame / fps:.4f} s", flush=True)
-                return frame / fps
-        raise RuntimeError(f"No MP7 in hand after one second at {fps} fps")
+
+        def wait_for_weapon(in_hand):
+            for frame in range(1, fps + 1):
+                request("/step?frames=1")
+                if lua("return obm.player.weapon_state() ~= nil") == [in_hand]:
+                    return frame
+            raise RuntimeError(f"MP7 did not change hands within one second at {fps} fps")
+
+        # Sample both callbacks. Start holstering at the same mission time
+        # as the gunfire replay, well after the draw animation has ended.
+        reveal = wait_for_weapon(True)
+        request(f"/step?frames={7 * fps - equip - reveal}")
+        if lua("return obm.player.holster()") != [True]:
+            raise RuntimeError("Could not holster the MP7")
+        release = wait_for_weapon(False)
+        print(f"{fps} fps: MP7 drawn in {reveal / fps:.4f} s, holstered in {release / fps:.4f} s", flush=True)
+        return reveal / fps, release / fps
 
 
 def main():
@@ -234,7 +244,7 @@ def main():
     mode.add_argument("--idle", action="store_true", help="Stay at spawn and track the jogger and Vinnie")
     parser.add_argument("--fps", type=int, action="append", help="Comparison rate, repeatable (default 120)")
     mode.add_argument("--motion", action="store_true", help="Check per-frame player movement and game time instead")
-    mode.add_argument("--draw", action="store_true", help="Check the time from equipping the MP7 to its reveal in M03")
+    mode.add_argument("--draw", action="store_true", help="Check MP7 draw and holster timing in M03")
     args = parser.parse_args()
     rates = args.fps or [120]
     if any(not 30 < rate <= 240 for rate in rates):
@@ -244,11 +254,12 @@ def main():
         if args.draw:
             reference = check_draw(*session, 30)
             for rate in rates:
-                reveal = check_draw(*session, rate)
+                observed = check_draw(*session, rate)
                 # The event must fall inside both observed frame intervals,
                 # allowing one game clock tick of quantization.
-                if reveal < reference - 1 / 30 - 1 / 1024 or reveal > reference + 1 / rate + 1 / 1024:
-                    raise SystemExit(f"MP7 reveal timing changed at {rate} fps")
+                for event, low, high in zip(("draw", "holster"), reference, observed):
+                    if high < low - 1 / 30 - 1 / 1024 or high > low + 1 / rate + 1 / 1024:
+                        raise SystemExit(f"MP7 {event} timing changed at {rate} fps")
             return
         if args.motion:
             reference, reference_speed = check_motion(*session, 30)

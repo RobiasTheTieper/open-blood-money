@@ -1,4 +1,5 @@
 #include "engine/system/_sdl/frameticks.h"
+#include "openblood/elevatortiming.h"
 #include "openblood/frameclock.h"
 #include "openblood/framedelta.h"
 #include <stdio.h>
@@ -21,15 +22,77 @@ static bool CheckCoefficients(const float *seconds, int count, float frames)
         && fabsf(turns + phase / 65536.0f - frames) <= count / 131072.0f;
 }
 
+static bool CheckElevatorRide(int rate)
+{
+    // A 673-unit trip at speed 2, with a 40-unit approach and a moving
+    // hatch climb starting at one second. Integrate quantized game time.
+    int previous = 0;
+    int paused = 0;
+    float position = 0.0f;
+    for (int frame = 1; frame <= 5 * rate; ++frame) {
+        const int now = frame * 1024 / rate;
+        const int ticks = now - previous;
+        if (previous >= 1024 && !ElevatorHatchReady(1024, previous)) {
+            paused += ticks;
+            previous = now;
+            continue;
+        }
+        const ElevatorStep step = AdvanceElevator(673 - position, 40, 2, ticks / 1024.0f);
+        position += step.distance;
+        const float time = (now - paused) / 1024.0f;
+        const float expected = time <= 3.165f ? 200 * time : 633 + 60 * (time - 3.165f);
+        if (step.arrived)
+            return position == 673 && 673 - expected < 60.0f / 1024 && expected - 673 <= 60 * ticks / 1024.0f
+                && paused >= 68 && paused < 68 + (1024 + rate - 1) / rate;
+        if (fabsf(position - expected) > 0.001f)
+            return false;
+        previous = now;
+    }
+    return false;
+}
+
 int main()
 {
-    // Both the input frame and dispatch frame count toward the draw.
+    // The final player pose lasts 34 game ticks even if the animation
+    // ends partway through a frame. A pause must not consume the hold.
+    unsigned char pose = FinalPoseTicks(-0.5f / 1024);
+    if (pose != 34 || !HoldFinalPose(pose, 8.0f / 1024)
+        || !HoldFinalPose(pose, 0) || pose != 26
+        || !HoldFinalPose(pose, 9.0f / 1024) || HoldFinalPose(pose, 17.0f / 1024)
+        || pose != 0 || FinalPoseTicks(0.1f) != 0)
+        return 1;
+    pose = FinalPoseTicks(13.0f / 1024);
+    if (pose != 21 || HoldFinalPose(pose, 0.1f) || pose != 0)
+        return 1;
+
+    // At speed 2, spend 25 ms cruising for 5 units, then 25 ms
+    // approaching for 1.5 units. A long step can cross both boundaries.
+    const ElevatorStep crossing = AdvanceElevator(45, 40, 2, 0.05f);
+    const ElevatorStep arrival = AdvanceElevator(45, 40, 2, 0.8f);
+    if (crossing.distance != 6.5f || !crossing.slowing || crossing.arrived
+        || arrival.distance != 45 || !arrival.arrived
+        || !AdvanceElevator(1.017578125f, 40, 1, 34.0f / 1024).arrived
+        || AdvanceElevator(1.03f, 40, 1, 34.0f / 1024).arrived
+        || AdvanceElevator(4, 0, 2, 0.1f).distance != 4
+        || AdvanceElevator(45, 40, 2, 0).distance != 0
+        || ElevatorHatchReady(-1, 200) || ElevatorHatchReady(100, 167)
+        || !ElevatorHatchReady(100, 168))
+        return 1;
+
+    // Pausing, resetting and crossing one tick on an uneven frame.
+    // A long step must expire a full byte countdown without wrapping.
+    if (ElevatorTimerTicks(7, 7) != 0 || ElevatorTimerTicks(17, 0) != 0
+        || ElevatorTimerTicks(3, 7) != 0 || ElevatorTimerTicks(7, 9) != 1
+        || ElevatorTimerTicks(9, 24) != 2 || ElevatorTimerTicks(0, 2048) != 256)
+        return 1;
+
+    // Both the input frame and dispatch frame count toward the weapon action.
     // 8 + 26 ticks leaves the same delay as 17 + 17.
-    if (WeaponRevealDelay(100, 100 + 8 + 26) != 34.0f / 1024
-        || WeaponRevealDelay(100, 100 + 17 + 17) != 34.0f / 1024
-        || WeaponRevealDelay(100, 117) != 51.0f / 1024
-        || WeaponRevealDelay(100, 168) != 0 || WeaponRevealDelay(100, 300) != 0
-        || WeaponRevealDelay(-1, 0) != 0 || WeaponRevealDelay(100, 0) != 0)
+    if (WeaponQueueDelay(100, 100 + 8 + 26) != 34.0f / 1024
+        || WeaponQueueDelay(100, 100 + 17 + 17) != 34.0f / 1024
+        || WeaponQueueDelay(100, 117) != 51.0f / 1024
+        || WeaponQueueDelay(100, 168) != 0 || WeaponQueueDelay(100, 300) != 0
+        || WeaponQueueDelay(-1, 0) != 0 || WeaponQueueDelay(100, 0) != 0)
         return 1;
 
     if (FrameDecay(0.99f, 1) != 0.99f || FrameBlend(0.1f, 1) != 0.1f
@@ -41,6 +104,10 @@ int main()
 
     const int rates[] = { 30, 43, 44, 45, 50, 59, 60, 75, 90, 120, 144, 165, 240 };
     for (int rate : rates) {
+        if (!CheckElevatorRide(rate)) {
+            fprintf(stderr, "Elevator ride drifted at %d Hz\n", rate);
+            return 1;
+        }
         float seconds[240];
         for (int i = 0; i < rate; ++i)
             seconds[i] = 1.0f / rate;
@@ -50,8 +117,15 @@ int main()
         }
         FrameTicks clock;
         int elapsed = 0;
+        int elevator = 0;
         for (int frame = 1; frame <= 60 * rate; ++frame) {
+            const int previous = elapsed;
             elapsed += clock.Advance(1.0f / rate);
+            elevator += ElevatorTimerTicks(previous, elapsed);
+            if (elevator != elapsed / 8) {
+                fprintf(stderr, "%d Hz, frame %d: elevator countdown drifted\n", rate, frame);
+                return 1;
+            }
             int expected = frame * 1024 / rate;
             if (elapsed < expected - 1 || elapsed > expected + 1) {
                 fprintf(stderr, "%d Hz, frame %d: got %d ticks, expected %d\n",

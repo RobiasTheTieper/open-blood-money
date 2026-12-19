@@ -8,10 +8,10 @@ bool PS2FrameTick();
 // Signed adjustment to FrameTime.secs for the current 30 Hz interval.
 int GameplayBoundaryTicks();
 
-// A weapon draw crosses two updates before its animation starts. Subtract
+// Drawing and holstering cross two updates before playback starts. Subtract
 // the actual queue time from the original lead-in. Restored actions have
 // no pending timestamp and a busy queue may already have used all of it.
-inline float WeaponRevealDelay(int startTick, int currentTick)
+inline float WeaponQueueDelay(int startTick, int currentTick)
 {
     const int lead = 2 * 1024 / 30;
     if (startTick < 0 || currentTick < startTick || currentTick - startTick >= lead)
@@ -25,6 +25,27 @@ inline float WeaponRevealDelay(int startTick, int currentTick)
 inline bool FrameDeadlineReached(float elapsed, float duration)
 {
     return elapsed >= duration || (elapsed > 0.0f && duration - elapsed < 1.0f / 1024.0f);
+}
+
+// A one-shot showed its last pose for one 30 Hz update. Count that time
+// in game ticks, crediting any part of the step beyond the end marker.
+inline unsigned char FinalPoseTicks(float overshootSeconds)
+{
+    const int duration = 1024 / 30;
+    if (overshootSeconds <= 0.0f)
+        return duration;
+    if (overshootSeconds >= duration / 1024.0f)
+        return 0;
+    return static_cast<unsigned char>(duration - static_cast<int>(overshootSeconds * 1024.0f + 0.5f));
+}
+
+inline bool HoldFinalPose(unsigned char &remaining, float dt)
+{
+    if (dt > 0.0f) {
+        const int ticks = static_cast<int>(dt * 1024.0f + 0.5f);
+        remaining = ticks >= remaining ? 0 : static_cast<unsigned char>(remaining - ticks);
+    }
+    return remaining != 0;
 }
 
 // Steering, collision and the actor following the path must use the
