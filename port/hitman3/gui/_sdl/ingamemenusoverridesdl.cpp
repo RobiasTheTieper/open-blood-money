@@ -1,9 +1,6 @@
-// The action, pickup and drop menus' port behaviour: the key of the menu's action shows
-// in place of the PS2 button picture while the keyboard and mouse are in use, as the PC
-// version's ButtonSymbolChar did, and the button of a non-PlayStation pad. On PC data,
-// whose button picture is a blank key cap, a PlayStation pad's button glyph replaces it.
-// With the PC layout and the keyboard, the key's name goes on that cap (or the scene's
-// wide cap) as on the PC (PortDrawPcKeyCap).
+// The action, pickup and drop menus display the bound key or pad button.
+// With the PC layout the key goes on the scene's key cap (PortDrawPcKeyCap).
+// Controller prompts on PC and Xbox data use the font's icon page.
 // Kept out of the game source (port/overrides.json, docs/development/port/overrides.md).
 #include "engine/geomsextend/zfactoryproducer.h"
 #include "engine/zwindows/winevent.h"
@@ -31,11 +28,14 @@
 #include "engine/system/sysinput.h"
 #include "engine/zwindows/winsys.h"
 #include "engine/zstdlib/ccom.h"
+#include "engine/zstdlib/zstring.h"
 #include "engine/system/_sdl/inputportsdl.h"
 #include "hitman3/gui/_sdl/menuportsdl.h"
 #include "engine/system/_sdl/portoverride.h"
 #include "engine/system/_sdl/pcdata/pcdata.h"
+#include "engine/system/_sdl/pcdata/pcpadglyphs.h"
 #include "hitman3/gui/_sdl/pclayoutsdl.h"
+#include "hitman3/gui/_sdl/pchudsdl.h"
 
 #include <SDL3/SDL.h>
 
@@ -213,15 +213,54 @@ static bool PortDrawPcKeyCap(ZActionMenuFade *pMenu, SPortKeyLabel *pLabel, cons
     return true;
 }
 
+// Resolve the binding once for both the icon and the row's layout. A
+// keyboard key called A must keep the PC key cap even with a pad attached.
+struct SActionPrompt {
+    SPortKeyLabel *label;
+    const char *text;
+    uint32 glyph;
+
+    explicit SActionPrompt(ZActionMenuFade *menu)
+        : label(KeyLabel(menu)), text(label->pszKeyAction ? InputPromptLabel(label->pszKeyAction) : 0), glyph(InputKeyboardPrompts() ? 0 : PcPadLabelGlyph(text))
+    {
+    }
+
+    bool UseIcon() const
+    {
+        return glyph || (!text && label->pszKeyAction && PcDataActive() && g_pGameData);
+    }
+};
+
+// The 360 uses a 10% title-safe inset at 1280x720. With a 32-unit
+// button, the three centres are (144,82), (198,136) and (144,190).
+// Work in HUD coordinates so UI scale still controls the buttons. Keep
+// the group near the left edge on ultrawide displays.
+enum class ActionRow { Drop,
+    Pickup,
+    Action };
+
+static SDL_FPoint ActionRowOffset(const SActionPrompt &prompt, ActionRow row, float x, float y)
+{
+    if (!prompt.UseIcon())
+        return {};
+    float width, height;
+    PortPcHudResolution(&width, &height);
+    const float left = SDL_min(width * 0.10f, 128.0f);
+    const float top = SDL_min(height * 0.10f, 72.0f);
+    const float cx = left + 16.0f + (row == ActionRow::Pickup ? 54.0f : 0.0f);
+    const float cy = top + 10.0f + static_cast<int>(row) * 54.0f;
+    return { cx - 9.0f - x, cy - 7.5f - y };
+}
+
 // Draws the key of the menu's action beside the button picture; false when the
 // picture shows instead.
 static bool PortDrawKeyLabel(ZActionMenuFade *pMenu, ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpace, const float *m0,
-    const float *p0, float *pfWidth)
+    const float *p0, float *pfWidth, const SActionPrompt &prompt)
 {
-    SPortKeyLabel *pLabel = KeyLabel(pMenu);
+    SPortKeyLabel *pLabel = prompt.label;
     if (!pLabel->pszKeyAction || !pMenu->m_pButtonSymbol)
         return false;
-    const char *pszKey = InputPromptLabel(pLabel->pszKeyAction);
+    const char *pszKey = prompt.text;
     // The PC version's key cap.
     if (pszKey && *pszKey && PortDrawPcKeyCap(pMenu, pLabel, pszKey, pDrawBuffer, pCameraSpace, m0, p0)) {
         if (pfWidth)
@@ -230,9 +269,14 @@ static bool PortDrawKeyLabel(ZActionMenuFade *pMenu, ZDrawBuffer *pDrawBuffer, Z
     }
     // PC data: the PS2 button picture is the PC's blank key cap, so the pad
     // button's glyph from the font (pcpadglyphs.h) is drawn in its place.
-    const bool bGlyph = !pszKey && PcDataActive() && g_pGameData;
-    if (bGlyph)
+    const bool bGlyph = prompt.UseIcon();
+    char icon[5] = {};
+    if (prompt.glyph) {
+        UTC4ToUTF8(reinterpret_cast<unsigned char *>(icon), prompt.glyph);
+        pszKey = icon;
+    } else if (bGlyph) {
         pszKey = (g_pGameData->*OBM_PRIVATE(GameDataGetIcon))(pLabel->pszKeyAction, false);
+    }
     if (!pszKey || !*pszKey)
         return false;
     if (!pLabel->pKeyText) {
@@ -264,6 +308,14 @@ static bool PortDrawKeyLabel(ZActionMenuFade *pMenu, ZDrawBuffer *pDrawBuffer, Z
         pLabel->pKeyTextOutline->SetText(pLabel->szKeyText);
     }
     uint8 lAlpha = pMenu->m_pButtonSymbol->GetAlpha();
+    // Give idle prompts a little more contrast over scenery (140 -> 171)
+    // without changing the fully hidden or fully visible states.
+    if (bGlyph)
+        lAlpha = static_cast<uint8>(lAlpha + lAlpha * (255 - lAlpha) / (2 * 255));
+    // The standalone action buttons have more room than inline text.
+    const float size = bGlyph ? 2.0f : 1.0f;
+    V2 scale = { size, size };
+    pLabel->pKeyText->SetScale(scale, false);
     pLabel->pKeyText->SetAlpha(lAlpha);
     pLabel->pKeyTextOutline->SetAlpha(lAlpha);
     if (bGlyph) {
@@ -271,7 +323,7 @@ static bool PortDrawKeyLabel(ZActionMenuFade *pMenu, ZDrawBuffer *pDrawBuffer, Z
         // cap's centre: the picture is 160 by 23 units, and the cap the 18 by 15 at
         // its top left.
         V3 p1;
-        zmath::vset(p1, p0[0] + 9.0f - 8.0f, p0[1] + 7.5f - 8.0f + 13.0f, 0.0f);
+        zmath::vset(p1, p0[0] + 9.0f - 8.0f * size, p0[1] + 7.5f + 5.0f * size, 0.0f);
         pLabel->pKeyText->Draw(pDrawBuffer, pCameraSpace, m0, p1);
         if (pfWidth)
             *pfWidth = 0.0f;
@@ -303,25 +355,24 @@ void ZActionMenuBase::Draw(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpace,
     M33 m1;
     V3 p1;
     mreset(m1);
-    ZStackArrayInsert<42, sActionEntry, float>::iterator it = m_ActionEntrys.begin();
-    if (it) {
-        sActionEntry ActionEntry = *it;
-        if (m_bMenuOpen && m_ActionEntrys.Count() >= 2) {
-            for (; it != m_ActionEntrys.end(); it++) {
-                ActionEntry = *it;
-                ActionEntry.m_pText->Draw(pDrawBuffer, pCameraSpace, m0, ActionEntry.m_v3Position);
-                zmath::vset(p1, ActionEntry.m_v3Position[0] + 1.0f, ActionEntry.m_v3Position[1] + 1.0f, 0.0f);
-                ActionEntry.m_pTextOutline->Draw(pDrawBuffer, pCameraSpace, m0, p1);
-            }
-        } else if (m_ActionEntrys.Count() >= 2) {
-            ActionEntry.m_pText->Draw(pDrawBuffer, pCameraSpace, m0, ActionEntry.m_v3Position);
-            zmath::vset(p1, ActionEntry.m_v3Position[0] + 1.0f, ActionEntry.m_v3Position[1] + 1.0f, 0.0f);
-            ActionEntry.m_pTextOutline->Draw(pDrawBuffer, pCameraSpace, m0, p1);
+    const SActionPrompt prompt(this);
+    const SDL_FPoint offset = ActionRowOffset(prompt, m_bActionMenuThis ? ActionRow::Action : ActionRow::Pickup, m_fXPos, m_fYPos);
+    const float dx = offset.x, dy = offset.y;
+    if (m_ActionEntrys.Count() >= 2) {
+        for (auto it = m_ActionEntrys.begin(); it != m_ActionEntrys.end(); ++it) {
+            const sActionEntry &entry = *it;
+            zmath::vset(p1, entry.m_v3Position[0] + dx, entry.m_v3Position[1] + dy, 0.0f);
+            entry.m_pText->Draw(pDrawBuffer, pCameraSpace, m0, p1);
+            p1[0] += 1.0f;
+            p1[1] += 1.0f;
+            entry.m_pTextOutline->Draw(pDrawBuffer, pCameraSpace, m0, p1);
+            if (!m_bMenuOpen)
+                break;
         }
     }
-    zmath::vset(p1, m_fXPos, m_fYPos, 0.0f);
+    zmath::vset(p1, m_fXPos + dx, m_fYPos + dy, 0.0f);
     float fKeyWidth = 0.0f;
-    if (m_pButtonSymbol && !PortDrawKeyLabel(this, pDrawBuffer, pCameraSpace, m1, p1, &fKeyWidth))
+    if (m_pButtonSymbol && !PortDrawKeyLabel(this, pDrawBuffer, pCameraSpace, m1, p1, &fKeyWidth, prompt))
         m_pButtonSymbol->Draw(pDrawBuffer, pCameraSpace, m1, p1);
     // A key name wider than the picture ("[SPACE]") moves the entries right;
     // with the PC's key caps (width -1) they are 20 to the right, as the PC's
@@ -332,7 +383,7 @@ void ZActionMenuBase::Draw(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpace,
         UpdateAllEntryPos();
     }
     if (m_ActionEntrys.Count() >= 2) {
-        zmath::vset(p1, m_fXPos + 32.0f + m_fAddActionMenuOffsetFromSymbol, m_fYPos + -2.0f + m_lCurrentFocused * 16.0f, 0.0f);
+        zmath::vset(p1, m_fXPos + dx + 32.0f + m_fAddActionMenuOffsetFromSymbol, m_fYPos + dy - 2.0f + m_lCurrentFocused * 16.0f, 0.0f);
         if (m_bMenuOpen)
             m_pFocusBar->Draw(pDrawBuffer, pCameraSpace, m1, p1);
         else if (m_ActionEntrys.Count() > 2)
@@ -396,21 +447,25 @@ void ZDropDisplay::Draw(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpace, co
     if (!m_bDisabled) {
         M33 m1;
         mreset(m1);
+        const SActionPrompt prompt(this);
+        const SDL_FPoint offset = ActionRowOffset(prompt, ActionRow::Drop, m_pButtonPos[0], m_pButtonPos[1]);
         if (m_bDisplayingDrop) {
             // Port: with the PC's key cap the bar and the name are 20 to the
             // right (ZDropDisplay::Init2 PC 0x66a3e0, m_fAddActionMenuOffsetFromSymbol 20).
             const float fCapOffset = PortPcCapShown(this) ? 20.0f : 0.0f;
             V3 pBar;
             V3 pText;
-            zmath::vset(pBar, m_pFocusBarPos[0] + fCapOffset, m_pFocusBarPos[1], m_pFocusBarPos[2]);
-            zmath::vset(pText, m_pTextPos[0] + fCapOffset, m_pTextPos[1], m_pTextPos[2]);
+            zmath::vset(pBar, m_pFocusBarPos[0] + fCapOffset + offset.x, m_pFocusBarPos[1] + offset.y, m_pFocusBarPos[2]);
+            zmath::vset(pText, m_pTextPos[0] + fCapOffset + offset.x, m_pTextPos[1] + offset.y, m_pTextPos[2]);
             m_pFocusBar->Draw(pDrawBuffer, pCameraSpace, m1, pBar);
             m_pText->Draw(pDrawBuffer, pCameraSpace, m1, pText);
             V3 p1;
             zmath::vset(p1, pText[0] + 1.0f, pText[1] + 1.0f);
             m_pTextOutline->Draw(pDrawBuffer, pCameraSpace, m1, p1);
         }
-        if (m_pButtonSymbol && !PortDrawKeyLabel(this, pDrawBuffer, pCameraSpace, m1, m_pButtonPos, 0))
+        V3 button;
+        zmath::vset(button, m_pButtonPos[0] + offset.x, m_pButtonPos[1] + offset.y, m_pButtonPos[2]);
+        if (m_pButtonSymbol && !PortDrawKeyLabel(this, pDrawBuffer, pCameraSpace, m1, button, 0, prompt))
             m_pButtonSymbol->Draw(pDrawBuffer, pCameraSpace, m1, m_pButtonPos);
     }
 }

@@ -5,11 +5,11 @@
 //       Converts the PC member, adds the icon texture, checks that the record
 //       is found under PCPADGLYPH_TEXTURE_ID, that every older texture is
 //       still found under its id, that the texture decodes, and that each of
-//       the five glyphs names it with UVs inside it. With OUT.RGBA, writes
-//       level 0 (512 x 64 RGBA8) there.
+//       the glyphs names it with UVs inside it. With OUT.RGBA, writes
+//       level 0 (512 x 256 RGBA8) there.
 //
 // Build (from the repository root):
-//   clang++ -std=gnu++98 -O2 -fsigned-char -fno-strict-aliasing -fno-exceptions -fno-rtti -nostdinc++ -DNON_MATCHING
+//   clang++ -std=gnu++14 -O2 -fsigned-char -fno-strict-aliasing -fno-exceptions -fno-rtti -nostdinc++ -DNON_MATCHING
 //       -Isrc -Iport tools/port/tests/pc_pad_glyphs_test.cpp port/engine/system/_sdl/pcdata/pcpadglyphs.cpp
 //       port/engine/system/_sdl/pcdata/pctexture.cpp -o build/pc-only/tex/pc_pad_glyphs_test
 
@@ -97,7 +97,42 @@ int main(int argc, char **argv) {
         if (pGlyph->vUV1[0] < 0 || pGlyph->vUV2[0] <= pGlyph->vUV1[0] || pGlyph->vUV2[1] <= pGlyph->vUV1[1])
             return Fail("a glyph's UVs are outside the texture");
     }
-    if (PcPadGlyph(0xe008) || PcPadGlyph('A'))
+    // Already encoded prompts and remapped labels must use the same generated glyphs.
+    if (PcPadLabelGlyph("[A]") != 0xe000 || PcPadLabelGlyph("[B]") != 0xe001 || PcPadLabelGlyph("[X]") != 0xe002 || PcPadLabelGlyph("[Y]") != 0xe003 || PcPadLabelGlyph("[START]") != 0xe00a)
+        return Fail("controller labels no longer match the encoded button characters");
+    static const char *const labels[] = { "[A]", "[B]", "[X]", "[Y]", "[UP]", "[DOWN]", "[LEFT]", "[RIGHT]", "[START]", "[VIEW]", "[LB]", "[RB]", "[LT]", "[RT]", "[LS]", "[RS]", "[L1]", "[R1]", "[L2]", "[R2]", "[L3]", "[R3]" };
+    for (uint32 i = 0; i < sizeof(labels) / sizeof(labels[0]); ++i) {
+        const SGlyph *glyph = PcPadGlyph(PcPadLabelGlyph(labels[i]));
+        if (!glyph || !glyph->bIcon || glyph->rTexture != PCPADGLYPH_TEXTURE_ID || glyph->vUV2[0] <= glyph->vUV1[0] || glyph->vUV2[1] <= glyph->vUV1[1])
+            return Fail("missing controller icon");
+    }
+    // Check the decoded face buttons, including glyphs across a row
+    // boundary. A coloured legend on a black disc reverses this contrast.
+    for (int i = 0; i < 4; ++i) {
+        const SGlyph *glyph = PcPadGlyph(PcPadLabelGlyph(labels[i]));
+        const int x0 = glyph->vUV1[0] * pBlock->usWidth / 128;
+        const int y0 = glyph->vUV1[1] * pBlock->usHeight / 128;
+        const int x1 = glyph->vUV2[0] * pBlock->usWidth / 128;
+        const int y1 = glyph->vUV2[1] * pBlock->usHeight / 128;
+        int ink = 0, cap = 0, opaque = 0;
+        for (int y = y0; y < y1; ++y) {
+            for (int x = x0; x < x1; ++x) {
+                const uint8 *pixel = pPixels + (y * pBlock->usWidth + x) * 4;
+                if (pixel[3] < 240)
+                    continue;
+                ++opaque;
+                if (pixel[0] < 60 && pixel[1] < 60 && pixel[2] < 60)
+                    ++ink;
+                if (pixel[0] > 120 || pixel[1] > 120 || pixel[2] > 120)
+                    ++cap;
+            }
+        }
+        if (!opaque || ink * 10 < opaque || cap * 3 < opaque)
+            return Fail("face button needs a bright cap and dark lettering");
+    }
+    if (PcPadLabelGlyph("[UNKNOWN]") || PcPadLabelGlyph(0))
+        return Fail("unknown control lost its text fallback");
+    if (PcPadGlyph(0xe008) || PcPadGlyph(0xe00b) || PcPadGlyph('A'))
         return Fail("a glyph for a character that is not a pad button");
     if (argc > 2) {
         FILE *pOut = fopen(argv[2], "wb");

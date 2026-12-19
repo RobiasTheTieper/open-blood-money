@@ -1,7 +1,7 @@
 #ifndef OPENBLOOD_PORT_ENGINE_SYSTEM__SDL_PCDATA_PCPADGLYPHS_H
 #define OPENBLOOD_PORT_ENGINE_SYSTEM__SDL_PCDATA_PCPADGLYPHS_H
 
-// The PS2 pad button glyphs for the PC fonts.
+// Controller button glyphs for the PC fonts.
 //
 // ZGameData::GetIcon turns {cross}, {ZW_SELECT} and the other button tags
 // into the private-use characters U+E004 (circle), U+E005 (square), U+E006
@@ -12,12 +12,10 @@
 // nor the page (docs/development/pc-differences/gui-and-input.md), so a
 // prompt draws as a space.
 //
-// In PC-data mode the texture converter adds an icon texture, drawn here from
-// vector shapes in the PS2 icons' style, to every scene's textures, and
-// ZTTFONT::GetCharInfo (zttfontoverridesdl.cpp) answers the five characters
-// with records that have the PS2 fonts' metrics (16 by 16, 13 above the
-// baseline, advance 18) and point at it. U+E008, the PS2's square bullet, is
-// not added: GetIcon gives the PC font's U+2022 for {bullet_square} instead.
+// For PC and Xbox 360 data, ZTTFONT::GetCharInfo resolves supported pad
+// characters through a generated texture first, using PS2 font metrics
+// (16 by 16, 13 above the baseline, advance 18). Standalone HUD buttons
+// draw at twice that size. GetIcon uses U+2022 for {bullet_square} on PC.
 
 #include "openblood/engine_types.h"
 #include <stddef.h>
@@ -33,8 +31,9 @@ enum {
 // Adds the icon texture to a converted texture buffer (PcConvertTextures).
 bool PcPadGlyphsAddTexture(uint8 **ppBuffer, size_t *plSize);
 
-// The icon glyph for uChar, or 0 when it is not one of the five or the port
+// The icon glyph for uChar, or 0 when it is not a supported icon or the port
 // is not running from PC data.
 const SGlyph *PcPadGlyph(uint32 uChar);
+uint32 PcPadLabelGlyph(const char *label);
 
 #endif

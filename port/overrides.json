@@ -68,7 +68,7 @@
       "ZGameData::GetIcon": {
         "port": "port/engine/enginedata/_sdl/gamedataoverridesdl.cpp",
         "source_hash": "eff042d1fbbfc244",
-        "port_hash": "f453ecb63af4fede"
+        "port_hash": "c6f43062fbd3baea"
       },
       "ZGameData::ZStringToUpper": {
         "port": "port/engine/zstdlib/_sdl/zstringoverridesdl.cpp",
@@ -281,7 +281,7 @@
       "ZActionMenuBase::Draw": {
         "port": "port/hitman3/gui/_sdl/ingamemenusoverridesdl.cpp",
         "source_hash": "b1faad196a402cb1",
-        "port_hash": "7a3c316e587bd117"
+        "port_hash": "19a0ac5e7feda965"
       },
       "ZActionMenuBase::ConvertInputRefs": {
         "port": "port/hitman3/gui/_sdl/ingamemenusoverridesdl.cpp",
@@ -306,7 +306,7 @@
       "ZDropDisplay::Draw": {
         "port": "port/hitman3/gui/_sdl/ingamemenusoverridesdl.cpp",
         "source_hash": "5f1cd95663b52fe3",
-        "port_hash": "90713350effaabc2"
+        "port_hash": "2c4ac46c59e38cfe"
       },
       "ZDropDisplay::ConvertInputRefs": {
         "port": "port/hitman3/gui/_sdl/ingamemenusoverridesdl.cpp",
@@ -788,7 +788,7 @@
       "ZTTFONT::GetCharInfo": {
         "port": "port/engine/zwindows/_sdl/zttfontoverridesdl.cpp",
         "source_hash": "149121294108d445",
-        "port_hash": "b84c402d291e69d9"
+        "port_hash": "c105e7623545dad0"
       }
     },
     "src/hitman3/levelcontrol/levelcontrolm05.cpp": {

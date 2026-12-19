@@ -28,6 +28,7 @@
 #include "engine/zstdlib/ccom.h"
 #include "engine/system/_sdl/portoverride.h"
 #include "engine/system/_sdl/pcdata/pcdata.h"
+#include "engine/system/_sdl/pcdata/pcpadglyphs.h"
 #include "engine/system/_sdl/settingssdl.h"
 
 // The copied game code below switches on enums without every value, as the game does.
@@ -63,8 +64,14 @@ const char *ZGameData::GetIcon(const char *pszIcon, bool bUpperCase)
     if (const char *pszKey = InputPromptKeyText(pszIcon))
         return pszKey;
     const char *pszName = InputPromptPadName(pszIcon);
-    if (const char *pszLabel = InputPromptPadLabel(pszName && *pszName ? pszName : pszIcon))
-        return pszLabel;
+    static char szBuffer[5];
+    if (const char *pszLabel = InputPromptPadLabel(pszName && *pszName ? pszName : pszIcon)) {
+        const uint32 glyph = PcPadLabelGlyph(pszLabel);
+        if (!glyph)
+            return pszLabel;
+        UTC4ToUTF8(reinterpret_cast<unsigned char *>(szBuffer), glyph);
+        return szBuffer;
+    }
     if (pszName && strlen(pszName) == 0)
         pszName = pszIcon;
     uint32 eIcon = 0;
@@ -102,7 +109,6 @@ const char *ZGameData::GetIcon(const char *pszIcon, bool bUpperCase)
         return "R1";
     if (!strcasecmp(pszName, "Map"))
         return "L2";
-    static char szBuffer[5];
     if (eIcon) {
         UTC4ToUTF8(reinterpret_cast<unsigned char *>(szBuffer), eIcon);
         return szBuffer;
