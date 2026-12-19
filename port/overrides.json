@@ -1092,7 +1092,7 @@
       "ZHitmanActionThrowItem::Update": {
         "port": "port/hitman3/characters/_sdl/throwoverridesdl.cpp",
         "source_hash": "85e5462c506cfa52",
-        "port_hash": "7e226e94abee0b4b"
+        "port_hash": "b06ea5da8d5e2f96"
       }
     },
     "src/hitman3/camera/hm3cameraconsole.cpp": {

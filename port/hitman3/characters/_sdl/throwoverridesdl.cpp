@@ -27,6 +27,7 @@ bool ZHitmanActionThrowItem::Update()
     // throw off (LT let go, D-down); a throw already under way is called off too
     // when 47's input stops or the state changes.
     const bool bModern = InputModernDrives();
+    const bool coin = !m_bThrown && ZHM3ItemTool::GetHM3Type(m_pItem) == eHM3ItemCoin;
     const bool bActive = m_pHitman->m_bActive;
     const int32 lState = InputModernThrowState();
     bool bCallOff = false;
@@ -34,14 +35,24 @@ bool ZHitmanActionThrowItem::Update()
         bCallOff = !bActive || lState != MODERN_THROW_RELEASE;
     if (!bCallOff && !IsThrowing()) {
         const bool bWind = bModern ? bActive && m_pHitman->m_bThrowItem : m_pHitman->ActionThrowItem();
-        if (bWind || g_pSysInterface->FrameTime == m_fTimeThrowStart) {
+        const bool first = g_pSysInterface->FrameTime == m_fTimeThrowStart;
+        // The key may already be up when the queued action starts.
+        const float lead = first && !bModern ? InputThrowLead(g_pSysInterface->m_bUseGameController ? 0.7f : 0.2f) : 0.0f;
+        m_fTimeThrowStart -= lead;
+        // Include the interval up to release, even if the last held frame
+        // was a long one. The tightening clip and force share this clock.
+        const float elapsed = g_pSysInterface->FrameTime - m_fTimeThrowStart;
+        // The retail press-to-action and last-held samples cost two
+        // updates. Retain their duration at the measured PC reference.
+        const float delay = coin && !bModern ? 2.0f / CoinReferenceRate : 0.0f;
+        const float charge = (elapsed > delay ? elapsed - delay : 0.0f) / (static_cast<float>(m_iNrFrames) * 0.04f);
+        m_fForce = charge < 8191.0f / 8192.0f ? charge : 8191.0f / 8192.0f;
+        if (bWind || (first && lead == 0.0f)) {
             if (m_pHitman->IsOnMovementGuide()) {
                 return false;
             }
-            float fPercent = static_cast<float>(g_pSysInterface->FrameTime - m_fTimeThrowStart) / (static_cast<float>(m_iNrFrames) * 0.04f);
-            m_fAnimPrc = fPercent < 8191.0f / 8192.0f ? fPercent : 8191.0f / 8192.0f;
-            m_fForce = fPercent < 8191.0f / 8192.0f ? fPercent : 8191.0f / 8192.0f;
-            m_pHitman->SetBoneFrameBlend(m_pAnimThrowTighten, fPercent < 8191.0f / 8192.0f ? fPercent : 8191.0f / 8192.0f, 0.0f, false, 0);
+            m_fAnimPrc = m_fForce;
+            m_pHitman->SetBoneFrameBlend(m_pAnimThrowTighten, m_fAnimPrc, 0.0f, false, 0);
             return true;
         }
         bCallOff = bModern && (!bActive || lState != MODERN_THROW_RELEASE);
@@ -69,10 +80,10 @@ bool ZHitmanActionThrowItem::Update()
         if (PortTraceModern())
             SDL_Log("modern throw: release after %.2f s", static_cast<float>(g_pSysInterface->FrameTime - m_fTimeThrowStart));
         V3 v0;
-        // Date the release animation from the input interval's deadline.
-        // On a short first step the rest of that interval still belongs
-        // to the wind-up. The clip and projectile advance by game time.
-        m_fTimeThrow = static_cast<float>(g_pSysInterface->FrameTime) + GameplayBoundaryTicks() / 1024.0f;
+        // The first step with the button up already belongs to the PC
+        // coin release. Other items retain the gameplay interval deadline.
+        m_fTimeThrow = coin ? static_cast<float>(g_pSysInterface->PreFrameTime)
+                            : static_cast<float>(g_pSysInterface->FrameTime) + GameplayBoundaryTicks() / 1024.0f;
         m_fAnimPrc = 0.0f;
         m_bThrowing = true;
         zmath::vset(v0, 0.0f, 0.0f, 1.0f);
@@ -110,10 +121,10 @@ bool ZHitmanActionThrowItem::Update()
         }
     }
     const float elapsed = static_cast<float>(g_pSysInterface->FrameTime - m_fTimeThrow);
-    const float fPercent = (elapsed > 0.0f ? elapsed : 0.0f) / (static_cast<float>(m_iNrFrames) * 0.04f);
-    // Port: keep the 1-frame Verlet throw displacement proportional to dt above
-    // 30 fps so thrown items launch at the same physical velocity as on PS2.
-    const float fForceAdjust = ThrowForceAdjust(g_pSysInterface->DeltaFrameTime, PS2FrameRate());
+    const float duration = static_cast<float>(m_iNrFrames) * 0.04f;
+    const float fPercent = (elapsed > 0.0f ? elapsed : 0.0f) / duration;
+    const float dt = g_pSysInterface->DeltaFrameTime;
+    const float fForceAdjust = coin ? CoinThrowForceAdjust(dt) : ThrowForceAdjust(dt, PS2FrameRate());
     const float fForceMul = m_pItem->GetItemTemplate()->GetItemSize() == ITEMSIZE_LARGE ? 4.5f : 6.5f;
     const float fThrowStrength = m_fForce * fForceMul * fForceAdjust;
     if (m_fThrowReleaseCheckPrc <= fPercent && !m_bThrowCheckedForColi && !m_bItemSlippedInElevator) {
@@ -122,10 +133,18 @@ bool ZHitmanActionThrowItem::Update()
             ReleaseItem(fThrowStrength);
         }
     }
-    if (m_fThrowReleasePrc <= fPercent && !m_bThrown && !m_bItemSlippedInElevator) {
-        ReleaseItem(fThrowStrength);
+    float pose = fPercent < 1.0f ? fPercent : 1.0f;
+    if (!m_bThrown && !m_bItemSlippedInElevator) {
+        // ReleaseItem reads the previously evaluated hand. Sample the last
+        // retail pose before CONTACT once, even if a long step crosses both.
+        const int contact = static_cast<int>(m_fThrowReleasePrc * m_iNrFrames + 0.5f);
+        const float handTime = (contact * CoinReferenceRate / 25) / static_cast<float>(CoinReferenceRate);
+        if (coin && FrameDeadlineReached(elapsed, handTime) && !FrameDeadlineReached(elapsed - dt, handTime))
+            pose = handTime / duration;
+        else if (fPercent >= m_fThrowReleasePrc)
+            ReleaseItem(fThrowStrength);
     }
-    m_pHitman->SetBoneFrameBlend(m_pAnim, fPercent < 1.0f ? fPercent : 1.0f, 0.0f, false, 0);
+    m_pHitman->SetBoneFrameBlend(m_pAnim, pose, 0.0f, false, 0);
     m_pHitman->GetIKBoneMat(m_pHitman->RHandBoneIndex(), m_LastItemRot);
     if (fPercent <= 1.0f) {
         return true;

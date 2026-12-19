@@ -24,6 +24,7 @@
 #include "engine/system/sysinputhaptics.h"
 #include "engine/system/cconfiguration.h"
 #include "openblood/crt.h"
+#include "openblood/frameclock.h"
 #if defined(SDL_PLATFORM_ANDROID)
 #include <jni.h>
 #endif
@@ -2014,6 +2015,33 @@ bool PortTreeFindDigitalControl(const ZActionMapTree *pTree, int device, int *pi
             return true;
     }
     return false;
+}
+
+float InputThrowLead(float gate)
+{
+    if (!Action::instance || !SysInput::instance)
+        return 0.0f;
+    const bool pad = g_pSysInterface->m_bUseGameController;
+    const int device = SysInput::instance->GetPrimaryDevice(pad ? SysInput::eGAMECONTROL_TYPE : SysInput::eKEYBOARD_TYPE);
+    ZActionMapTree *tree = static_cast<ZActionManager *>(Action::instance)->GetMapping("ThrowItem");
+    int control;
+    if (device < 0 || !tree || !PortTreeFindDigitalControl(tree, device, &control))
+        return 0.0f;
+    SysInput::ZDevice *input = SysInput::instance->GetDevice(device);
+    if (!input)
+        return 0.0f;
+    // The threshold comparison and action queue can each take a frame.
+    // Ignore a stale release or a hold that began before the action was
+    // available (for example, while equipping the item).
+    const float queue = 2.0f / 30.0f + 1.0f / 1024.0f;
+    const TIMETYPE edge = input->DigitalHist(control, 0);
+    const float age = g_pSysInterface->RealTime() - edge;
+    const bool down = input->DigitalState(control) != 0;
+    if (age < 0.0f || (!down && age > queue))
+        return 0.0f;
+    const float held = down ? age : static_cast<float>(edge - input->DigitalHist(control, 1));
+    const float lead = held - gate;
+    return lead > 0.0f && lead <= queue ? lead : 0.0f;
 }
 
 bool PortTreeUsesControl(const ZActionMapTree *pTree, int device, int control)

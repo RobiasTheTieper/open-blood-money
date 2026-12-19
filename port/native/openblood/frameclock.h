@@ -15,6 +15,9 @@ int GameplayBoundaryTicks();
 // Start of the current render step, corrected for any time already
 // attributed to the next interval by the previous frame.
 int GameplayStepStartTick();
+// Time beyond the classic ThrowItem hold threshold on the bound device.
+// Used once as the pad timer starts and again as the throw action starts.
+float InputThrowLead(float gate);
 
 // Suspicion and recovery share a countdown. Each inspection applies the
 // duration of the gameplay step that expired it, as in the 30 Hz game.

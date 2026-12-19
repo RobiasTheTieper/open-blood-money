@@ -89,6 +89,16 @@ inline float ScaledPS2Frames(float dt, bool originalRate)
     return originalRate ? 1.0f : dt * 30.0f;
 }
 
+// Steam build 251797 at 144 Hz launched a fully charged coin at about
+// 3100 units/s. The original additive 0.125 displacement gives 3120
+// (65 * (30 + 0.125 * 144)). Keep that speed independent of render dt.
+enum { CoinReferenceRate = 144 };
+
+inline float CoinThrowForceAdjust(float dt)
+{
+    return dt * (30.0f + 0.125f * CoinReferenceRate);
+}
+
 // ZHitmanActionThrowItem computes a 1-frame Verlet displacement. At 30 fps
 // dt * 30 + 0.125 = 1.125 (velocity 33.75/s). Scale proportionally with dt
 // above 30 fps so thrown items match 30 fps velocity and range.

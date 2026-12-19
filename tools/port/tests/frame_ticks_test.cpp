@@ -443,6 +443,9 @@ int main()
     const float testRates[] = { 30.0f, 44.0f, 60.0f, 120.0f, 144.0f, 240.0f };
     for (int i = 0; i < 6; ++i) {
         const float dt = 1.0f / testRates[i];
+        // The small-item multiplier is 6.5 and ReleaseItem scales by 10.
+        if (fabsf(65.0f * CoinThrowForceAdjust(dt) / dt - 3120.0f) > 0.001f)
+            return 1;
         const float vel = ThrowForceAdjust(dt, false) / dt;
         if (fabsf(vel - 33.75f) > 1e-4f)
             return 1;

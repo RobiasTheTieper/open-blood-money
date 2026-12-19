@@ -243,21 +243,22 @@ def check_inventory(executable, data, directory, fps):
     print(f"{fps} fps: inventory selected {item}, gameplay resumed, 74 room effects matched", flush=True)
 
 
-def check_handling(executable, data, directory, fps):
-    def prepare(request, lua, kind):
-        skip = round(0.5 * fps)
-        request(f"/step?frames={skip}")
-        lua("return obm.cutscene.skip()")
-        request(f"/step?frames={2 * fps - skip}")
-        inventory, = lua("return obm.player.inventory()")
-        ref = next(item["ref"] for item in inventory if item["class"] == kind)
-        if lua(f"return obm.player.equip({ref})") != [True]:
-            raise RuntimeError(f"Could not equip {kind}")
-        request(f"/step?frames={fps}")
-        return ref
+def equip_m05(request, lua, fps, kind):
+    skip = round(0.5 * fps)
+    request(f"/step?frames={skip}")
+    lua("return obm.cutscene.skip()")
+    request(f"/step?frames={2 * fps - skip}")
+    inventory, = lua("return obm.player.inventory()")
+    ref = next(item["ref"] for item in inventory if item["class"] == kind)
+    if lua(f"return obm.player.equip({ref})") != [True]:
+        raise RuntimeError(f"Could not equip {kind}")
+    request(f"/step?frames={fps}")
+    return ref
 
+
+def check_handling(executable, data, directory, fps):
     with mission_session(executable, data, directory, fps, 47, "M05", audio=False) as (request, lua):
-        prepare(request, lua, "smg")
+        equip_m05(request, lua, fps, "smg")
         ammo, = lua("return obm.player.weapon_state().magazine")
         if lua("return obm.player.fire()") != [True]:
             raise RuntimeError("Could not fire MP7")
@@ -267,7 +268,7 @@ def check_handling(executable, data, directory, fps):
             raise RuntimeError(f"Expected one round at {fps} fps, fired {ammo - left}")
 
     with mission_session(executable, data, directory, fps, 47, "M05", audio=False) as (request, lua):
-        ref = prepare(request, lua, "sedative")
+        ref = equip_m05(request, lua, fps, "sedative")
         # Hold through full charge. Input ticks and render frames use different clocks.
         request("/input", f"0 {fps * 20} keyboard\n0 {fps * 20} G")
         request(f"/step?frames={2 * fps}")
@@ -291,6 +292,48 @@ def check_handling(executable, data, directory, fps):
             raise RuntimeError("No syringe throw observed")
     print(f"{fps} fps: MP7 direction {x:.6f}, {y:.6f}, {z:.6f}, release {release:.4f}s, range {distance:.2f}", flush=True)
     return (x, y, z), release, distance
+
+
+def check_coin(executable, data, directory, fps, device, key, hold):
+    with mission_session(executable, data, directory, fps, 47, "M05", audio=False) as (request, lua):
+        ref = equip_m05(request, lua, fps, "coin")
+        # Match the level Steam M05 throw from spawn. aim_at measures
+        # height from the player's feet rather than the camera.
+        lua("local p=obm.world.player() return obm.player.aim_at(p.x+p.fx*2000,p.y+173.15,p.z+p.fz*2000)")
+        request(f"/step?frames={fps}")
+        x0, z0 = lua("local p=obm.world.player() return p.x,p.z")
+        request("/input", f"0 {fps * 20} {device}\n0 {fps * 20} {key}")
+        request(f"/step?frames={round(hold * fps)}")
+        lua("obm.dev.clear_input()")
+        request("/input", f"0 {fps * 20} {device}")
+        position = (f"for _,v in ipairs(obm.world.items()) do if v.ref=={ref} "
+                    "then return v.x,v.z,v.owned end end")
+        if not lua(position)[2]:
+            raise RuntimeError("Coin released before end of charge")
+        origin = speed = previous = None
+        for frame in range(1, round(1.2 * fps) + 1):
+            request("/step?frames=1")
+            x, z, held = lua(position)
+            if held:
+                continue
+            if origin is None:
+                origin, release = (x, z), frame
+                pitch, = lua("return obm.camera.get_pose().fy")
+                if abs(pitch) > 0.002:
+                    raise RuntimeError(f"Expected level coin throw, got camera Y {pitch}")
+            if speed is None and frame - release >= round(0.1 * fps):
+                speed = math.dist(origin, (x, z)) * fps / (frame - release)
+            # Ground contact sharply reduces horizontal speed. Stop at
+            # that impact, before the coin can slide or bounce downhill.
+            if speed and math.dist(previous, (x, z)) * fps < speed * 0.5:
+                distance = math.dist((x0, z0), previous)
+                break
+            previous = (x, z)
+        else:
+            raise RuntimeError(f"No coin impact observed for {key} at {fps} fps")
+        print(f"{fps} fps {key} {hold}s: release {release / fps:.4f}s, "
+              f"early speed {speed:.1f}, range {distance:.1f}", flush=True)
+        return release / fps, speed, distance
 
 
 def check_draw(executable, data, directory, fps):
@@ -392,6 +435,7 @@ def main():
     mode.add_argument("--motion", action="store_true", help="Check per-frame player movement and game time instead")
     mode.add_argument("--inventory", action="store_true", help="Check M06 inventory selection, pause and room audio")
     mode.add_argument("--handling", action="store_true", help="Check M05 MP7 recoil and charged syringe throw")
+    mode.add_argument("--coins", action="store_true", help="Check M05 keyboard and pad coin throws")
     mode.add_argument("--draw", action="store_true", help="Check MP7 draw and holster timing in M03")
     mode.add_argument("--fall", action="store_true", help="Check the scripted off-screen fall in M02")
     mode.add_argument("--requiem", action="store_true", help="Check M13 slow motion through two heartbeats")
@@ -404,6 +448,22 @@ def main():
         if args.inventory:
             for rate in [30, *rates]:
                 check_inventory(*session, rate)
+            return
+        if args.coins:
+            # Steam build 251797 at 144 Hz, Rookie. Pad has an extra
+            # half-second gate before the same wind-up begins.
+            for device, key, hold, retail in (("keyboard", "G", 0.5, 702),
+                                              ("pad", "leftstick", 1.0, 702),
+                                              ("keyboard", "G", 2.0, 1330),
+                                              ("pad", "leftstick", 2.0, 1330)):
+                release, speed, distance = check_coin(*session, 30, device, key, hold)
+                if abs(distance - retail) > 0.06 * retail:
+                    raise SystemExit(f"M05 {key} held {hold}s missed Steam range {retail}")
+                for rate in rates:
+                    when, velocity, travel = check_coin(*session, rate, device, key, hold)
+                    if (abs(when - release) > 2 / 30 or abs(velocity - speed) > 0.05 * speed
+                            or abs(travel - retail) > 0.06 * retail):
+                        raise SystemExit(f"M05 coin throw diverged at {rate} fps for {key} held {hold}s")
             return
         if args.handling:
             direction, release, distance = check_handling(*session, 30)
