@@ -5,6 +5,11 @@
 // before any actor updates. Counters advance at its end.
 bool ScriptFrameTick();
 bool PS2FrameTick();
+void BeginGameplayScene();
+unsigned GameplaySceneFrame();
+void HoldTimeScaleUntilBoundary(float scale);
+void TimeScalePulse(float multiplier, float pulse, float retention);
+float TimeScaleActiveSeconds();
 // Signed adjustment to FrameTime.secs for the current 30 Hz interval.
 int GameplayBoundaryTicks();
 

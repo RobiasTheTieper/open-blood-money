@@ -1229,3 +1229,38 @@
          GetBaseGeom()->SetPos(CurrentPos);
          break;
      }
+--- a/hitman3/background/interestpoint.cpp
++++ b/hitman3/background/interestpoint.cpp
+@@ -10,6 +10,7 @@
+ #include "external/j/jamout_hitman3/scriptc/headers/messages/perception.h"
+ #include "engine/geomsextend/zactor.h"
+ #include "openblood/crt.h"
++#include "openblood/frameclock.h"
+ 
+ ZROUTCLASSINFO ZGEOM_InterestPoint_ClassInfo("ZGEOM_InterestPoint", sizeof(ZInterestPoint), 0,
+     "InterestPoint", "ZGEOM", 0, ZEventBase::ROUTCASE_FrameUpdate | ZEventBase::ROUTCASE_Command, 0);
+@@ -53,10 +54,13 @@
+ 
+ // 0x002e7368: ZInterestPoint::FrameUpdate (1248 bytes)
+ void ZInterestPoint::FrameUpdate() {
+-    if (m_bRunning == False)
++    if (m_bRunning == False || !PS2FrameTick() || !m_iEveryNthFrame)
+         return;
+ 
+-    if ((g_pSysInterface->m_lFrameCount + m_iIndex) % m_iEveryNthFrame == 0) {
++    // Stagger the points over elapsed scene intervals. Keep the chance
++    // roll on each original update, even when this point is not due.
++    const bool due = (GameplaySceneFrame() + m_iIndex) % m_iEveryNthFrame == 0;
++    if (due) {
+         V3 v0;
+         m_pBaseGeom->GetWorldPosition(v0);
+         if (30.0f < vdist(v0, m_vPos)) {
+@@ -69,7 +73,7 @@
+             return;
+     }
+ 
+-    if ((g_pSysInterface->m_lFrameCount + m_iIndex) % m_iEveryNthFrame != 0)
++    if (!due)
+         return;
+ 
+     ZEntityTracker::ZResult results[16];

@@ -1,4 +1,5 @@
 #include "engine/drawing/old/_sdl/rendersdl.h"
+#include "openblood/frameclock.h"
 #include "engine/mods/_sdl/worldsurfaces.h"
 #include "engine/drawing/old/_sdl/viewportsdl.h"
 #include "engine/debug/_sdl/debugstats.h"
@@ -145,6 +146,7 @@ bool ZRenderSDL::BeginScene()
     ZRender::BeginScene();
     if (m_bInScene)
         return false;
+    BeginGameplayScene();
     m_bInScene = true;
     if (m_bGpu && GpuFollowWindow(&m_Gpu))
         SetWideScreen(GpuView().bWide);

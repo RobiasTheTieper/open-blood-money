@@ -726,6 +726,7 @@ Run these checks with the desktop port. Set `GAME` to the executable and `DATA` 
 ```sh
 python3 tools/port/tests/mission_timing_test.py "$GAME" "$DATA" --motion --fps 44 --fps 60 --fps 120 --fps 144 --fps 240
 python3 tools/port/tests/mission_timing_test.py "$GAME" "$DATA" --draw --fps 44 --fps 60 --fps 120 --fps 144 --fps 240
+python3 tools/port/tests/mission_timing_test.py "$GAME" "$DATA" --requiem --fps 44 --fps 60 --fps 120 --fps 144 --fps 240
 python3 tools/port/tests/mission_timing_test.py "$GAME" "$DATA" --seed 47 --fps 120
 python3 tools/port/tests/mission_openings.py "$GAME" "$DATA" --mission M03 --mission M08 --extended --fps 120
 ```
@@ -743,6 +744,14 @@ The player animation and holster changes increased the health gap at 12 s in two
 In that seed 23 replay, `BodyGuardSentry1` began the run animation at clock tick 3993 at 30 fps and 3976 at 120 fps. The initial animation speed was about 320.5 units/s in both runs. Waiting for the first 34 ticks of a path before running aligned the initial steps, but the routes diverged again and the extra damage remained. That experiment is excluded from the port.
 
 Around 5.9 s in seed 23, the tour guide took a different path around a photographer. By 7 s, when the replay issued the holster command, the guide's positions differed by 301 units. This changed which people blocked the guards near the stairs. Steering changes that reduced this gap worsened other seeds and were excluded.
+
+### Interest points and Requiem slow motion
+
+Instrumented three-second openings of M02 and M13 recorded the two active points of interest in each mission. M02 originally ran 16 proximity checks at 30 fps and 138 at 240 fps with Steam data. At 30, 44, 60, 120, 144 and 240 fps, both missions now run 16 checks in the same alternating order on both data sets. The checks landed on the same game ticks at 30, 60, 120 and 240 fps. At 44 and 144 fps the largest differences were 22 and 5 ticks in M02 and 5 and 1 ticks in M13.
+
+The `--requiem` check leaves 47 on the table at one health and samples the clock once a second for seven seconds. Before correcting the slow-motion transition, M13 reached tick 677 at three seconds at 30 fps and tick 651 at 240 fps. The first interval now starts at normal speed even when it spans several render frames. All seven samples matched at all six rates on both data sets. The check allows two ticks of rounding error against the 30 fps run. It covers the opening heartbeat cycle with default settings. It does not exercise revival input or the optional Reprisal heartbeat.
+
+In 12-second idle replays with seed 47 at 30 and 120 fps, M02 and M13 retained the same sampled AI states on both data sets. In M13 the priest had the largest position difference at 0.78 units. In M02 the largest gap was `TargetBunny` at 22.03 units with Steam data and 86.91 with Xbox 360 data. Animation differences remained on five Steam and four Xbox 360 actors in M02 and one Xbox 360 actor in M13.
 
 ### Elevator and hatch timing
 

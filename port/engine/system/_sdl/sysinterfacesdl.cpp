@@ -121,6 +121,37 @@ float PS2FrameFraction()
 
 static GameplayCadence s_cadence;
 static int s_boundaryTicks;
+static TimeScaleStep s_timeScale;
+
+void HoldTimeScaleUntilBoundary(float scale)
+{
+    if (!s_cadence.endsFrame) {
+        s_timeScale.heldScale = scale;
+        s_timeScale.remaining = static_cast<float>(s_cadence.BoundaryOffset());
+    }
+}
+
+void TimeScalePulse(float multiplier, float pulse, float retention)
+{
+    s_timeScale.pulseScale = multiplier;
+    s_timeScale.pulse = pulse;
+    s_timeScale.retention = retention;
+}
+
+float TimeScaleActiveSeconds()
+{
+    return s_timeScale.activeSeconds;
+}
+
+void BeginGameplayScene()
+{
+    s_cadence.BeginScene();
+}
+
+unsigned GameplaySceneFrame()
+{
+    return s_cadence.sceneFrame;
+}
 
 int GameplayBoundaryTicks()
 {
@@ -583,8 +614,8 @@ TIMETYPE ZSysInterfaceSDL::StepTime()
     // interval. The very first pass must run before any actor can move.
     s_cadence.Advance(s_fRealFrameSeconds, PS2FrameRate());
     // Instinct mode and Lua time-dilation mods can scale gameplay time.
-    const float scale = m_fTimeMultiplier * PortModTimeScale();
-    m_fActualTimeDelta = scale * s_fRealFrameSeconds;
+    float scale;
+    m_fActualTimeDelta = s_timeScale.Advance(s_fRealFrameSeconds, m_fTimeMultiplier, PortModTimeScale(), scale);
     m_lActualTime += lTimePassed;
     m_fRealPreTime = m_fActualTime;
     m_fRealTimeDelta = m_fActualTimeDelta;
@@ -606,6 +637,7 @@ void ZSysInterfaceSDL::ClearTime()
     m_fActualTime = 0;
     m_frameTicks = FrameTicks();
     s_cadence = GameplayCadence();
+    s_timeScale = TimeScaleStep();
     s_boundaryTicks = 0;
     ResetScriptRandom(m_bSRandDone ? m_lRandSeed : 0);
     m_lActualTime = 0;

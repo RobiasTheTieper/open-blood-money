@@ -35,9 +35,33 @@ private:
 // both run every frame, even when the frame arrives a little early.
 class GameplayCadence {
 public:
-    GameplayCadence() : startsFrame(true), endsFrame(true), m_elapsed(0.0f) {}
+    GameplayCadence() : startsFrame(true), endsFrame(true), sceneFrame(1), m_elapsed(0.0f), m_sceneStarted(false) {}
+
+    // The original scene counter starts at one and stays there during
+    // camera setup. Subsequent draws must not advance gameplay timers.
+    void BeginScene() { m_sceneStarted = true; }
 
     void Advance(float seconds, bool originalRate)
+    {
+        AdvanceInterval(seconds, originalRate);
+        if (m_sceneStarted && endsFrame)
+            ++sceneFrame;
+    }
+
+    // The scheduler runs at the start of an interval, vision at its end.
+    // Both need the timestamp of the same 30 Hz update. A render frame can
+    // straddle the boundary, in which case we have already passed it.
+    double BoundaryOffset() const
+    {
+        return endsFrame ? -m_elapsed : 1.0 / 30.0 - m_elapsed;
+    }
+
+    bool startsFrame;
+    bool endsFrame;
+    unsigned sceneFrame;
+
+private:
+    void AdvanceInterval(float seconds, bool originalRate)
     {
         startsFrame = endsFrame || originalRate;
         if (originalRate) {
@@ -60,19 +84,8 @@ public:
         }
     }
 
-    // The scheduler runs at the start of an interval, vision at its end.
-    // Both need the timestamp of the same 30 Hz update. A render frame can
-    // straddle the boundary, in which case we have already passed it.
-    double BoundaryOffset() const
-    {
-        return endsFrame ? -m_elapsed : 1.0 / 30.0 - m_elapsed;
-    }
-
-    bool startsFrame;
-    bool endsFrame;
-
-private:
     double m_elapsed;
+    bool m_sceneStarted;
 };
 
 #endif

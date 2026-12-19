@@ -9,16 +9,21 @@ static bool CheckCoefficients(const float *seconds, int count, float frames)
 {
     float velocity = 1.0f;
     float amplitude = 0.0f;
+    float pulse = 1.0f;
+    float integral = 0.0f;
     unsigned turns = 0;
     unsigned short phase = 0;
     for (int i = 0; i < count; ++i) {
         const float step = seconds[i] * 30.0f;
         velocity *= FrameDecay(0.99f, step);
         amplitude += (1.0f - amplitude) * FrameBlend(0.1f, step);
+        integral += pulse * step * FrameDecayMean(0.9f, step);
+        pulse *= FrameDecay(0.9f, step);
         turns += AdvanceFramePhase(phase, step);
     }
     return fabsf(velocity - powf(0.99f, frames)) < 2e-5f
         && fabsf(amplitude - (1.0f - powf(0.9f, frames))) < 2e-5f
+        && fabsf(integral - (1.0f - powf(0.9f, frames)) / 0.1f) < 5e-5f
         && fabsf(turns + phase / 65536.0f - frames) <= count / 131072.0f;
 }
 
@@ -49,6 +54,31 @@ static bool CheckElevatorRide(int rate)
         previous = now;
     }
     return false;
+}
+
+static bool CheckTimeScale(const float *seconds, int count)
+{
+    TimeScaleStep scale;
+    scale.heldScale = 1.0f;
+    scale.remaining = 1.0f / 30;
+    float boost = 0.1f;
+    float elapsed = 0.0f;
+    float boundaryScale;
+    for (int i = 0; i < count; ++i) {
+        scale.pulseScale = 0.2f + boost;
+        scale.pulse = boost;
+        scale.retention = 0.9f;
+        elapsed += scale.Advance(seconds[i], scale.pulseScale, 0.5f, boundaryScale);
+        boost *= FrameDecay(0.9f, scale.activeSeconds * 30);
+    }
+    // One normal frame, then two slow frames, all at half mod speed.
+    const float expected = (1.0f + 0.3f + 0.29f) * 0.5f / 30;
+    if (fabsf(elapsed - expected) > 1e-6f || fabsf(boost - 0.081f) > 1e-6f)
+        return false;
+    scale.pulse = boost;
+    // A changed multiplier supersedes the pulse on the next step.
+    return scale.Advance(0.01f, 1.0f, 1.0f, boundaryScale) == 0.01f
+        && boundaryScale == 1.0f && scale.pulse == 0.0f;
 }
 
 int main()
@@ -99,7 +129,10 @@ int main()
         || FrameDecay(0.99f, 0) != 1.0f || FrameBlend(0.1f, 0) != 0.0f)
         return 1;
     const float uneven[] = {1.0f / 120, 1.0f / 40, 0.0f, 1.0f / 15};
-    if (!CheckCoefficients(uneven, 4, 3.0f))
+    const float crossingSteps[] = {0.01f, 0.06f, 0.03f};
+    const float stall[] = {0.1f};
+    if (!CheckCoefficients(uneven, 4, 3.0f) || !CheckTimeScale(uneven, 4)
+        || !CheckTimeScale(crossingSteps, 3) || !CheckTimeScale(stall, 1))
         return 1;
 
     const int rates[] = { 30, 43, 44, 45, 50, 59, 60, 75, 90, 120, 144, 165, 240 };
@@ -149,6 +182,12 @@ int main()
             if (cadence.startsFrame)
                 scheduled = boundary;
             ticks += cadence.endsFrame;
+            if (cadence.sceneFrame != static_cast<unsigned>(ticks > 4 ? ticks - 3 : 1)) {
+                fprintf(stderr, "Scene cadence changed at %d Hz, interval %d\n", rate, ticks);
+                return 1;
+            }
+            if (ticks >= 4)
+                cadence.BeginScene();
             if (cadence.endsFrame && (abs(boundary - scheduled) > 1
                     || abs(boundary - ticks * 1024 / 30) > 1)) {
                 fprintf(stderr, "%d Hz, interval %d: scheduled %d, vision %d\n",

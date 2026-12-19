@@ -1,4 +1,4 @@
-"""Compare A New Life openings, player movement or M03 weapon handling against 30 fps."""
+"""Compare mission openings, movement, weapon handling and slow motion against 30 fps."""
 
 import argparse
 from contextlib import contextmanager
@@ -235,6 +235,22 @@ def check_draw(executable, data, directory, fps):
         return reveal / fps, release / fps
 
 
+def check_requiem(executable, data, directory, fps):
+    # Stay on the table through two heartbeats. The mission clock returns
+    # game ticks divided by 1000, even though a second contains 1024 ticks.
+    with mission_session(executable, data, directory, fps, 47, "M13", audio=False) as (request, lua):
+        samples = []
+        for second in range(1, 8):
+            if request(f"/step?frames={fps}")["frame"] != second * fps:
+                raise RuntimeError(f"Missed Requiem sample at {second} s")
+            clock, health = lua("return obm.mission.game_time(), obm.world.player().health")
+            if health != 1 or not 0 < clock < second / 2:
+                raise RuntimeError(f"Unexpected Requiem state at {second} s: {clock}, {health}")
+            samples.append(round(clock * 1000))
+        print(f"{fps} fps: Requiem game ticks at one-second intervals {samples}", flush=True)
+        return samples
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
@@ -245,12 +261,20 @@ def main():
     parser.add_argument("--fps", type=int, action="append", help="Comparison rate, repeatable (default 120)")
     mode.add_argument("--motion", action="store_true", help="Check per-frame player movement and game time instead")
     mode.add_argument("--draw", action="store_true", help="Check MP7 draw and holster timing in M03")
+    mode.add_argument("--requiem", action="store_true", help="Check M13 slow motion through two heartbeats")
     args = parser.parse_args()
     rates = args.fps or [120]
     if any(not 30 < rate <= 240 for rate in rates):
         parser.error("Comparison rates must be between 31 and 240 fps")
     with tempfile.TemporaryDirectory(prefix="mission-timing-") as directory:
         session = args.executable.resolve(), args.data.resolve(), Path(directory)
+        if args.requiem:
+            reference = check_requiem(*session, 30)
+            for rate in rates:
+                observed = check_requiem(*session, rate)
+                if max(abs(a - b) for a, b in zip(reference, observed)) > 2:
+                    raise SystemExit(f"Requiem clock drifted at {rate} fps")
+            return
         if args.draw:
             reference = check_draw(*session, 30)
             for rate in rates:

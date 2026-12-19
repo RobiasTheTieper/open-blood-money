@@ -64,6 +64,9 @@ void ZHM3LevelControlM13::FrameUpdate()
             pOSD->SetForceHideCrosshair(true);
             pOSD->DrawOSD(false, true, false);
             GetHM3GameData()->SetHitmanCameraToggleAllowed(false);
+            // The first heartbeat changes speed after one original interval.
+            // Preserve the portion of a short opening frame still owed.
+            HoldTimeScaleUntilBoundary(g_pSysInterface->Get_TimeMultiplier());
             g_pSysInterface->Set_TimeMultiplier(0.1f);
             m_bFirstFrame = false;
             GetHM3GameData()->GetMenuElements()->GetXMLGUISystem()->ActivateMenu("CreditsMenu", true);
@@ -104,7 +107,7 @@ void ZHM3LevelControlM13::FrameUpdate()
         hp *= PS2FrameDecay(0.995f);
         hp = hp > 1.0f ? hp : 1.0f;
         float maxHP = pHM->GetMaxHitpoints();
-        m_fHeartBeatBoost *= PS2FrameDecay(0.9f);
+        m_fHeartBeatBoost *= FrameDecay(0.9f, TimeScaleActiveSeconds() * 30.0f);
         float pfValue;
         V3 dir;
         // Port: with Reprisal's vibration (openblood.reprisal_aim), Reprisal's
@@ -125,7 +128,9 @@ void ZHM3LevelControlM13::FrameUpdate()
         const float fBeat = bReprisalBeat ? 1.2f - 0.86667f * fBeatHp / maxHP : (1.0f - hp / maxHP > 0.3f ? 1.0f - hp / maxHP : 0.3f);
         if (fBeat < fFrameTime - m_fLastHeartBeat) {
             const float fBoost = m_fHeartBeatBoost;
-            TriggerHeartBeat(fFrameTime, maxHP, hp);
+            const float beatTime = m_fLastHeartBeat < 0.0f
+                ? fFrameTime + GameplayBoundaryTicks() / 1024.0f : fFrameTime;
+            TriggerHeartBeat(beatTime, maxHP, hp);
             if (bReprisalBeat) {
                 m_fHeartBeatBoost = fBoost;
                 InputRumbleHeartbeat(false);
@@ -140,7 +145,11 @@ void ZHM3LevelControlM13::FrameUpdate()
         }
         if (m_pPF && m_pPFSet) {
             m_pPFSet->SetfPriorityBlend(pfValue);
-            g_pSysInterface->Set_TimeMultiplier((1.0f - pfValue) * 0.1f + 0.2f);
+            const float multiplier = (1.0f - pfValue) * 0.1f + 0.2f;
+            g_pSysInterface->Set_TimeMultiplier(multiplier);
+            // Integrate the unclipped pulse once the next real delta is known.
+            if (m_fHeartBeatBoost > 0.0f && hp + m_fHeartBeatBoost <= maxHP)
+                TimeScalePulse(multiplier, 0.1f * m_fHeartBeatBoost / maxHP, 0.9f);
         }
         v3copy(dir, pHM->GetMoveSpeed());
         if (bTick && vdist(dir, m_vOldDir) > 0.5f) {
