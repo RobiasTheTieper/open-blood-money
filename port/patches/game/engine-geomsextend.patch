@@ -416,7 +416,15 @@
  protected:
 --- a/engine/geomsextend/zitem.cpp
 +++ b/engine/geomsextend/zitem.cpp
-@@ -108,7 +108,7 @@
+@@ -23,6 +23,7 @@
+ #include "engine/eventsbase/checkvisible.h"
+ #include "engine/eventsbase/action.h"
+ #include "engine/system/sysinterface.h"
++#include "openblood/framedelta.h"
+ #include "engine/drawing/renderbase.h"
+ #include "engine/zstdlib/zmath.h"
+ #include "engine/serializerlib/serializerstream.h"
+@@ -108,7 +109,7 @@ ZROUTCLASSINFO ZGROUP_WeaponTest_ClassInfo("ZGROUP_WeaponTest", sizeof(ZWeaponTe
      ZEventBase::ROUTCASE_FrameUpdate | ZEventBase::ROUTCASE_Command, 0);
  ZFactoryProducer<ZWeaponTest> ZWeaponTest_Producer("ZGROUP_WeaponTest", ZGROUP_WeaponTest_ClassInfo);
  ZFactoryProducer<ZWeaponTest> ZWeaponTest_Producer2("WeaponTest", ZGROUP_WeaponTest_ClassInfo);
@@ -425,7 +433,7 @@
  ZPoolAllocator ZItem::s_ItemMemoryAllocator(ZItem::s_ItemMemoryBuffer, sizeof(ZItem::s_ItemMemoryBuffer),
      "ZItem::s_ItemMemoryAllocator", false);
  
-@@ -443,6 +443,23 @@
+@@ -443,6 +444,23 @@ OBM_FN void ZItem::NukeIt() {
  
  // 0x001adb48: ZItem::ZItem (432 bytes)
  // 0x001adcf8: ZItem::ZItem (432 bytes)
@@ -449,7 +457,7 @@
  
  OBM_FN ZItem::ZItem(const char *pName, ZBaseGeom *pBaseGeom)
      : ZGROUP(pName, pBaseGeom) {
-@@ -452,14 +469,10 @@
+@@ -452,14 +470,10 @@ OBM_FN ZItem::ZItem(const char *pName, ZBaseGeom *pBaseGeom)
      m_rItemOwner = 0;
      m_rItemTemplate = 0;
      m_rMain = 0;
@@ -468,7 +476,7 @@
      m_msgSetItemState = g_pEngineData->RegisterZMsg("MSG_ITEMSETSTATE", 0, 0, 0);
      m_msgGetAvailableStates = g_pEngineData->RegisterZMsg("MSG_GETAVAILABLESTATES", 0, 0, 0);
      m_msgSetItem = g_pEngineData->RegisterZMsg("MSG_SetItem", 0, 0, 0);
-@@ -536,19 +549,25 @@
+@@ -536,19 +550,25 @@ OBM_FN bool ZItem::PostLoad(ISerializerStream &stream) {
      for (int32 i = 0; i < count; i++) {
          REF r;
          stream.Exchange("ref", r);
@@ -497,7 +505,7 @@
      }
      return true;
  }
-@@ -561,7 +580,7 @@
+@@ -561,7 +581,7 @@ void ZItem::PostSave(ISerializerStream &stream) {
      int32 count;
      REF ref;
  
@@ -506,7 +514,7 @@
      stream.Exchange("m_pStateRemoveCount", count);
      if (m_pStateRemove) {
          RefRun RRun;
-@@ -573,7 +592,7 @@
+@@ -573,7 +593,7 @@ void ZItem::PostSave(ISerializerStream &stream) {
          }
      }
  
@@ -515,7 +523,7 @@
      stream.Exchange("m_pStateReuseCount", count);
      if (m_pStateReuse) {
          RefRun RRun;
-@@ -585,7 +604,7 @@
+@@ -585,7 +605,7 @@ void ZItem::PostSave(ISerializerStream &stream) {
          }
      }
  
@@ -524,7 +532,7 @@
      stream.Exchange("m_pDeactivateStatesCount", count);
      if (m_pDeactivateStates) {
          RefRun RRun;
-@@ -597,7 +616,7 @@
+@@ -597,7 +617,7 @@ void ZItem::PostSave(ISerializerStream &stream) {
          }
      }
  
@@ -533,7 +541,7 @@
      stream.Exchange("m_pActivateStatesCount", count);
      if (m_pActivateStates) {
          RefRun RRun;
-@@ -1152,7 +1171,9 @@
+@@ -1152,7 +1172,9 @@ int32 ZItem::ClassCommand(ZMSG Msg, void *pData) {
                      } else if (!pItemTemplate->CheckStateExists(static_cast<ITEMSTATE>(m_lCurrentState), pZGeom->Name())) {
                          if (!IsGeomType<ZCAMERA>(pZGeom)
                              || m_lCurrentState != IS_ACTIVATE) {
@@ -544,6 +552,27 @@
                              pZGeom->Delete();
                              m_pStateRemove->RunDelRef(&RRun);
                          }
+@@ -2107,15 +2129,18 @@ void ZItemWeapon::ClassFrameUpdate() {
+         }
+         // Own scope: the original reuses one stack slot for the TIMETYPE
+         // temporaries of this block and of the burst check below.
++        const bool bMuzzleDone = PS2FrameRate()
++            ? (m_fTimeLastShot < g_pSysInterface->PreFrameTime)
++            : (static_cast<float>(g_pSysInterface->FrameTime - m_fTimeLastShot) >= 1.0f / 30.0f);
+         {
+-            if (m_fTimeLastShot < g_pSysInterface->PreFrameTime) {
++            if (bMuzzleDone) {
+                 ZGEOM *pMuzzleLight = ZGEOM::RefToPtr(m_rMuzzleLight);
+                 if (pMuzzleLight && pMuzzleLight->Active()) {
+                     pMuzzleLight->MakeInactive();
+                 }
+             }
+         }
+-        if (!m_lBurstCount && m_fTimeLastShot < g_pSysInterface->PreFrameTime) {
++        if (!m_lBurstCount && bMuzzleDone) {
+             DisableClassCall(ZEventBase::ROUTCASE_FrameUpdate);
+         }
+         if (m_bRequestFireRelease) {
 --- a/engine/geomsextend/zitem.h
 +++ b/engine/geomsextend/zitem.h
 @@ -328,7 +328,11 @@
@@ -783,7 +812,7 @@
  
  TypeID ZLNKWHANDS::m_Id = 0;
  float ZLNKWHANDS::m_fDmgMultFace = 15.0f;
-@@ -801,17 +802,8 @@
+@@ -801,17 +802,8 @@ bool ZLNKWHANDS::UpdateAimTarget() {
              ZItemTemplateWeapon *pRItemTemplate = pRHandItem->GetWeaponTemplate();
              recoil = pRItemTemplate->GetRecoil() * m_fRecoil * 0.1f;
          }
@@ -803,7 +832,7 @@
      }
      if (!IsInCutSequence()) {
          V3 p0;
-@@ -852,8 +844,9 @@
+@@ -852,8 +844,9 @@ bool ZLNKWHANDS::UpdateAimTarget() {
          } else {
              GetAnimationModel()->m_Targets[Animation::eAim].m_Aim.m_Mode = Animation::eAimNormal;
          }
@@ -815,7 +844,7 @@
              GetAnimationModel()->m_ActiveAnims[slot].header = pRecoil;
              GetAnimationModel()->m_ActiveAnims[slot].frame =
                  (1.0f - m_fRecoil) * static_cast<float>(pRecoil->m_Frames - 1);
-@@ -878,7 +871,7 @@
+@@ -878,7 +871,7 @@ Animation::Header *ZLNKWHANDS::GetAimAnim(Animation::Header **pRecoil, uint32 &e
          if (!pLWeapon) {
              break;
          }
@@ -824,7 +853,7 @@
      }
      case WT_SUBMACHINEGUN:
          return 0;
-@@ -931,7 +924,7 @@
+@@ -931,7 +924,7 @@ int32 ZLNKWHANDS::ClassCommand(ZMSG Msg, void *pData) {
          return 0;
      }
      if (Msg == m_msgUseItem) {
@@ -833,7 +862,16 @@
          int32 lType = static_cast<int32>(CComRead(static_cast<CSharedCom *>(pData), "lItemType"));
          if (pItems && pItems->Count()) {
              REF rUseItem1 = pItems->GetRefNr(0);
-@@ -1286,7 +1279,8 @@
+@@ -1262,7 +1255,7 @@ void ZLNKWHANDS::PerformDrop(ZItem *pItem, bool bAddRigidBody, bool bSilent) {
+             pItem->GetRootTM(sVelocity.m_mOldMat, sVelocity.m_vOldPos);
+             mcpy(sVelocity.m_mMat, sVelocity.m_mOldMat);
+             vrand(vrnd);
+-            mrotaxis(5.0f, vrnd[0], vrnd[1], vrnd[2], mRot);
++            mrotaxis(5.0f * ScaledPS2Frames(g_pSysInterface->DeltaFrameTime, PS2FrameRate()), vrnd[0], vrnd[1], vrnd[2], mRot);
+             mmmul(sVelocity.m_mMat, mRot);
+             v3copy(sVelocity.m_vPos, sVelocity.m_vOldPos);
+             sVelocity.m_fTime = 0.018f;
+@@ -1286,7 +1279,8 @@ void ZLNKWHANDS::UseItem(ZItem *pZItem, int32 lType) {
          Items.Add(pZItem->GetRef());
      else
          Items.Add(0);
@@ -1049,3 +1087,63 @@
  typedef char check_zactionpickupitem_size[(sizeof(void *) != 4 || (sizeof(ZActionPickupItem) == 0x18)) ? 1 : -1];
  typedef char check_zactiondropitem_size[(sizeof(void *) != 4 || (sizeof(ZActionDropItem) == 0x14)) ? 1 : -1];
  typedef char check_zactionswapitems_size[(sizeof(void *) != 4 || (sizeof(ZActionSwapItems) == 0x18)) ? 1 : -1];
+--- a/engine/geomsextend/zmovement.cpp
++++ b/engine/geomsextend/zmovement.cpp
+@@ -3,6 +3,7 @@
+ #include "engine/geomsextend/zlnkobj.h"
+ #include "engine/geomsextend/zlnkwhands.h"
+ #include "engine/system/sysinterface.h"
++#include "openblood/framedelta.h"
+ #include "engine/system/abs.h"
+ #include "engine/zstdlib/zmath.h"
+ #include "engine/system/_ps2/dot.h"
+@@ -185,7 +186,10 @@ bool ZMovementBase::CheckMovingSphereCollision(ZSphereImpact *pSphereImpact, con
+         V3 vCurrentFrom;
+         V3 vCurrentTo;
+         v3copy(vCurrentFrom, vFrom);
++        const bool origRate = PS2FrameRate();
+         for (int32 i = 0; i < fNumIters; i++) {
++            V3 vPrevFrom;
++            v3copy(vPrevFrom, vCurrentFrom);
+             vscalar(vStep, vRealSpeed, 1.0f / fNumIters);
+             vadd(vCurrentTo, vCurrentFrom, vStep);
+             bGroundContact |= m_pCollisionBox->MovingSphereCollision(pSphereImpact, vCurrentFrom, vCurrentTo, m_pPlayer->m_vCenterSize, vStep);
+@@ -193,7 +197,13 @@ bool ZMovementBase::CheckMovingSphereCollision(ZSphereImpact *pSphereImpact, con
+             if (vlen2(vStep) < 0.0001220703125f) {
+                 break;
+             }
+-            vadd(vSpeedAcc, vStep);
++            if (origRate) {
++                vadd(vSpeedAcc, vStep);
++            } else {
++                V3 vSubDisp;
++                vsub(vSubDisp, vCurrentTo, vPrevFrom);
++                vadd(vSpeedAcc, vSubDisp);
++            }
+         }
+         v3copy(vTo, vCurrentTo);
+         float fDeltaTime = DeltaTime();
+@@ -815,7 +825,8 @@ void ZMovementGuide::RunGuide(const float *vFrom, float *mTo, float *vTo, float
+     V3 v0;
+     V3 v1;
+     V3 p2;
+-    const float fMaxTurnAngle = DegToRad(10.0f);
++    const float fStep = ScaledPS2Frames(DeltaTime(), PS2FrameRate());
++    const float fMaxTurnAngle = DegToRad(10.0f) * fStep;
+     v3copy(vGroundFrom, vFrom);
+     vGroundFrom[1] -= m_pPlayer->CenterSize()[1];
+     if (vlen2(vSpeed) < 0.0001220703125f) {
+@@ -895,10 +906,11 @@ void ZMovementGuide::RunGuide(const float *vFrom, float *mTo, float *vTo, float
+         vnorm(mTo);
+         m_bOnLadder = true;
+     }
+-    if (vnorm(v0, m_vOffset) < 2.0f) {
++    const float fOffsetStep = 2.0f * fStep;
++    if (vnorm(v0, m_vOffset) < fOffsetStep) {
+         zmath::vset(m_vOffset, 0.0f, 0.0f, 0.0f);
+     } else {
+-        vaddscalar(m_vOffset, v0, -2.0f);
++        vaddscalar(m_vOffset, v0, -fOffsetStep);
+     }
+     vadd(vTo, m_vOffset);
+     vTo[1] += m_pPlayer->CenterSize()[1];

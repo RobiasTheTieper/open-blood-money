@@ -55,7 +55,9 @@ void ZHM3CameraBinocular::UpdatePerturbation(float *vInput)
 // Port copy of ZHM3CameraScope::UpdatePerturbation (src/hitman3/camera/hm3camerascope.cpp, 0x0030d0b8).
 void ZHM3CameraScope::UpdatePerturbation(float *vInput)
 {
-    float fLimit = g_pSysInterface->m_bUseGameController ? 0.7f : 20.0f;
+    // Mouse input is per-frame displacement, so scale the motion threshold by
+    // the frame share; pad input is stick deflection (a rate).
+    float fLimit = g_pSysInterface->m_bUseGameController ? 0.7f : 20.0f * PS2FrameFraction();
     if (fLimit < ZAbs(g_SuperDuperInputVect[0]) || fLimit < ZAbs(g_SuperDuperInputVect[1])) {
         float fInputX = ZAbs(vInput[0] * 0.39999998f);
         float fInputY = ZAbs(vInput[1] / 1.875f);

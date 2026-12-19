@@ -206,7 +206,7 @@
       "ZHM3CameraScope::UpdatePerturbation": {
         "port": "port/hitman3/camera/_sdl/swayoverridesdl.cpp",
         "source_hash": "37ec8cd853263961",
-        "port_hash": "5d3b37abfb75f467"
+        "port_hash": "3eac9320055de244"
       }
     },
     "src/hitman3/characters/zhitman3inputcontrol.cpp": {
@@ -240,7 +240,7 @@
       "ZHitman3ControlBase::SetTurn": {
         "port": "port/hitman3/characters/_sdl/movementoverridesdl.cpp",
         "source_hash": "756db2dae3115663",
-        "port_hash": "0dbb7e2cd7a94eed"
+        "port_hash": "430f40e14f795dbb"
       },
       "ZHitman3ControlMouseStrafe::UpdateTurn": {
         "port": "port/hitman3/characters/_sdl/mouseturnoverridesdl.cpp",
@@ -574,7 +574,7 @@
       "CRagdoll2::Move": {
         "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
         "source_hash": "9decaccf88a0d990",
-        "port_hash": "a95bdb23083e2449"
+        "port_hash": "21622e1a460881a8"
       },
       "ZRagdollContainer::ZRagdollContainer": {
         "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
@@ -596,7 +596,7 @@
       "ConstrainedParticleSystem::MoveRagdoll": {
         "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
         "source_hash": "db24e149ba4ecc87",
-        "port_hash": "d5ec7df2552517fe"
+        "port_hash": "6a32d508c6af9558"
       }
     },
     "src/engine/fysix/rigidbody.cpp": {
@@ -618,7 +618,7 @@
       "CRigidBody::FrameUpdate": {
         "port": "port/engine/fysix/_sdl/rigidbodyoverridesdl.cpp",
         "source_hash": "2532aec420d7b4f2",
-        "port_hash": "aa7dcafdc4a8a8b6"
+        "port_hash": "a6528ba8cbd3a854"
       },
       "CRigidBody::Move": {
         "port": "port/engine/fysix/_sdl/rigidbodyoverridesdl.cpp",
@@ -1092,7 +1092,7 @@
       "ZHitmanActionThrowItem::Update": {
         "port": "port/hitman3/characters/_sdl/throwoverridesdl.cpp",
         "source_hash": "85e5462c506cfa52",
-        "port_hash": "7fbbe3a5a26e9b44"
+        "port_hash": "5e71c6048295f5da"
       }
     },
     "src/hitman3/camera/hm3cameraconsole.cpp": {

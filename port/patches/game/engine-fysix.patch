@@ -436,3 +436,71 @@
 +    float fMaxLength = dt * 2000.0f;
      vscalar(vGroundOffset, ZMIN(fLength, fMaxLength));
  }
+--- a/engine/fysix/shatter.cpp
++++ b/engine/fysix/shatter.cpp
+@@ -10,6 +10,7 @@
+ #include "engine/geomsbase/zroom.h"
+ #include "engine/geomsextend/allocmany.h"
+ #include "engine/system/sysinterface.h"
++#include "openblood/framedelta.h"
+ #include "engine/fysix/fysix_vector.h"
+ #include "engine/geomsextend/zitem.h"
+ #include "hitman3/characters/hm3actor.h"
+@@ -302,16 +303,17 @@ void ZShatter::HandleHit(const SHitInfo *pData) {
+     if (!PrepareShards(pShardsGroup, m_lShards, &Leftovers))
+         return;
+     const float dt = g_pSysInterface->DeltaFrameTime;
++    const bool origRate = PS2FrameRate();
+     SRigidBodyVelocity vel;
+     mreset(vel.m_mMat);
+     mreset(vel.m_mOldMat);
+     vset(vel.m_vOldPos, 0.0f, 0.0f, 0.0f);
+     vnorm(vel.m_vPos, pData->pColi->ln);
+-    vscalar(vel.m_vPos, (dt * 980.0f - 2.5f) * impact);
++    vscalar(vel.m_vPos, (origRate ? (dt * 980.0f - 2.5f) : (dt * 905.0f)) * impact);
+     SExplosion explo;
+     explo.strength = 1.0f;
+     v3copy(explo.poi, pData->pColi->cp);
+-    explo.strength = (dt * 9.0f + 0.03f) * impact;
++    explo.strength = (origRate ? (dt * 9.0f + 0.03f) : 0.33f) * impact;
+     if (m_rSound)
+         GetBaseGeom()->Parent()->AddSound3d(GetBaseGeom()->BaseGeom()->m_mMat,
+             GetBaseGeom()->BaseGeom()->m_vPos, m_rSound, eAudioEvent_DISTRACTION,
+@@ -335,14 +337,15 @@ void ZShatter::HandleCollision(const COLI *pData) {
+     SRigidBodyVelocity vel;
+     mreset(vel.m_mMat);
+     mreset(vel.m_mOldMat);
+-    vreset(vel.m_vOldPos);
+-    v3copy(vel.m_vPos, pData->lp);
+     const float dt = g_pSysInterface->DeltaFrameTime;
++    const bool origRate = PS2FrameRate();
++    vreset(vel.m_vOldPos);
++    vscalar(vel.m_vPos, pData->lp, ScaledPS2Frames(dt, origRate));
+     SExplosion explo;
+     explo.strength = 1.0f;
+     v3copy(explo.poi, pData->cp);
+     vaddscalar(explo.poi, pData->ln, 2.0f);
+-    explo.strength = (dt * 0.085f + 0.0003f) * (pData->t - m_fEnergy);
++    explo.strength = (origRate ? (dt * 0.085f + 0.0003f) : 0.0031333334f) * (pData->t - m_fEnergy);
+     if (ref_cast<ZGEOM>(pData->ColiRef)) {
+         if (g_pSysInterface->m_pSoundDll) {
+             int32 lResourceIdx;
+@@ -388,13 +391,15 @@ void ZShatter::HandleExplosion(const SExplosion *pData) {
+     dir[2] = pos[2] - explo.poi[2];
+     const float len = vnorm(dir);
+     const float dt = g_pSysInterface->DeltaFrameTime;
++    const bool origRate = PS2FrameRate();
++    const float fScale = ScaledPS2Frames(dt, origRate);
+     SRigidBodyVelocity vel;
+     mreset(vel.m_mMat);
+     mreset(vel.m_mOldMat);
+     vreset(vel.m_vOldPos);
+-    explo.strength = (len * -0.0078f + 5.39f) * explo.strength * (dt * 80.0f + 0.5f);
+-    v3copy(vel.m_vPos, dir);
+-    ActivateShards(pShardsGroup, &vel, &explo, 200.0f / len, &lo);
++    explo.strength = (len * -0.0078f + 5.39f) * explo.strength * (origRate ? (dt * 80.0f + 0.5f) : 3.1666667f);
++    vscalar(vel.m_vPos, dir, fScale);
++    ActivateShards(pShardsGroup, &vel, &explo, (200.0f / len) * fScale, &lo);
+ }
+ 
+ // 0x0024ef24: ZShatter::PrepareShards (376 bytes)

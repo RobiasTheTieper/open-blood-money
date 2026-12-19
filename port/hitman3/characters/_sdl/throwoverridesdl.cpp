@@ -12,6 +12,7 @@
 #include "engine/globals/globals.h"
 #include "engine/system/_sdl/inputportsdl.h"
 #include "engine/system/_sdl/sysinputsdl.h"
+#include "openblood/framedelta.h"
 #include <SDL3/SDL.h>
 
 // Port copy of 0x00334fe0: ZHitmanActionThrowItem::Update (1496 bytes) (src/hitman3/characters/zhitman3actions.cpp)
@@ -105,7 +106,9 @@ bool ZHitmanActionThrowItem::Update()
         }
     }
     const float fPercent = static_cast<float>(g_pSysInterface->FrameTime - m_fTimeThrow) / (static_cast<float>(m_iNrFrames) * 0.04f);
-    const float fForceAdjust = g_pSysInterface->DeltaFrameTime * 30.0f + 0.125f;
+    // Port: keep the 1-frame Verlet throw displacement proportional to dt above
+    // 30 fps so thrown items launch at the same physical velocity as on PS2.
+    const float fForceAdjust = ThrowForceAdjust(g_pSysInterface->DeltaFrameTime, PS2FrameRate());
     const float fForceMul = m_pItem->GetItemTemplate()->GetItemSize() == ITEMSIZE_LARGE ? 4.5f : 6.5f;
     const float fThrowStrength = m_fForce * fForceMul * fForceAdjust;
     if (m_fThrowReleaseCheckPrc <= fPercent && !m_bThrowCheckedForColi && !m_bItemSlippedInElevator) {

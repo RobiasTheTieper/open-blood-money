@@ -198,8 +198,15 @@ void ZHitman3ControlBase::SetTurn(V2 &vTurn)
         vScale[0] *= GAMEPAD_RECOIL_SCALE;
         vScale[1] *= GAMEPAD_RECOIL_SCALE;
     }
-    GetHM3GameData()->GetHitman()->AddRecoil(vTurn, vScale);
+    // Port: recoil is already scaled by elapsed time in ZHM3ItemWeapon::GetRecoil.
+    // Apply it after SetTurn so gamepad stick fraction and sensitivity do not
+    // scale recoil down at high frame rates.
+    V2 vRecoil = { 0.0f, 0.0f };
+    GetHM3GameData()->GetHitman()->AddRecoil(vRecoil, vScale);
     m_pControl->SetTurn(vTurn);
+    m_pControl->m_vTurn[0] += vRecoil[0] * m_pControl->m_vTurnMultiplier[0];
+    m_pControl->m_vTurn[1] += vRecoil[1] * m_pControl->m_vTurnMultiplier[1];
+    v2add(vTurn, vRecoil);
     if (s_fOtherStrafeTurn != 0.0f)
         AddOtherStrafeTurn(this, m_pControl, vTurn);
     float fTurnSpeed = ZAbs(vTurn[0]);

@@ -393,32 +393,33 @@ void CRigidBody::FrameUpdate()
     // Port: the PS2 averages the speed once a frame, and Move's speed is the
     // distance of a step over its length squared, so it grows with the frame
     // rate. Above 30 frames a second the sample is scaled back to a 1/30 s frame
-    // and the average decays by 0.925 per 1/30 s, so it settles where the PS2's
-    // does. The body rests after 17 PS2 frames (0.57 s) of little energy change,
-    // which the PS2 measures per frame: the change allowed per frame shrinks
-    // with the frame, and the count steps once per 1/30 s.
-    const float fFraction = PS2FrameFraction();
+    // using the scaled physics step and decays by 0.925 per 1/30 s, so it settles
+    // where the PS2's does. The rest check compares kinetic energy once per 1/30 s
+    // so sub-frame jitter does not reset m_iStopCount.
+    const float fFrames = fTimeStep * 30.0f;
     if (PS2FrameRate()) {
         m_fWeightedSpeed *= 0.925f;
         m_fWeightedSpeed += fSpeed;
-    } else {
-        const float fDecay = PS2FrameDecay(0.925f);
-        m_fWeightedSpeed = m_fWeightedSpeed * fDecay + fSpeed * fFraction * ((1.0f - fDecay) / (1.0f - 0.925f));
+    } else if (fFrames > 0.0f) {
+        const float fDecay = FrameDecay(0.925f, fFrames);
+        m_fWeightedSpeed = m_fWeightedSpeed * fDecay + fSpeed * fFrames * ((1.0f - fDecay) / (1.0f - 0.925f));
     }
-    const float nrg = KineticEnergy(0);
-    if (ZAbs(m_fLastNrg - nrg) < 0.05f * fFraction) {
-        if (nrg < 2.0f) {
-            if (PS2FrameTick() && ++m_iStopCount >= 17) {
-                m_Status &= ~RIGIDBODY_Enabled;
-                PhysicsTraceCount(PHYSICS_TRACE_RIGIDBODY_REST);
+    if (PS2FrameTick()) {
+        const float nrg = KineticEnergy(0);
+        if (ZAbs(m_fLastNrg - nrg) < 0.05f) {
+            if (nrg < 2.0f) {
+                if (++m_iStopCount >= 17) {
+                    m_Status &= ~RIGIDBODY_Enabled;
+                    PhysicsTraceCount(PHYSICS_TRACE_RIGIDBODY_REST);
+                }
+            } else {
+                m_iStopCount = 0;
             }
         } else {
             m_iStopCount = 0;
         }
-    } else {
-        m_iStopCount = 0;
+        m_fLastNrg = nrg;
     }
-    m_fLastNrg = nrg;
     if (!Activated() || m_fWeightedSpeed < m_fThreshold)
         DisableRemove(false);
     m_fThreshold *= powf(1.002f, fTimeStep / 0.05f);

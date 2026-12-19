@@ -82,6 +82,38 @@ inline unsigned AdvanceFramePhase(unsigned short &phase, float frames)
     return elapsed >> 16;
 }
 
+// Convert a gameplay delta (seconds) into 1/30 s reference frames, keeping the
+// exact literal 1.0 step when running at the original 30 fps cap.
+inline float ScaledPS2Frames(float dt, bool originalRate)
+{
+    return originalRate ? 1.0f : dt * 30.0f;
+}
+
+// ZHitmanActionThrowItem computes a 1-frame Verlet displacement. At 30 fps
+// dt * 30 + 0.125 = 1.125 (velocity 33.75/s). Scale proportionally with dt
+// above 30 fps so thrown items match 30 fps velocity and range.
+inline float ThrowForceAdjust(float dt, bool originalRate)
+{
+    return originalRate ? dt * 30.0f + 0.125f : dt * 33.75f;
+}
+
+// Per-frame fraction of a 0.5-decaying recoil kick so the sum across any
+// subdivision of a 1/30 s frame equals the single 30 fps kick.
+inline float RecoilStepScale(float frames)
+{
+    return frames * FrameDecayMean(0.5f, frames);
+}
+
+// Ragdoll water drag retained 0.9 per substep at 30 fps with 2 substeps
+// (0.9^2 per 1/30 s). Keep the same drag per second for any dt and substep count.
+inline float RagdollWaterRetention(float dt, int subSteps, bool originalRate)
+{
+    if (originalRate && subSteps == 2)
+        return 0.9f;
+    return powf(0.9f, dt * 60.0f / static_cast<float>(subSteps));
+}
+
+bool PS2FrameRate();
 float PS2FrameFraction();
 float PS2FrameDecay(float factor);
 float PS2FrameLerp(float weight);

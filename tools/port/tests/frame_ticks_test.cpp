@@ -433,5 +433,56 @@ int main()
         return 1;
     clock.Advance(0.75f / 1024);
     clock = FrameTicks();
-    return clock.Advance(0.25f / 1024) != 0;
+    if (clock.Advance(0.25f / 1024) != 0)
+        return 1;
+
+    // Throw force keeps the 30 fps Verlet launch velocity (33.75/s) at every rate.
+    const float throw30 = ThrowForceAdjust(1.0f / 30.0f, true);
+    if (fabsf(throw30 - 1.125f) > 1e-6f)
+        return 1;
+    const float testRates[] = { 30.0f, 44.0f, 60.0f, 120.0f, 144.0f, 240.0f };
+    for (int i = 0; i < 6; ++i) {
+        const float dt = 1.0f / testRates[i];
+        const float vel = ThrowForceAdjust(dt, false) / dt;
+        if (fabsf(vel - 33.75f) > 1e-4f)
+            return 1;
+    }
+
+    // Continuous recoil integrates to the exact 30 fps kick per 1/30 s and overall.
+    if (RecoilStepScale(1.0f) != 1.0f)
+        return 1;
+    for (int sub = 1; sub <= 8; ++sub) {
+        const float f = 1.0f / sub;
+        float val = 1.0f;
+        float kick = 0.0f;
+        for (int k = 0; k < sub; ++k) {
+            kick += val * RecoilStepScale(f);
+            val *= FrameDecay(0.5f, f);
+        }
+        if (fabsf(kick - 1.0f) > 1e-5f || fabsf(val - 0.5f) > 1e-5f)
+            return 1;
+    }
+
+    // Ragdoll water drag retains 0.9^2 per 1/30 s across rates and substep counts.
+    if (RagdollWaterRetention(1.0f / 30.0f, 2, true) != 0.9f)
+        return 1;
+    for (int subSteps = 2; subSteps <= 4; ++subSteps) {
+        for (int mult = 1; mult <= 8; ++mult) {
+            const float dt = 1.0f / (30.0f * mult);
+            const float r = RagdollWaterRetention(dt, subSteps, false);
+            const float perInterval = powf(r, static_cast<float>(mult * subSteps));
+            if (fabsf(perInterval - 0.81f) > 1e-5f)
+                return 1;
+        }
+    }
+
+    // ScaledPS2Frames preserves exact 30 fps literal and scales rigid-body friction
+    // and stealth vision blending evenly across subframes.
+    if (ScaledPS2Frames(1.0f / 29.0f, true) != 1.0f || fabsf(ScaledPS2Frames(1.0f / 120.0f, false) - 0.25f) > 1e-6f)
+        return 1;
+    const float slide4 = powf(1.0f - FrameBlend(0.5f, 0.25f), 4.0f);
+    const float stealth4 = powf(1.0f - FrameBlend(0.1f, 0.25f), 4.0f);
+    if (fabsf(slide4 - 0.5f) > 1e-5f || fabsf(stealth4 - 0.9f) > 1e-5f)
+        return 1;
+    return 0;
 }

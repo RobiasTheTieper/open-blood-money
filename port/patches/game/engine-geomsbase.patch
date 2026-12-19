@@ -488,3 +488,33 @@
      V3 randomPosition;
      randomPosition[0] = x;
      randomPosition[1] = y;
+--- a/engine/geomsbase/zboneparticle.cpp
++++ b/engine/geomsbase/zboneparticle.cpp
+@@ -142,7 +142,8 @@ void ZBloodSpray::RenderParticleGroup(uint32 ID, ZBaseGeom *pOwner, ZRender *pDr
+         }
+     }
+     if (b->m_pSprites.lNumSprites) {
+-        float fDeltaTime = g_pSysInterface->DeltaFrameTime * 30.0f + m_fAccumTime;
++        const float fStep = g_pSysInterface->DeltaFrameTime * 30.0f;
++        float fDeltaTime = fStep + m_fAccumTime;
+         m_fAccumTime = fDeltaTime - static_cast<int32>(fDeltaTime);
+         for (uint32 i = 0; i < b->m_pSprites.lNumSprites; i++) {
+             if (b->m_pData[i].value <= 0.0f) {
+@@ -153,7 +154,7 @@ void ZBloodSpray::RenderParticleGroup(uint32 ID, ZBaseGeom *pOwner, ZRender *pDr
+                 continue;
+             }
+             const uint32 value = static_cast<int32>(b->m_pData[i].value);
+-            b->m_pSprites.pSprites[i].fScale += b->m_pData[i].ss * fDeltaTime;
++            b->m_pSprites.pSprites[i].fScale += b->m_pData[i].ss * fStep;
+             b->m_pSprites.pSprites[i].lColor = (value << 28) | 0xffffff;
+             for (int a = 0; a < static_cast<int32>(fDeltaTime); a++) {
+                 b->m_pData[i].position[0] += b->m_pData[i].speed[0];
+@@ -164,7 +165,7 @@ void ZBloodSpray::RenderParticleGroup(uint32 ID, ZBaseGeom *pOwner, ZRender *pDr
+                 b->m_pData[i].speed[2] *= 0.85f;
+             }
+             v3copy(b->m_pSprites.pSprites[i].p, b->m_pData[i].position);
+-            b->m_pData[i].value -= fDeltaTime;
++            b->m_pData[i].value -= fStep;
+         }
+     }
+ }

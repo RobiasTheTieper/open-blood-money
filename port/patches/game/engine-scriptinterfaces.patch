@@ -58,3 +58,31 @@
      vEnd[0] = radius * fast_cos(rad);
      vEnd[1] = radius * fast_sin(rad);
      V3 dir;
+--- a/engine/ScriptInterfaces/physics.si.cpp
++++ b/engine/ScriptInterfaces/physics.si.cpp
+@@ -3,6 +3,8 @@
+ #include "engine/enginedata/enginedatabase.h"
+ #include "engine/fysix/physicsbasedanimated.h"
+ #include "engine/fysix/rigidbody.h"
++#include "engine/system/sysinterface.h"
++#include "openblood/framedelta.h"
+ #include "engine/zstdlib/zmath.h"
+ #include "engine/fysix/fysix_vector.h"
+ 
+@@ -30,11 +32,12 @@ unsigned char Physics__Setvelocity(int lRefRigidBody, float fXdeg, float fYdeg,
+     SRigidBodyVelocity data;
+     mreset(data.m_mOldMat);
+     vset(data.m_vOldPos, 0.0f, 0.0f, 0.0f);
+-    zmath::vset(data.m_vPos, vVelocity.x, vVelocity.y, vVelocity.z);
++    const float fScale = ScaledPS2Frames(g_pSysInterface->DeltaFrameTime, PS2FrameRate());
++    zmath::vset(data.m_vPos, vVelocity.x * fScale, vVelocity.y * fScale, vVelocity.z * fScale);
+     mreset(data.m_mMat);
+-    mrotaxis(fXdeg, 1.0f, 0.0f, 0.0f, data.m_mMat);
+-    mrotaxis(fYdeg, 0.0f, 1.0f, 0.0f, data.m_mMat);
+-    mrotaxis(fZdeg, 0.0f, 0.0f, 1.0f, data.m_mMat);
++    mrotaxis(fXdeg * fScale, 1.0f, 0.0f, 0.0f, data.m_mMat);
++    mrotaxis(fYdeg * fScale, 0.0f, 1.0f, 0.0f, data.m_mMat);
++    mrotaxis(fZdeg * fScale, 0.0f, 0.0f, 1.0f, data.m_mMat);
+     ZMSG msg = g_pEngineData->RegisterZMsg("SetVelocity", 0, 0, 0);
+     pGeom->SendCommand(msg, &data, 0);
+     return 1;

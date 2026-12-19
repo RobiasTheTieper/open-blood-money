@@ -270,7 +270,8 @@ bool CRagdoll2::Move(float *mGroundOffset, float *vGroundOffset, float fTimeStep
         if (m_nTimeOut > 0) {
             m_nTimeOut--;
         }
-        m_fWeightedSpeed = m_fWeightedSpeed * 0.9f + fSpeed;
+        const float fSampleSpeed = direct && !PS2FrameRate() ? fSpeed * (fTimeStep * 30.0f) : fSpeed;
+        m_fWeightedSpeed = m_fWeightedSpeed * 0.9f + fSampleSpeed;
         if (m_fWeightedSpeed < m_fThreshold * 50.0f) {
             m_nNoMove++;
         } else {
@@ -312,6 +313,7 @@ float ConstrainedParticleSystem::MoveRagdoll(SRagdollCollisionInfo &rColiInfo, f
     }
 
     float coeff = powf(1.0f - m_fDamping, fTimeStep * 50.0f / iSubSteps);
+    const float fWaterCoeff = RagdollWaterRetention(fTimeStep, iSubSteps, PS2FrameRate());
     // Port: the PC version's form, 2 dt^2 / n^2 (PC 0x56f120,
     // ((dt * dt + dt * dt) / n) / n). The PS2 build folds its constant 2 sub-steps
     // into dt * dt * 2 / 4, which the game source writes as dt * dt * n / (n * n);
@@ -380,7 +382,7 @@ float ConstrainedParticleSystem::MoveRagdoll(SRagdollCollisionInfo &rColiInfo, f
                         }
                     } else {
                         vsub(diff, pCur->x, pCur->oldx);
-                        vscalar(pCur->v, diff, 0.9f);
+                        vscalar(pCur->v, diff, fWaterCoeff);
                         if (pCur->mass < 10000.0f) {
                             vadd(pCur->x, pCur->v);
                             float fRatio = (pCur->x[1] - vMaxBox[1]) / fGrace;

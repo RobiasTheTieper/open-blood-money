@@ -616,6 +616,16 @@ TIMETYPE ZSysInterfaceSDL::StepTime()
     s_fRealFrameSeconds = DeterministicSDL() ? 1.0f / FrameRateSDL() : static_cast<float>(lTimePassed) / fCycSec;
     if (s_fRealFrameSeconds > MAX_FRAME_STEP_SECONDS)
         s_fRealFrameSeconds = MAX_FRAME_STEP_SECONDS;
+    // Keep gameplay cadence, time-scale holds, and fractional tick state frozen
+    // while paused; UI code still reads s_fRealFrameSeconds via PS2FrameFraction().
+    if (g_pEngineData && g_pEngineData->IsPaused() && g_pEngineData->m_lDontDrawFrame < 0) {
+        m_lActualTime += lTimePassed;
+        m_fRealPreTime = m_fActualTime;
+        m_fRealTimeDelta = s_fRealFrameSeconds;
+        m_fActualTimeDelta = 0.0f;
+        m_fRealTime = m_fActualTime;
+        return m_fActualTime;
+    }
     // Give the scheduler one full budget at the start of each 30 Hz
     // interval. The very first pass must run before any actor can move.
     s_cadence.Advance(s_fRealFrameSeconds, PS2FrameRate());
