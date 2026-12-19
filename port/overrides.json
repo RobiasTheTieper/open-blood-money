@@ -997,7 +997,7 @@
       "ZStatisticsTest::ControlMoveSmooth": {
         "port": "port/hitman3/gui/_sdl/pctuningguioverridesdl.cpp",
         "source_hash": "7c8239b1465718ad",
-        "port_hash": "a3dba172e05bc752"
+        "port_hash": "318b40fe333349d2"
       }
     },
     "src/engine/drawing/renderstaticshadowsampling.cpp": {
@@ -1127,6 +1127,13 @@
         "port": "port/engine/pathfinder4/_sdl/pathoverridesdl.cpp",
         "source_hash": "56c72b91f191f77e",
         "port_hash": "eb3a704c006351b1"
+      }
+    },
+    "src/engine/enginedata/scene.cpp": {
+      "ZScene::Load": {
+        "port": "port/engine/enginedata/_sdl/sceneoverridesdl.cpp",
+        "source_hash": "527f78e5c9984372",
+        "port_hash": "9e1bcab5e5f1ab0f"
       }
     }
   },

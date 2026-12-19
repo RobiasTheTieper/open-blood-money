@@ -18,6 +18,10 @@
 #include "engine/timetype.h"
 #include "openblood/crt.h"
 #include "engine/system/_sdl/settingssdl.h"
+#include "engine/system/_sdl/inputportsdl.h"
+#include "engine/system/_sdl/touchcontrolssdl.h"
+#include "engine/drawing/old/_sdl/gpusdl.h"
+#include "engine/geomsbase/zgroup.h"
 
 // The PC version's newspaper zoom: powf(zoom, DeltaFrameTime * 8) (PC 0x65e080,
 // constant 0x766208) where the PS2 has * 2.
@@ -32,6 +36,65 @@ void ZOSD::PIPTriedToStartUp(eEventCameraType eType)
         return;
     }
     m_pInfoDisplay->ShowExclamationMark(true, 10.0f, true);
+}
+
+// The newspaper's vignette (NewspaperOverlay_01/PostfilterMask) covers 0.913 of
+// the overlay camera's 4:3 picture across and 0.814 down here, which left a
+// dark box with a hard edge inside the screen, wider still in widescreen,
+// where the overlay is drawn 4:3 in the middle. It is stretched to reach just
+// past the edges of the whole picture.
+static const float NEWSPAPER_MASK_WIDTH = 0.913f;
+static const float NEWSPAPER_MASK_HEIGHT = 0.814f;
+static const float NEWSPAPER_MASK_OVERSCAN = 1.02f;
+
+static void FitNewspaperMask(ZGROUP *pOverlay)
+{
+    ZGEOM *pMask = pOverlay ? pOverlay->FindGeom("PostfilterMask", 0) : 0;
+    if (!pMask)
+        return;
+    const float afScale[3] = {
+        NEWSPAPER_MASK_OVERSCAN * SDL_max(GpuView().fWidth / GPU_TARGET_WIDTH, 1.0f) / NEWSPAPER_MASK_WIDTH,
+        NEWSPAPER_MASK_OVERSCAN / NEWSPAPER_MASK_HEIGHT,
+        1.0f,
+    };
+    // The mask is turned on its side (its rows are the parent's axes in
+    // another order), so the stretch is applied along the parent's x and y:
+    // each row is made unit length again, then scaled per parent axis.
+    float m0[9];
+    pMask->GetMat(m0);
+    bool bChanged = false;
+    for (uint32 i = 0; i != 3; i++) {
+        float *pAxis = &m0[i * 3];
+        float fLength = 0.0f;
+        for (uint32 j = 0; j != 3; j++)
+            fLength += (pAxis[j] / afScale[j]) * (pAxis[j] / afScale[j]);
+        fLength = SDL_sqrtf(fLength);
+        if (fLength <= 0.0f)
+            return;
+        if (SDL_fabsf(fLength - 1.0f) > 0.0001f)
+            bChanged = true;
+    }
+    for (uint32 i = 0; bChanged && i != 3; i++) {
+        float *pAxis = &m0[i * 3];
+        float fLength = 0.0f;
+        for (uint32 j = 0; j != 3; j++)
+            fLength += pAxis[j] * pAxis[j];
+        fLength = SDL_sqrtf(fLength);
+        for (uint32 j = 0; j != 3; j++)
+            pAxis[j] = pAxis[j] / fLength * afScale[j];
+    }
+    if (bChanged)
+        pMask->SetMat(m0);
+}
+
+// The Xbox 360's newspaper shows the pad's sticks for zoom and pan
+// (OSD/ZoomPanIcons); the PC version's has none. They are hidden while the
+// prompts are for the keyboard or the touch controls.
+static void ShowNewspaperZoomPanIcons(ZGROUP *pOSD)
+{
+    ZGEOM *pIcons = pOSD ? pOSD->FindGeom("ZoomPanIcons", 0) : 0;
+    if (pIcons)
+        pIcons->Hide(InputKeyboardPrompts() || TouchControlsActive());
 }
 
 // Port copy of 0x003a15e4: ZStatisticsTest::ControlMoveSmooth (368 bytes) (src/hitman3/gui/statisticsscreen.cpp)
@@ -55,6 +118,11 @@ void ZStatisticsTest::ControlMoveSmooth()
     ZoomPanClamp(vTarget);
     SetZoomPan(vTarget, false);
     v3copy(m_vZoomPanCurrent, vTarget);
+    // Port: the vignette reaches the screen's edges and the pad's zoom and pan
+    // pictures follow the input device (FitNewspaperMask,
+    // ShowNewspaperZoomPanIcons).
+    FitNewspaperMask(static_cast<ZGROUP *>(ZGEOM::RefToPtr(m_rOverlayGroup)));
+    ShowNewspaperZoomPanIcons(static_cast<ZGROUP *>(ZGEOM::RefToPtr(m_rClearGroup)));
 }
 
 // Port copy of 0x003e57f4: ZHM3LevelControlM00::CaseFirstBriefing (260 bytes) (src/hitman3/levelcontrol/levelcontrolm00.cpp)

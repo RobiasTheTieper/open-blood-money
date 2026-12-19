@@ -86,6 +86,10 @@ void LauncherApplyQuickStart(ZLevelLinking *pLevel);
 // The notoriety Quick Play chose for the mission it started, when lLevel is
 // that mission, else -1 (ZHM3LevelControl::PostInit2 rebuilds the rest).
 int LauncherQuickStartNotoriety(int lLevel);
+// The game running was started by Quick Play, a contract or --mission (not by
+// Play or a main-menu gamemode): its end and its Quit go back to the launcher
+// rather than to the career's save and the main menu.
+bool LauncherQuickPlaySession();
 // Configures quick-start directly from CLI (--mission / --difficulty / --loadout / --contract)
 // without opening the launcher window.
 void LauncherSetCliQuickStart(int lMission, int lDifficulty, const char *pszLoadout, const char *pszContract);

@@ -819,13 +819,23 @@ void Font(Bytes &data, const Bytes &raw, size_t pos, size_t size, bool halfSize)
         Put(data, pos + 20, (Word(raw, pos + 20) + 1) / 2);
     }
     pos += 32;
+    // Half of v, rounded up.
+    auto half = [](int v) { return v >= 0 ? (v + 1) / 2 : -(-v / 2); };
     for (size_t i = 0; i < count; ++i, pos += 20) {
         Restore(data, raw, pos + 8, pos + 20);
         if (!halfSize)
             continue;
-        for (size_t j = 12; j < 18; ++j) {
-            int v = j < 14 ? raw[pos + j] : static_cast<signed char>(raw[pos + j]);
-            data[pos + j] = (v + (v > 0)) / 2;
+        // Each glyph's edges are halved, not its start and size apart: a
+        // glyph starting on an odd unit had its bottom (start + size) rounded
+        // one unit lower than one starting on an even unit, and the letters of
+        // a word sat up and down a unit off the line.
+        for (size_t a = 0; a < 2; ++a) {
+            const int size = raw[pos + 12 + a];
+            const int start = static_cast<signed char>(raw[pos + 14 + a]);
+            const int first = half(start);
+            data[pos + 12 + a] = static_cast<uint8_t>(half(start + size) - first);
+            data[pos + 14 + a] = static_cast<uint8_t>(first);
+            data[pos + 16 + a] = static_cast<uint8_t>(half(static_cast<signed char>(raw[pos + 16 + a])));
         }
     }
     for (size_t i = 0; halfSize && i < pairs; ++i, pos += 8) {

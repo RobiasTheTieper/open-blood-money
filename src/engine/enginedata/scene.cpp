@@ -1,4 +1,5 @@
 #include "engine/enginedata/scene.h"
+#include "openblood/replaceable.h"
 
 // 0x0014e318: ZScene::ZScene (152 bytes)
 ZScene::ZScene() {
@@ -29,7 +30,7 @@ ZScene::ZScene() {
 }
 
 // 0x0014e3b0: ZScene::Load (92 bytes)
-void ZScene::Load(const char *scene_name) {
+OBM_FN void ZScene::Load(const char *scene_name) {
     m_Changing = true;
     char *t = m_SceneName;
     while (*scene_name) {

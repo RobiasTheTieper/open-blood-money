@@ -374,6 +374,7 @@ extern const char *const s_Difficulties[4];
 extern const char *const s_apszTabs[TAB_COUNT];
 extern int s_iMission, s_iDifficulty, s_iNotoriety;
 extern bool s_bQuickStart, s_bAutoLoadProfile;
+extern ELauncherScreen s_eQuickPlayScreen;
 extern char s_szImportMessage[256];
 extern const char *s_pszPathError;
 extern int32 s_lDraggingSliderRow, s_lDraggingSliderPage;

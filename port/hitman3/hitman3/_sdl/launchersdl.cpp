@@ -884,6 +884,10 @@ bool LauncherRun()
     const SModInfo *pMenuMode = ModManagerMenuGamemode();
     if (pMenuMode && SDL_strcasecmp(ModManagerLaunchGamemode(), pMenuMode->szGamemodeId) == 0)
         s_Launcher.eScreen = LAUNCHER_SCREEN_RANDOMISER;
+    // Back from Quick Play or a contract: the screen it was started from.
+    else if (LauncherQuickPlaySession() &&
+        (s_eQuickPlayScreen == LAUNCHER_SCREEN_QUICK_START || s_eQuickPlayScreen == LAUNCHER_SCREEN_CONTRACTS))
+        s_Launcher.eScreen = s_eQuickPlayScreen;
     s_Launcher.pszCapturePath = SDL_getenv("OPENBLOOD_LAUNCHER_CAPTURE");
     s_Launcher.bCaptureModel = SDL_getenv("OPENBLOOD_LAUNCHER_MODEL_ONLY") != 0;
     if (!Open()) {

@@ -33,6 +33,10 @@ int s_iMission = LEVEL_M01, s_iDifficulty;
 int s_iNotoriety;
 static int s_lNotorietyLevel = -1;
 bool s_bQuickStart;
+// The game running was started by Quick Play (or --mission), without a
+// main-menu gamemode, and the launcher screen it was started from.
+static bool s_bQuickPlaySession;
+ELauncherScreen s_eQuickPlayScreen = LAUNCHER_SCREEN_MAIN;
 static bool s_bBriefingLoadout;
 bool s_bAutoLoadProfile;
 char s_szImportMessage[256];
@@ -248,6 +252,13 @@ void LauncherSetCliQuickStart(int lMission, int lDifficulty, const char *pszLoad
         ModContractsSetActive("");
     }
     s_bQuickStart = true;
+    s_bQuickPlaySession = true;
+    s_eQuickPlayScreen = LAUNCHER_SCREEN_QUICK_START;
+}
+
+bool LauncherQuickPlaySession()
+{
+    return s_bQuickPlaySession;
 }
 
 namespace LauncherUI {
@@ -355,6 +366,8 @@ void StartGame(bool bQuickStart, const char *pszGamemode)
 {
     ModManagerSetLaunchGamemode(pszGamemode);
     s_bQuickStart = bQuickStart;
+    s_bQuickPlaySession = bQuickStart && !(pszGamemode && pszGamemode[0]);
+    s_eQuickPlayScreen = s_Launcher.eScreen;
     s_bAutoLoadProfile = !bQuickStart && Settings().szAutoLoadProfile[0];
     s_Launcher.bPlay = true;
     s_Launcher.bRunning = false;

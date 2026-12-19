@@ -423,6 +423,15 @@ static void FindBlocks(const char *pText, int32 lSize)
                 pOpenerEnd++;
             const bool bHasPc = Contains(pStart, pOpenerEnd, "PC=\"True\"");
             const bool bHasPs2 = Contains(pStart, pOpenerEnd, "PS2=\"True\"");
+            // saveandc.xml's QuitConfirmation marks its text's block
+            // PSX="True" PC="True" XBOX="True", PSX for PS2: the PS2 reader
+            // skipped it, and the dialog (Quit at the end of a mission) had
+            // Yes and No over its title bar and no question. The block is taken
+            // as the PS2's.
+            if (Contains(pStart, pOpenerEnd, "PSX=\"True\"") && !bHasPs2) {
+                s_alBlockAction[alOpen[lDepth]] = 1;
+                continue;
+            }
             if (bHasPc) {
                 if (Contains(pStart, p, "Type=\"QuitGame\"") ||
                     (s_bPcDataMenus && bMouse && Contains(pStart, p, "Option=\"MouseSensitivity\"")))
