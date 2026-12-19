@@ -378,6 +378,11 @@ int main()
         return 1;
 
     PathClock runner;
+    if (runner.InCrowd(1))
+        return 1;
+    runner.crowdFrame = 12;
+    if (!runner.InCrowd(12) || !runner.InCrowd(13) || runner.InCrowd(14) || runner.InCrowd(1))
+        return 1;
     runner.Advance(9.0f / 1024, true, false);
     if (runner.SteeringStep(25) * 1024 != 34)
         return 1;

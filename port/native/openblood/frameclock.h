@@ -122,8 +122,16 @@ struct PathClock {
     bool passingGroup;
     float steeringLead;
     float stopDistance;
+    unsigned crowdFrame;
 
-    PathClock() : pending(0.0f), step(0.0f), grounded(false), initialPath(false), passingGroup(false) { LeaveQueue(); }
+    PathClock() : pending(0.0f), step(0.0f), grounded(false), initialPath(false), passingGroup(false), crowdFrame(0) { LeaveQueue(); }
+
+    // The crowd checks contact at the end of each gameplay interval.
+    // Keep that decision across the renders up to the next check.
+    bool InCrowd(unsigned frame) const
+    {
+        return crowdFrame != 0 && frame - crowdFrame <= 1;
+    }
 
     void LeaveQueue(bool keepLead = false)
     {
