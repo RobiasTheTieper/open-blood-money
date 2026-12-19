@@ -85,7 +85,7 @@ bool ZHitmanActionThrowItem::Update()
         // The first step with the button up already belongs to the PC
         // small-item release. Large items retain the gameplay interval deadline.
         m_fTimeThrow = small ? static_cast<float>(g_pSysInterface->PreFrameTime)
-                            : static_cast<float>(g_pSysInterface->FrameTime) + GameplayBoundaryTicks() / 1024.0f;
+                             : static_cast<float>(g_pSysInterface->FrameTime) + GameplayBoundaryTicks() / 1024.0f;
         m_fAnimPrc = 0.0f;
         m_bThrowing = true;
         zmath::vset(v0, 0.0f, 0.0f, 1.0f);

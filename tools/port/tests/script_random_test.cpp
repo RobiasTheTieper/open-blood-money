@@ -1,8 +1,7 @@
 #include "engine/zstdlib/_sdl/scriptrandomsdl.h"
 #include <stdio.h>
 
-int main()
-{
+int main() {
     ScriptRandomStreams baseline, busy;
     baseline.Reset(23);
     busy.Reset(23);

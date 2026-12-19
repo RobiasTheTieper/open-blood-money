@@ -3,13 +3,14 @@
 #include "engine/system/_sdl/portstring.h"
 #include <SDL3/SDL.h>
 #include <set>
-#include <string>
 #include <vector>
 
 namespace {
 
 struct Directory {
-    std::string path;
+    // Keep paths local to the helper heap. libstdc++ string concatenation
+    // can allocate through the game's operator new and release via host free.
+    char path[sizeof(SXboxEntry::name) + 1]; // allow a trailing slash
     uint32 sector;
     uint32 size;
 };
@@ -58,6 +59,7 @@ bool ReadIndex(SDL_IOStream *image, SXboxEntry *files, size_t capacity, size_t *
     while (!pending.empty()) {
         Directory dir = pending.back();
         pending.pop_back();
+        const size_t prefix = SDL_strlen(dir.path);
         if (!visited.insert(dir.sector).second || visited.size() > 512 || dir.size > 1024 * 1024 || dir.size < 14)
             return false;
         std::vector<uint8> data(dir.size);
@@ -80,33 +82,41 @@ bool ReadIndex(SDL_IOStream *image, SXboxEntry *files, size_t capacity, size_t *
             uint32 length = PortReadU32LE(node + 8);
             uint64 offset = base + uint64(sector) * DISC_SECTOR_SIZE;
             size_t chars = node[13];
-            if (!chars || pos + 14 + chars > data.size() || dir.path.size() + chars > 200 ||
+            if (!chars || pos + 14 + chars > data.size() || prefix + chars >= sizeof(SXboxEntry::name) ||
                 offset + length > uint64(size))
                 return false;
-            std::string name(reinterpret_cast<const char *>(node + 14), chars);
-            for (char c : name) {
+            const uint8 *name = node + 14;
+            for (size_t i = 0; i < chars; ++i) {
+                const uint8 c = name[i];
                 if (c < 32 || c >= 127 || c == '/' || c == '\\' || c == ':')
                     return false;
             }
-            if (name.back() == '.' || name.back() == ' ')
+            const uint8 last = name[chars - 1];
+            if (last == '.' || last == ' ')
                 return false;
-            std::string path = dir.path + name;
+            char *path = dir.path;
+            SDL_memcpy(path + prefix, name, chars);
+            path[prefix + chars] = 0;
             if (node[12] & 16) {
-                pending.push_back({ path + "/", sector, length });
+                path[prefix + chars] = '/';
+                path[prefix + chars + 1] = 0;
+                pending.push_back(dir);
+                pending.back().sector = sector;
+                pending.back().size = length;
                 continue;
             }
             for (size_t i = 0; i < SDL_arraysize(names); ++i) {
-                if (SDL_strcasecmp(path.c_str(), names[i]))
+                if (SDL_strcasecmp(path, names[i]))
                     continue;
                 size_t len = SDL_strlen(signatures[i]);
                 if (length < len || !Read(image, offset, header, len) || SDL_memcmp(header, signatures[i], len))
                     return false;
                 found |= 1u << i;
             }
-            if (!GameFile(path.c_str()))
+            if (!GameFile(path))
                 continue;
-            if (!SDL_strncasecmp(path.c_str(), "Xbox2_Eng.", 10)) {
-                unsigned segment = path.back() == 'r' || path.back() == 'R' ? 0 : path.back() - '0';
+            if (!SDL_strncasecmp(path, "Xbox2_Eng.", 10)) {
+                unsigned segment = last == 'r' || last == 'R' ? 0 : last - '0';
                 if (!length || length % 2 || length > 256000000 || (segment < 9 && length != 256000000))
                     return false;
                 audio |= 1u << segment;
@@ -114,7 +124,7 @@ bool ReadIndex(SDL_IOStream *image, SXboxEntry *files, size_t capacity, size_t *
             if (*count == capacity)
                 return false;
             SXboxEntry &file = files[(*count)++];
-            SDL_strlcpy(file.name, path.c_str(), sizeof(file.name));
+            SDL_strlcpy(file.name, path, sizeof(file.name));
             file.offset = offset;
             file.size = length;
         }

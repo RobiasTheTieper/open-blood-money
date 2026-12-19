@@ -32,7 +32,7 @@ struct ElevatorStep {
 inline ElevatorStep AdvanceElevator(float remaining, float approach, float speed, float dt)
 {
     if (speed <= 0.0f || dt <= 0.0f)
-        return {0.0f, false, false};
+        return { 0.0f, false, false };
     const float cruise = speed * 100.0f;
     const float slow = speed * 30.0f;
     const float slowDistance = approach <= 0.0f ? 0.0f : (approach < remaining ? approach : remaining);
@@ -40,10 +40,10 @@ inline ElevatorStep AdvanceElevator(float remaining, float approach, float speed
     const float fastTime = fastDistance / cruise;
     // A sub-tick remainder must not defer opening the doors by a frame.
     if (FrameDeadlineReached(dt, fastTime + slowDistance / slow))
-        return {remaining, false, true};
+        return { remaining, false, true };
     if (dt <= fastTime)
-        return {cruise * dt, false, false};
-    return {fastDistance + slow * (dt - fastTime), true, false};
+        return { cruise * dt, false, false };
+    return { fastDistance + slow * (dt - fastTime), true, false };
 }
 
 #endif

@@ -129,7 +129,8 @@ void ZHM3LevelControlM13::FrameUpdate()
         if (fBeat < fFrameTime - m_fLastHeartBeat) {
             const float fBoost = m_fHeartBeatBoost;
             const float beatTime = m_fLastHeartBeat < 0.0f
-                ? fFrameTime + GameplayBoundaryTicks() / 1024.0f : fFrameTime;
+                ? fFrameTime + GameplayBoundaryTicks() / 1024.0f
+                : fFrameTime;
             TriggerHeartBeat(beatTime, maxHP, hp);
             if (bReprisalBeat) {
                 m_fHeartBeatBoost = fBoost;

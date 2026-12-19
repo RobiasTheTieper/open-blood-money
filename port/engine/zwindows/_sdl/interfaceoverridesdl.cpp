@@ -112,7 +112,8 @@ bool ZCHAROBJ::CreateGeometry()
     UTC4CHAR uCurrentChar;
     while ((uCurrentChar = GetNextUTC4Char(pText)) != 0) {
         const uint8 lSpaceHalves = bHalves && (pSpaceGlyph->_pad & XBOX_GLYPH_HALF_MARK_MASK) == XBOX_GLYPH_HALF_MARK
-            ? static_cast<uint8>(pSpaceGlyph->_pad) : 0;
+            ? static_cast<uint8>(pSpaceGlyph->_pad)
+            : 0;
         switch (uCurrentChar) {
         case '\n':
             AlignFaces(static_cast<int32>(vPen[0] + 0.5f), lLineLength, pFace);
@@ -144,7 +145,8 @@ bool ZCHAROBJ::CreateGeometry()
             uLastChar = uCurrentChar;
             const SGlyph *pGlyph = m_pFont->GetCharInfo(uCurrentChar);
             const uint8 lHalves = bHalves && (pGlyph->_pad & XBOX_GLYPH_HALF_MARK_MASK) == XBOX_GLYPH_HALF_MARK
-                ? static_cast<uint8>(pGlyph->_pad) : 0;
+                ? static_cast<uint8>(pGlyph->_pad)
+                : 0;
             const float fStartX = GlyphExact(pGlyph->vStart[0], lHalves, XBOX_GLYPH_HALF_START_X);
             const float fStartY = GlyphExact(pGlyph->vStart[1], lHalves, XBOX_GLYPH_HALF_START_Y);
             const float fEndX = GlyphExact(pGlyph->vStart[0] + pGlyph->vSize[0], lHalves, XBOX_GLYPH_HALF_END_X);

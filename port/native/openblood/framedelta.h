@@ -39,8 +39,7 @@ inline float FrameDecayMean(float retention, float frames)
 {
     if (frames <= 0.0f || frames == 1.0f || retention == 1.0f)
         return 1.0f;
-    return static_cast<float>((1.0 - pow(static_cast<double>(retention), frames))
-                              / ((1.0 - retention) * frames));
+    return static_cast<float>((1.0 - pow(static_cast<double>(retention), frames)) / ((1.0 - retention) * frames));
 }
 
 // A controller can request a change partway through the next real step.

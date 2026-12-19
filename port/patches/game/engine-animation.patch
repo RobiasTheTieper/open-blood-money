@@ -21,7 +21,15 @@
      m_Data = GetArray<unsigned char>(data, m_Pos);
      m_BoneNames.m_Names = GetArray<char>(data, m_BoneNames.m_Size);
      m_AnimNames.m_Names = GetArray<char>(data, m_AnimNames.m_Size);
-@@ -1451,6 +1454,11 @@
+@@ -913,6 +916,7 @@
+ // 0x002308d4: Animation::Model::Model (280 bytes)
+ Animation::Model::Model() {
++    memset(m_finalPoseTicks, 0, sizeof(m_finalPoseTicks));
+     m_LastFullBody.m_Id = -1;
+     m_LastUpperBody.m_Id = -1;
+     m_Banking[0] = 0.0f;
+     m_Banking[1] = 0.0f;
+@@ -1451,6 +1455,11 @@
          } else {
              int states;
              float blendin;
@@ -33,7 +41,7 @@
              ikanim->DePackState(ikstate, frame, manager, bailAt);
              if (bailAt != 0x22 && ikanim->m_PoseDataOffset != -1 && m_Poses.m_PoseIdx) {
                  m_FaceAnimated = true;
-@@ -1459,6 +1467,7 @@
+@@ -1459,6 +1468,7 @@
              states = ikanim->m_States;
              if (m_ActiveAnims[c].mode & eMirror)
                  states = ikstate->Mirror(states);
@@ -41,7 +49,7 @@
              blendmask |= states;
              blendin = m_ActiveAnims[c].blend;
              uint32 seqNumber = GetSequenceNumber(m_ActiveAnims[c]);
-@@ -2667,4 +2676,7 @@
+@@ -2667,4 +2677,7 @@
  // 0x002364dc: Animation::ActiveAnimation::Destroy (340 bytes)
  void Animation::ActiveAnimation::Destroy(bool bUpdateAlways) {
 +    extern void ModNotifyAnimation(int32, bool);
@@ -99,7 +107,7 @@
      ::ZHumanState *m_State;                       // 0x298
      char *m_StateStore;                           // 0x29c
      ZBlendBone *m_BlendBones;                     // 0x2a0
-+    uint8 m_finalPoseTicks[4] = {}; // transient, one per active animation
++    uint8 m_finalPoseTicks[4]; // transient, one per active animation
  
      static int m_EyePoseId[2][4];
      static int m_EyePoseIdOk;

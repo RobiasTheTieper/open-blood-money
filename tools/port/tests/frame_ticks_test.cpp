@@ -5,8 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static bool CheckCoefficients(const float *seconds, int count, float frames)
-{
+static bool CheckCoefficients(const float *seconds, int count, float frames) {
     float velocity = 1.0f;
     float amplitude = 0.0f;
     float pulse = 1.0f;
@@ -27,8 +26,7 @@ static bool CheckCoefficients(const float *seconds, int count, float frames)
         && fabsf(turns + phase / 65536.0f - frames) <= count / 131072.0f;
 }
 
-static bool CheckElevatorRide(int rate)
-{
+static bool CheckElevatorRide(int rate) {
     // A 673-unit trip at speed 2, with a 40-unit approach and a moving
     // hatch climb starting at one second. Integrate quantized game time.
     int previous = 0;
@@ -56,8 +54,7 @@ static bool CheckElevatorRide(int rate)
     return false;
 }
 
-static bool CheckTimeScale(const float *seconds, int count)
-{
+static bool CheckTimeScale(const float *seconds, int count) {
     TimeScaleStep scale;
     scale.heldScale = 1.0f;
     scale.remaining = 1.0f / 30;
@@ -81,8 +78,7 @@ static bool CheckTimeScale(const float *seconds, int count)
         && boundaryScale == 1.0f && scale.pulse == 0.0f;
 }
 
-static bool CheckDisguiseInspection(int rate)
-{
+static bool CheckDisguiseInspection(int rate) {
     GameplayCadence cadence;
     FrameTicks clock, reference;
     int now = 0, offset = 0;
@@ -114,8 +110,7 @@ static bool CheckDisguiseInspection(int rate)
     return true;
 }
 
-int main()
-{
+int main() {
     // At 120 Hz the old linear multiplier left 0.8^4 of the kick,
     // preventing the next shot from retriggering it at the 0.3 threshold.
     float kick = 1.0f;
@@ -176,9 +171,9 @@ int main()
     if (FrameDecay(0.99f, 1) != 0.99f || FrameBlend(0.1f, 1) != 0.1f
         || FrameDecay(0.99f, 0) != 1.0f || FrameBlend(0.1f, 0) != 0.0f)
         return 1;
-    const float uneven[] = {1.0f / 120, 1.0f / 40, 0.0f, 1.0f / 15};
-    const float crossingSteps[] = {0.01f, 0.06f, 0.03f};
-    const float stall[] = {0.1f};
+    const float uneven[] = { 1.0f / 120, 1.0f / 40, 0.0f, 1.0f / 15 };
+    const float crossingSteps[] = { 0.01f, 0.06f, 0.03f };
+    const float stall[] = { 0.1f };
     if (!CheckCoefficients(uneven, 4, 3.0f) || !CheckTimeScale(uneven, 4)
         || !CheckTimeScale(crossingSteps, 3) || !CheckTimeScale(stall, 1))
         return 1;
@@ -262,8 +257,7 @@ int main()
             }
             if (ticks >= 4)
                 cadence.BeginScene();
-            if (cadence.endsFrame && (abs(boundary - scheduled) > 1
-                    || abs(boundary - ticks * 1024 / 30) > 1)) {
+            if (cadence.endsFrame && (abs(boundary - scheduled) > 1 || abs(boundary - ticks * 1024 / 30) > 1)) {
                 fprintf(stderr, "%d Hz, interval %d: scheduled %d, vision %d\n",
                     rate, ticks, scheduled, boundary);
                 return 1;
@@ -341,7 +335,7 @@ int main()
     // consume all four render steps.
     PathClock queue;
     queue.queued = true;
-    const int steps[] = {8, 9, 8, 9};
+    const int steps[] = { 8, 9, 8, 9 };
     int lead = 34;
     for (int i = 0; i < 4; ++i) {
         lead -= steps[i];
@@ -433,18 +427,14 @@ int main()
 
     // Fractional ticks survive pauses and changes in playback speed.
     FrameTicks clock;
-    if (clock.Advance(0.75f / 1024) != 0 || clock.Advance(0) != 0 ||
-        clock.Advance(0.25f / 1024) != 1)
+    if (clock.Advance(0.75f / 1024) != 0 || clock.Advance(0) != 0 || clock.Advance(0.25f / 1024) != 1)
         return 1;
     clock.Advance(0.75f / 1024);
     clock = FrameTicks();
     if (clock.Advance(0.25f / 1024) != 0)
         return 1;
 
-    if (LockpickAttempts(-1) || LockpickAttempts(1023) ||
-        LockpickAttempts(1024) != 1 || LockpickAttempts(1057) != 1 ||
-        LockpickAttempts(1058) != 2 || LockpickAttempts(2047) != 30 ||
-        LockpickAttempts(3071) != 30 || LockpickAttempts(3072) != 31)
+    if (LockpickAttempts(-1) || LockpickAttempts(1023) || LockpickAttempts(1024) != 1 || LockpickAttempts(1057) != 1 || LockpickAttempts(1058) != 2 || LockpickAttempts(2047) != 30 || LockpickAttempts(3071) != 30 || LockpickAttempts(3072) != 31)
         return 1;
 
     // Large throws keep the 30 fps velocity. Small items use the measured PC impulse.
@@ -462,8 +452,7 @@ int main()
             const int ticks = frame * 1024 / fps - (frame - 1) * 1024 / fps;
             steps += SmallThrowSteps(phase, ticks);
         }
-        if (phase != 512 || steps != 144 || SmallThrowSteps(phase, 0) != 0 ||
-            fabsf(65.0f * SmallThrowForceAdjust() * steps - 3120.0f) > 0.001f)
+        if (phase != 512 || steps != 144 || SmallThrowSteps(phase, 0) != 0 || fabsf(65.0f * SmallThrowForceAdjust() * steps - 3120.0f) > 0.001f)
             return 1;
         const float vel = ThrowForceAdjust(dt, false) / dt;
         if (fabsf(vel - 33.75f) > 1e-4f)
@@ -507,8 +496,7 @@ int main()
         return 1;
     // The same contact at 90 units/s is a slide at both rates.
     const float slide4 = powf(1.0f - ContactFriction(0.5f, 90 * dt, dt, 1500), 4.0f);
-    if (fabsf(ContactFriction(0.5f, 90 * dt, dt, 1500) -
-              FrameBlend(ContactFriction(0.5f, 180 * dt, 2 * dt, 1500), 0.5f)) > 1e-5f)
+    if (fabsf(ContactFriction(0.5f, 90 * dt, dt, 1500) - FrameBlend(ContactFriction(0.5f, 180 * dt, 2 * dt, 1500), 0.5f)) > 1e-5f)
         return 1;
     const float stealth4 = powf(1.0f - FrameBlend(0.1f, 0.25f), 4.0f);
     if (fabsf(slide4 - 0.5f) > 1e-5f || fabsf(stealth4 - 0.9f) > 1e-5f)
