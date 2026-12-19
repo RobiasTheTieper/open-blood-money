@@ -120,6 +120,7 @@ float PS2FrameFraction()
 }
 
 static GameplayCadence s_cadence;
+static bool s_gameplayPaused;
 static int s_boundaryTicks;
 static int s_previousBoundaryTicks;
 static TimeScaleStep s_timeScale;
@@ -166,7 +167,7 @@ int GameplayStepStartTick()
 
 bool ScriptFrameTick()
 {
-    return s_cadence.startsFrame;
+    return !s_gameplayPaused && s_cadence.startsFrame;
 }
 
 bool PS2FrameRate()
@@ -176,7 +177,7 @@ bool PS2FrameRate()
 
 bool PS2FrameTick()
 {
-    return s_cadence.endsFrame;
+    return !s_gameplayPaused && s_cadence.endsFrame;
 }
 
 float PS2FrameDecay(float fFactor)
@@ -618,7 +619,10 @@ TIMETYPE ZSysInterfaceSDL::StepTime()
         s_fRealFrameSeconds = MAX_FRAME_STEP_SECONDS;
     // Keep gameplay cadence, time-scale holds, and fractional tick state frozen
     // while paused; UI code still reads s_fRealFrameSeconds via PS2FrameFraction().
-    if (g_pEngineData && g_pEngineData->IsPaused() && g_pEngineData->m_lDontDrawFrame < 0) {
+    // Hide the previous step's scheduler and vision events during pause.
+    // The cadence still needs its last boundary to resume on the right step.
+    s_gameplayPaused = g_pEngineData && g_pEngineData->IsPaused() && g_pEngineData->m_lDontDrawFrame < 0;
+    if (s_gameplayPaused) {
         m_lActualTime += lTimePassed;
         m_fRealPreTime = m_fActualTime;
         m_fRealTimeDelta = s_fRealFrameSeconds;
@@ -654,6 +658,7 @@ void ZSysInterfaceSDL::ClearTime()
     m_fActualTime = 0;
     m_frameTicks = FrameTicks();
     s_cadence = GameplayCadence();
+    s_gameplayPaused = false;
     s_timeScale = TimeScaleStep();
     s_previousBoundaryTicks = 0;
     s_boundaryTicks = 0;

@@ -12,6 +12,7 @@
 #include "engine/globals/globals.h"
 #include "engine/system/_sdl/inputportsdl.h"
 #include "engine/system/_sdl/sysinputsdl.h"
+#include "openblood/frameclock.h"
 #include "openblood/framedelta.h"
 #include <SDL3/SDL.h>
 
@@ -68,7 +69,10 @@ bool ZHitmanActionThrowItem::Update()
         if (PortTraceModern())
             SDL_Log("modern throw: release after %.2f s", static_cast<float>(g_pSysInterface->FrameTime - m_fTimeThrowStart));
         V3 v0;
-        m_fTimeThrow = g_pSysInterface->FrameTime;
+        // Date the release animation from the input interval's deadline.
+        // On a short first step the rest of that interval still belongs
+        // to the wind-up. The clip and projectile advance by game time.
+        m_fTimeThrow = static_cast<float>(g_pSysInterface->FrameTime) + GameplayBoundaryTicks() / 1024.0f;
         m_fAnimPrc = 0.0f;
         m_bThrowing = true;
         zmath::vset(v0, 0.0f, 0.0f, 1.0f);
@@ -105,7 +109,8 @@ bool ZHitmanActionThrowItem::Update()
             }
         }
     }
-    const float fPercent = static_cast<float>(g_pSysInterface->FrameTime - m_fTimeThrow) / (static_cast<float>(m_iNrFrames) * 0.04f);
+    const float elapsed = static_cast<float>(g_pSysInterface->FrameTime - m_fTimeThrow);
+    const float fPercent = (elapsed > 0.0f ? elapsed : 0.0f) / (static_cast<float>(m_iNrFrames) * 0.04f);
     // Port: keep the 1-frame Verlet throw displacement proportional to dt above
     // 30 fps so thrown items launch at the same physical velocity as on PS2.
     const float fForceAdjust = ThrowForceAdjust(g_pSysInterface->DeltaFrameTime, PS2FrameRate());

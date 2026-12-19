@@ -27,23 +27,35 @@
      Enable();
  }
  
-@@ -1121,6 +1125,15 @@ void CRigidBody::AdjustFace2(float *x1, float *v1, float m1, float *x2, float *v
+@@ -857,6 +861,10 @@
+ // 0x0024b844: CRigidBody::SetVelocity (368 bytes)
+ void CRigidBody::SetVelocity(const SRigidBodyVelocity &rVel) {
+     V3 diff;
++    // The incoming Verlet displacement spans the launch step. The first
++    // MoveRigidBody can have a different dt, even at a steady refresh rate.
++    if (!PS2FrameRate())
++        m_Particles.SetVelocityStep(g_pSysInterface->DeltaFrameTime);
+     vsub(diff, rVel.m_vOldPos, rVel.m_vPos);
+     vadd(diff, m_Centroid);
+     for (uint16 n = 1; n < 5; n++) {
+@@ -1121,6 +1129,16 @@ void CRigidBody::AdjustFace2(float *x1, float *v1, float m1, float *x2, float *v
      vaddscalar(v5, v4, c4);
      diff_v_proj = -ZDot(proj_global_norm, v5);
      if (diff_v_proj > 0.0f) {
 +        float friction = 0.5f, restitution = 0.0f;
 +        extern void ModContactResponse(REF, float &, float &);
 +        ModContactResponse(m_pBaseGeom->GetRef(), friction, restitution);
-+        if (!PS2FrameRate() && friction > 0.0f && friction < 1.0f) {
-+            const float fFrames = g_pSysInterface->DeltaFrameTime * 30.0f;
-+            friction = fFrames > 0.0f ? FrameBlend(friction, fFrames) : 0.0f;
-+        }
++        // An impact removes tangential momentum once. Only persistent
++        // contact (normal motion within two gravity steps) is drag over time.
++        extern int g_lGravity;
++        if (!PS2FrameRate())
++            friction = ContactFriction(friction, diff_v_proj, g_pSysInterface->DeltaFrameTime, g_lGravity);
 +        const float rebound = diff_v_proj * restitution;
 +        diff_v_proj += rebound;
          vaddscalar(v1, proj_global_norm, diff_v_proj * c1 / fQuadSum);
          vaddscalar(v2, proj_global_norm, diff_v_proj * c2 / fQuadSum);
          vaddscalar(v3, proj_global_norm, diff_v_proj * c3 / fQuadSum);
-@@ -1129,7 +1142,9 @@ void CRigidBody::AdjustFace2(float *x1, float *v1, float m1, float *x2, float *v
+@@ -1129,7 +1147,9 @@ void CRigidBody::AdjustFace2(float *x1, float *v1, float m1, float *x2, float *v
          vaddscalar(v5, v2, c2);
          vaddscalar(v5, v3, c3);
          vaddscalar(v5, v4, c4);

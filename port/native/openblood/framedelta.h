@@ -97,6 +97,19 @@ inline float ThrowForceAdjust(float dt, bool originalRate)
     return originalRate ? dt * 30.0f + 0.125f : dt * 33.75f;
 }
 
+inline float ContactFriction(float friction, float normalDisplacement, float dt, float gravity)
+{
+    if (dt <= 0.0f)
+        return 0.0f;
+    // Compare normal speed with the velocity gained over two reference
+    // gravity steps. MoveRigidBody scales gravity by 4/3. Using dt twice
+    // would classify the same slide as an impact on shorter steps.
+    const float impactSpeed = 2.0f * gravity * 1.333333f / 30.0f;
+    if (normalDisplacement > impactSpeed * dt || friction <= 0.0f || friction >= 1.0f)
+        return friction;
+    return FrameBlend(friction, dt * 30.0f);
+}
+
 // Per-frame fraction of a 0.5-decaying recoil kick so the sum across any
 // subdivision of a 1/30 s frame equals the single 30 fps kick.
 inline float RecoilStepScale(float frames)

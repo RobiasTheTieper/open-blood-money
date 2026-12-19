@@ -9,6 +9,38 @@ struct ScriptRandomState {
     uint32_t seeds[SCRIPT_ROLL_COUNT];
     unsigned aimInterval;
     int aimRolls[2];
+    uint32_t recoilStart, recoilTick, recoilInterval;
+    int16_t recoilRolls[4];
+    unsigned recoilIndex, recoilCount;
+
+    void BeginRecoil()
+    {
+        recoilIndex = recoilCount = 0;
+    }
+
+    // Camera and movement can both request X and Y in the same step.
+    // Replay those draws in order until the next 1/30 s of the kick.
+    int RecoilRoll(uint32_t tick)
+    {
+        if (!recoilCount) {
+            recoilStart = recoilTick = tick;
+            recoilInterval = 0;
+        } else if (recoilTick != tick) {
+            recoilTick = tick;
+            recoilIndex = 0;
+            // Each endpoint is truncated to a 1/1024 s game tick.
+            const uint32_t interval = (tick - recoilStart + 1u) * 30u / 1024u;
+            if (interval != recoilInterval) {
+                recoilInterval = interval;
+                recoilCount = 0;
+            }
+        }
+        if (recoilIndex >= sizeof(recoilRolls) / sizeof(*recoilRolls))
+            return Next(SCRIPT_RECOIL);
+        if (recoilIndex == recoilCount)
+            recoilRolls[recoilCount++] = static_cast<int16_t>(Next(SCRIPT_RECOIL));
+        return recoilRolls[recoilIndex++];
+    }
 
     // Diffuse consecutive scene references before starting the game LCG.
     static uint32_t Mix(uint32_t n)
@@ -23,6 +55,7 @@ struct ScriptRandomState {
     void Init(uint32_t seed, uint32_t ref)
     {
         owner = ref;
+        BeginRecoil();
         aimInterval = 0;
         aimRolls[0] = aimRolls[1] = -1;
         for (unsigned i = 0; i < SCRIPT_ROLL_COUNT; ++i)
@@ -54,6 +87,19 @@ public:
     {
         ScriptRandomState *state = FindOrCreate(ref);
         return state ? state->Next(kind) : -1;
+    }
+
+    void BeginRecoil(uint32_t ref)
+    {
+        ScriptRandomState *state = FindOrCreate(ref);
+        if (state)
+            state->BeginRecoil();
+    }
+
+    int RecoilRoll(uint32_t ref, uint32_t tick)
+    {
+        ScriptRandomState *state = FindOrCreate(ref);
+        return state ? state->RecoilRoll(tick) : -1;
     }
 
     // Holding and recoil can each require a variation. Preserve the order

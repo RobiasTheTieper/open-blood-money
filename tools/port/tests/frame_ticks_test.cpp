@@ -480,7 +480,14 @@ int main()
     // and stealth vision blending evenly across subframes.
     if (ScaledPS2Frames(1.0f / 29.0f, true) != 1.0f || fabsf(ScaledPS2Frames(1.0f / 120.0f, false) - 0.25f) > 1e-6f)
         return 1;
-    const float slide4 = powf(1.0f - FrameBlend(0.5f, 0.25f), 4.0f);
+    const float dt = 1.0f / 120;
+    if (ContactFriction(0.5f, 8.0f, dt, 1500) != 0.5f || ContactFriction(0.5f, 0, 0, 1500) != 0)
+        return 1;
+    // The same contact at 90 units/s is a slide at both rates.
+    const float slide4 = powf(1.0f - ContactFriction(0.5f, 90 * dt, dt, 1500), 4.0f);
+    if (fabsf(ContactFriction(0.5f, 90 * dt, dt, 1500) -
+              FrameBlend(ContactFriction(0.5f, 180 * dt, 2 * dt, 1500), 0.5f)) > 1e-5f)
+        return 1;
     const float stealth4 = powf(1.0f - FrameBlend(0.1f, 0.25f), 4.0f);
     if (fabsf(slide4 - 0.5f) > 1e-5f || fabsf(stealth4 - 0.9f) > 1e-5f)
         return 1;

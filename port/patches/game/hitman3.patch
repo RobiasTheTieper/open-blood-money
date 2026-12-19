@@ -1118,18 +1118,27 @@
 -    m_fRecoilMasterValue *= m_fRecoilDamping;
 -    for (int i = 0; i < 4; i++) {
 -        m_fRecoilValues[i] = m_fRecoilValues[i + 1];
+-    }
+-    lastValue *= 0.5f;
 +    m_fRecoilMasterValue *= FrameDecay(m_fRecoilDamping, fFrames);
 +    if (PS2FrameTick()) {
 +        for (int i = 0; i < 4; i++) {
 +            m_fRecoilValues[i] = m_fRecoilValues[i + 1];
 +        }
-     }
--    lastValue *= 0.5f;
++    }
 +    lastValue *= FrameDecay(0.5f, fFrames);
      m_fRecoilValues[4] = lastValue;
  }
  
-@@ -1515,6 +1523,10 @@ void ZHM3ItemWeapon::GetRecoil(float *v0) {
+@@ -1505,6 +1513,7 @@
+     float fRecoil = ZMIN(m_fRecoilMasterValue + m_fRecoilShotImpact, 1.0f);
+     m_fRecoilMasterValue = fRecoil;
+     m_fRecoilValues[4] = fRecoil;
++    BeginRecoil(GetRef());
+ }
+ 
+ // 0x0038b704: ZHM3ItemWeapon::GetRecoil (392 bytes)
+@@ -1515,6 +1524,10 @@ void ZHM3ItemWeapon::GetRecoil(float *v0) {
      if (m_fRecoilValues[4] < 0.0001220703125f) {
          return;
      }
@@ -1140,24 +1149,27 @@
      float fRecoilX = GetHM3WeaponTemplate()->GetRecoilStrengthX();
      float fRecoilY = GetHM3WeaponTemplate()->GetRecoilStrengthY();
      float fRecoilScale = m_fRecoilValues[4];
-@@ -1522,11 +1534,14 @@ void ZHM3ItemWeapon::GetRecoil(float *v0) {
+@@ -1522,11 +1535,16 @@ void ZHM3ItemWeapon::GetRecoil(float *v0) {
      v0[1] = fRecoilScale * fRecoilY;
      ZHM3ItemTemplateWeapon::EHM3RecoilRandom eRandom = GetHM3WeaponTemplate()->GetRecoilRandom();
      if (eRandom == ZHM3ItemTemplateWeapon::eXRandom || eRandom == ZHM3ItemTemplateWeapon::eXYRandom) {
 -        v0[0] = (g_pSysInterface->FRand(0, 0) - 0.5f) * 2.0f * ZAbs(v0[0]);
-+        v0[0] = (ScriptFRandFor(GetRef(), SCRIPT_RECOIL) - 0.5f) * 2.0f * ZAbs(v0[0]);
++        v0[0] = (RecoilRoll(GetRef()) - 0.5f) * 2.0f * ZAbs(v0[0]);
      }
      if (eRandom == ZHM3ItemTemplateWeapon::eYRandom || eRandom == ZHM3ItemTemplateWeapon::eXYRandom) {
 -        v0[1] = v0[1] * ((g_pSysInterface->FRand(0, 0) - 0.5f) * 2.0f * ZAbs(v0[1]));
-+        v0[1] = v0[1] * ((ScriptFRandFor(GetRef(), SCRIPT_RECOIL) - 0.5f) * 2.0f * ZAbs(v0[1]));
-     }
+-    }
++        v0[1] = v0[1] * ((RecoilRoll(GetRef()) - 0.5f) * 2.0f * ZAbs(v0[1]));
++    }
 +    const float fStep = RecoilStepScale(fFrames);
 +    v0[0] *= fStep;
-+    v0[1] *= fStep;
++    // Random Y contains the kick amplitude twice, so it retains 0.5 squared.
++    const bool randomY = eRandom == ZHM3ItemTemplateWeapon::eYRandom || eRandom == ZHM3ItemTemplateWeapon::eXYRandom;
++    v0[1] *= randomY ? FrameBlend(0.75f, fFrames) / 0.75f : fStep;
  }
  
  // 0x0038b88c: ZHM3ItemWeapon::PlayReloadSound (156 bytes)
-@@ -2704,6 +2719,8 @@ int QSortCompareFunc(const void *elem1, const void *elem2) {
+@@ -2704,6 +2722,8 @@ int QSortCompareFunc(const void *elem1, const void *elem2) {
  
  // 0x0038efe8: ZHM3ItemBomb::UpdateExplosion (1396 bytes)
  void ZHM3ItemBomb::UpdateExplosion() {
@@ -1166,7 +1178,7 @@
      M33 mBomb;
      V3 vBomb;
      ZROOM *InnerRoomListBomb[4];
-@@ -2914,10 +2931,11 @@ void ZHM3ClipParticleControl::SpawnClipAtMatPosSpeed(M33 &m0, V3 &p0, V3 &v0, ZH
+@@ -2914,10 +2934,11 @@ void ZHM3ClipParticleControl::SpawnClipAtMatPosSpeed(M33 &m0, V3 &p0, V3 &v0, ZH
      mcpy(Velocity.m_mOldMat, m0);
      v3copy(Velocity.m_vPos, p0);
      v3copy(Velocity.m_vOldPos, p0);

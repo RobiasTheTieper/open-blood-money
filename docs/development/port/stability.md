@@ -930,3 +930,29 @@ Two other differences affected the test. The Lua walker could briefly select an 
 Both Steam and Xbox 360 data produced 17 checks at each rate. The first and last occurred at ticks 8465 and 10513 at 30 fps and 8439 and 10487 at 120 fps. Total loss at 120 fps was 0.0063142, about 0.8% below the reference. This check covers the guard's inspection. Other tourists still take different paths and the separate gunfire damage test still fails.
 
 An experiment with a separate random stream for standing poses changed the Xbox 360 guard's second running start at 30 fps from frame 257 to 300. That change was discarded. Head angles can affect which actors use the five line checks available in a visibility pass.
+
+### M05 handling and M03 combat after the recoil change
+
+Reproduce the handling comparison with either set of assets.
+
+```sh
+python3 tools/port/tests/mission_timing_test.py "$GAME" "$DATA" --handling --fps 60 --fps 120 --fps 144
+python3 tools/port/tests/mission_openings.py "$GAME" "$DATA" --check-disguise
+python3 tools/port/tests/mission_openings.py "$GAME" "$DATA" --check-damage --seed 47
+```
+
+With seed 47 on both Steam and Xbox 360 data, the 30 fps syringe reached a peak horizontal distance of 315.45 units in the first second after the key was released. At 120 fps it reached 470.12 units before the fix and 317.44 afterwards. The item left the hand 25 ms earlier than at 30 fps. This test measures release and range. The individual bounces still vary. After one MP7 shot the final camera directions differed by less than 0.01 degrees between 30 and 120 fps on each data set.
+
+Freezing the clock during pause had left the previous script or vision event visible to the engine on subsequent paused frames. Hiding those events during pause restored the 17 inspections at both rates without advancing the clock.
+
+The strict M03 damage comparison still fails. On Steam, hit eight dealt 8 at 30 fps and 4 at 120 fps. Final health was 122.329 and 126.331. On Xbox 360, hits six and seven exchanged damage values and health ended at 158.005 at both rates. The original point-to-bone calculation remains in use.
+
+Steam seed 23 also diverges before the guard fires. The guide and photographer take different paths near the foot of the stairs. At tick 7142 the 120 fps sentry's line of sight hit the guide. At the corresponding tick 7168 at 30 fps it reached the doorway. The first shot was at tick 10043 versus 10376. Applying the end-of-stride acceleration to every partial step disrupted the Xbox 360 sentry's run, so that experiment was discarded.
+
+Additional Steam runs with `--check-damage --seed <seed>` counted frames in which health fell. Simultaneous hits count as a single loss in this test.
+
+| Seed | Losses at 30 fps | Losses at 120 fps | Health at 30 fps | Health at 120 fps |
+| --- | ---: | ---: | ---: | ---: |
+| 8 | 3 | 1 | 174.013 | 186.013 |
+| 23 | 6 | 12 | 150.000 | 114.003 |
+| 153 | 14 | 11 | 98.005 | 122.000 |

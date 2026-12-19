@@ -14,6 +14,23 @@ int main()
             busy.Next(owner, static_cast<ScriptRoll>(kind));
     }
     const uint32_t actor = 0x10001u;
+    // A kick may start partway through a scheduler interval. Use quantized
+    // game ticks and both consumers, then fire again before the interval ends.
+    for (unsigned shot = 0; shot < 2; ++shot) {
+        busy.BeginRecoil(actor);
+        for (unsigned frame = 0; frame < 5; ++frame) {
+            int rolls[4];
+            for (int i = 0; i < 4; ++i)
+                rolls[i] = baseline.Next(actor, SCRIPT_RECOIL);
+            for (unsigned step = 0; step < 4; ++step) {
+                unsigned tick = 3191 + shot * 162 + (frame * 4 + step) * 1024 / 120;
+                busy.RecoilRoll(actor + 1, tick);
+                for (int i = 0; i < 4; ++i)
+                    if (busy.RecoilRoll(actor, tick) != rolls[i])
+                        return 1;
+            }
+        }
+    }
     // Sample aim at four renders per gameplay interval. Even an ordinary
     // action between renders must not change the cached aim selection.
     for (unsigned interval = 0; interval < 100; ++interval) {

@@ -207,6 +207,56 @@ def check_motion(executable, data, directory, fps):
         return distance, speed
 
 
+def check_handling(executable, data, directory, fps):
+    def prepare(request, lua, kind):
+        skip = round(0.5 * fps)
+        request(f"/step?frames={skip}")
+        lua("return obm.cutscene.skip()")
+        request(f"/step?frames={2 * fps - skip}")
+        inventory, = lua("return obm.player.inventory()")
+        ref = next(item["ref"] for item in inventory if item["class"] == kind)
+        if lua(f"return obm.player.equip({ref})") != [True]:
+            raise RuntimeError(f"Could not equip {kind}")
+        request(f"/step?frames={fps}")
+        return ref
+
+    with mission_session(executable, data, directory, fps, 47, "M05", audio=False) as (request, lua):
+        prepare(request, lua, "smg")
+        ammo, = lua("return obm.player.weapon_state().magazine")
+        if lua("return obm.player.fire()") != [True]:
+            raise RuntimeError("Could not fire MP7")
+        request(f"/step?frames={fps}")
+        x, y, z, left = lua("local c=obm.camera.get_pose() return c.fx,c.fy,c.fz,obm.player.weapon_state().magazine")
+        if left != ammo - 1:
+            raise RuntimeError(f"Expected one round at {fps} fps, fired {ammo - left}")
+
+    with mission_session(executable, data, directory, fps, 47, "M05", audio=False) as (request, lua):
+        ref = prepare(request, lua, "sedative")
+        # Hold through full charge. Input ticks and render frames use different clocks.
+        request("/input", f"0 {fps * 20} keyboard\n0 {fps * 20} G")
+        request(f"/step?frames={2 * fps}")
+        lua("obm.dev.clear_input()")
+        request("/input", f"0 {fps * 20} keyboard")
+        position = (f"for _,v in ipairs(obm.world.items()) do if v.ref=={ref} "
+                    "then return v.x,v.z,v.owned end end")
+        x0, z0, held = lua(position)
+        if not held:
+            raise RuntimeError("Syringe released before end of charge")
+        distance = 0
+        release = None
+        for frame in range(1, fps + 1):
+            request("/step?frames=1")
+            px, pz, held = lua(position)
+            if not held:
+                if release is None:
+                    release = frame / fps
+                distance = max(distance, math.hypot(px - x0, pz - z0))
+        if release is None or distance == 0:
+            raise RuntimeError("No syringe throw observed")
+    print(f"{fps} fps: MP7 direction {x:.6f}, {y:.6f}, {z:.6f}, release {release:.4f}s, range {distance:.2f}", flush=True)
+    return (x, y, z), release, distance
+
+
 def check_draw(executable, data, directory, fps):
     with mission_session(executable, data, directory, fps, 47, "M03", audio=False) as (request, lua):
         skip, equip = round(0.5 * fps), round(2.5 * fps)
@@ -304,6 +354,7 @@ def main():
     mode.add_argument("--idle", action="store_true", help="Stay at spawn and track the jogger and Vinnie")
     parser.add_argument("--fps", type=int, action="append", help="Comparison rate, repeatable (default 120)")
     mode.add_argument("--motion", action="store_true", help="Check per-frame player movement and game time instead")
+    mode.add_argument("--handling", action="store_true", help="Check M05 MP7 recoil and charged syringe throw")
     mode.add_argument("--draw", action="store_true", help="Check MP7 draw and holster timing in M03")
     mode.add_argument("--fall", action="store_true", help="Check the scripted off-screen fall in M02")
     mode.add_argument("--requiem", action="store_true", help="Check M13 slow motion through two heartbeats")
@@ -313,6 +364,14 @@ def main():
         parser.error("Comparison rates must be between 31 and 240 fps")
     with tempfile.TemporaryDirectory(prefix="mission-timing-") as directory:
         session = args.executable.resolve(), args.data.resolve(), Path(directory)
+        if args.handling:
+            direction, release, distance = check_handling(*session, 30)
+            for rate in rates:
+                other, when, travel = check_handling(*session, rate)
+                angle = math.degrees(2 * math.asin(min(1, math.dist(direction, other) / 2)))
+                if angle > 0.03 or abs(when - release) > 2 / 30 or abs(distance - travel) > 0.05 * distance:
+                    raise SystemExit(f"M05 handling diverged at {rate} fps, angle difference {angle:.4f} degrees")
+            return
         if args.fall:
             for seed in args.seed or [47]:
                 start, reference = check_fall(*session, 30, seed)

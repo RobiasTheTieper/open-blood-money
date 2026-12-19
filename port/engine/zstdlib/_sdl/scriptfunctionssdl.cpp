@@ -7,6 +7,7 @@
 #include "engine/zstdlib/_sdl/scriptlevelsdl.h"
 #include "openblood/scriptlevel.h"
 #include "openblood/frameclock.h"
+#include "engine/system/_sdl/frameratesdl.h"
 #include "openblood/crt.h"
 #include "engine/eventsbase/_sdl/decalvisiblepcsdl.h"
 #include "engine/system/_sdl/settingssdl.h"
@@ -40,6 +41,19 @@ int ScriptRandomFor(uint32_t ref, ScriptRoll kind)
 {
     int roll = s_streams.Next(ref, kind);
     return roll < 0 ? g_pSysInterface->Rand(0, 0) : roll;
+}
+
+void BeginRecoil(uint32_t owner)
+{
+    s_streams.BeginRecoil(owner);
+}
+
+float RecoilRoll(uint32_t owner)
+{
+    if (PS2FrameRate())
+        return ScriptFRandFor(owner, SCRIPT_RECOIL);
+    const int roll = s_streams.RecoilRoll(owner, g_pSysInterface->FrameTime.secs);
+    return (roll < 0 ? g_pSysInterface->Rand(0, 0) : roll) / 32768.0f;
 }
 
 float AimAnimationRoll(uint32_t owner, bool recoil)
