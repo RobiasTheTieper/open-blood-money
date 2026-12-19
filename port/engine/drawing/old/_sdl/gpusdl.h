@@ -70,6 +70,9 @@ struct SGpuSDL {
     // created on first use.
     SDL_GPUTexture *pReflectDepthTarget;
     SDL_GPUTexture *pDepthTarget;
+    SDL_GPUTexture *pMsaaColor;
+    SDL_GPUTexture *pMsaaDepth;
+    SDL_GPUSampleCount Samples;
     SDL_GPUTextureFormat ColorFormat;
     SDL_GPUTextureFormat DepthFormat;
     SDL_GPUTextureFormat SwapchainFormat;

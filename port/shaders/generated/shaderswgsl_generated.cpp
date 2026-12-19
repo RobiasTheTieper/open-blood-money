@@ -7894,6 +7894,96 @@ static const char launcherdoffinish_fragment_wgsl[] =
     "}\n"
     ;
 
+static const char msaacolor_vertex_wgsl[] =
+    "diagnostic(off, derivative_uniformity);\n"
+    "var<private> global: u32;\n"
+    "var<private> global_1: vec4<f32> = vec4<f32>(0f, 0f, 0f, 1f);\n"
+    "\n"
+    "fn VSFull_1() {\n"
+    "    let _e8 = global;\n"
+    "    global_1 = vec4<f32>(select(-1f, 3f, (_e8 == 1u)), select(-1f, 3f, (_e8 == 2u)), 0f, 1f);\n"
+    "    return;\n"
+    "}\n"
+    "\n"
+    "@vertex\n"
+    "fn VSFull(@builtin(vertex_index) param: u32) -> @builtin(position) vec4<f32> {\n"
+    "    global = param;\n"
+    "    VSFull_1();\n"
+    "    let _e3 = global_1;\n"
+    "    return _e3;\n"
+    "}\n"
+    ;
+
+static const char msaacolor_fragment_wgsl[] =
+    "diagnostic(off, derivative_uniformity);\n"
+    "@group(2) @binding(0)\n"
+    "var Color: texture_2d<f32>;\n"
+    "var<private> global: vec4<f32>;\n"
+    "var<private> out_u002e_var_u002e_SV_Target0_: vec4<f32>;\n"
+    "\n"
+    "fn PSColor_1() {\n"
+    "    let _e4 = global;\n"
+    "    let _e11 = textureLoad(Color, vec3<i32>(i32(_e4.x), i32(_e4.y), 0i).xy, 0i);\n"
+    "    out_u002e_var_u002e_SV_Target0_ = _e11;\n"
+    "    return;\n"
+    "}\n"
+    "\n"
+    "@fragment\n"
+    "fn PSColor(@builtin(position) param: vec4<f32>) -> @location(0) vec4<f32> {\n"
+    "    global = param;\n"
+    "    PSColor_1();\n"
+    "    let _e3 = out_u002e_var_u002e_SV_Target0_;\n"
+    "    return _e3;\n"
+    "}\n"
+    ;
+
+static const char msaadepth_vertex_wgsl[] =
+    "diagnostic(off, derivative_uniformity);\n"
+    "var<private> global: u32;\n"
+    "var<private> global_1: vec4<f32> = vec4<f32>(0f, 0f, 0f, 1f);\n"
+    "\n"
+    "fn VSFull_1() {\n"
+    "    let _e8 = global;\n"
+    "    global_1 = vec4<f32>(select(-1f, 3f, (_e8 == 1u)), select(-1f, 3f, (_e8 == 2u)), 0f, 1f);\n"
+    "    return;\n"
+    "}\n"
+    "\n"
+    "@vertex\n"
+    "fn VSFull(@builtin(vertex_index) param: u32) -> @builtin(position) vec4<f32> {\n"
+    "    global = param;\n"
+    "    VSFull_1();\n"
+    "    let _e3 = global_1;\n"
+    "    return _e3;\n"
+    "}\n"
+    ;
+
+static const char msaadepth_fragment_wgsl[] =
+    "diagnostic(off, derivative_uniformity);\n"
+    "@group(2) @binding(0)\n"
+    "var Depth: texture_multisampled_2d<f32>;\n"
+    "var<private> global: vec4<f32>;\n"
+    "var<private> global_1: f32 = 0f;\n"
+    "\n"
+    "fn PSDepth_1() {\n"
+    "    let _e7 = global;\n"
+    "    let _e9 = vec2<i32>(_e7.xy);\n"
+    "    let _e10 = textureLoad(Depth, _e9, 0i);\n"
+    "    let _e12 = textureLoad(Depth, _e9, 1i);\n"
+    "    let _e15 = textureLoad(Depth, _e9, 2i);\n"
+    "    let _e17 = textureLoad(Depth, _e9, 3i);\n"
+    "    global_1 = max(max(_e10.x, _e12.x), max(_e15.x, _e17.x));\n"
+    "    return;\n"
+    "}\n"
+    "\n"
+    "@fragment\n"
+    "fn PSDepth(@builtin(position) param: vec4<f32>) -> @builtin(frag_depth) f32 {\n"
+    "    global = param;\n"
+    "    PSDepth_1();\n"
+    "    let _e3 = global_1;\n"
+    "    return _e3;\n"
+    "}\n"
+    ;
+
 const SShaderWgslSDL g_aShaderWgsl[] = {
     { general_vertex_wgsl, general_fragment_wgsl },
     { shadow_vertex_wgsl, shadow_fragment_wgsl },
@@ -7923,6 +8013,8 @@ const SShaderWgslSDL g_aShaderWgsl[] = {
     { launcherdoftile_vertex_wgsl, launcherdoftile_fragment_wgsl },
     { launcherdoftilereach_vertex_wgsl, launcherdoftilereach_fragment_wgsl },
     { launcherdoffinish_vertex_wgsl, launcherdoffinish_fragment_wgsl },
+    { msaacolor_vertex_wgsl, msaacolor_fragment_wgsl },
+    { msaadepth_vertex_wgsl, msaadepth_fragment_wgsl },
     { general_vertex_wgsl, general_fragment_no_alpha_test_wgsl },
     { postfilter_vertex_wgsl, postfilter_fragment_post_finish_grain_wgsl },
     { postfilter_vertex_wgsl, postfilter_fragment_post_bloom_curves_wgsl },

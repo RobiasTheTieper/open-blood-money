@@ -128,6 +128,38 @@ static void GrowGeometry(SDrawListSDL *pList)
 
 static void PrewarmPipelines(SDrawListSDL *pList);
 
+static bool CreateMsaaPipelines(SDrawListSDL *list)
+{
+    SGpuSDL *gpu = list->pGpu;
+    SDL_GPUColorTargetDescription color = {};
+    color.format = gpu->ColorFormat;
+    SDL_GPUGraphicsPipelineCreateInfo seed = {};
+    const uint8 colorShader = ShaderIndexSDL("msaacolor");
+    const uint8 depthShader = ShaderIndexSDL("msaadepth");
+    if (!list->apVertexShaders[colorShader] || !list->apFragmentShaders[colorShader] ||
+        !list->apVertexShaders[depthShader] || !list->apFragmentShaders[depthShader])
+        return false;
+    seed.vertex_shader = list->apVertexShaders[colorShader];
+    seed.fragment_shader = list->apFragmentShaders[colorShader];
+    seed.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    seed.multisample_state.sample_count = gpu->Samples;
+    seed.target_info.num_color_targets = 1;
+    seed.target_info.color_target_descriptions = &color;
+    list->pSeedColor = GpuCreateGraphicsPipeline(gpu->pDevice, &seed);
+
+    SDL_GPUGraphicsPipelineCreateInfo resolve = {};
+    resolve.vertex_shader = list->apVertexShaders[depthShader];
+    resolve.fragment_shader = list->apFragmentShaders[depthShader];
+    resolve.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    resolve.target_info.has_depth_stencil_target = true;
+    resolve.target_info.depth_stencil_format = gpu->DepthFormat;
+    resolve.depth_stencil_state.enable_depth_test = true;
+    resolve.depth_stencil_state.enable_depth_write = true;
+    resolve.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_ALWAYS;
+    list->pResolveDepth = GpuCreateGraphicsPipeline(gpu->pDevice, &resolve);
+    return list->pSeedColor && list->pResolveDepth;
+}
+
 bool DrawListOpen(SDrawListSDL *pList, SGpuSDL *pGpu)
 {
     SDL_zerop(pList);
@@ -144,10 +176,13 @@ bool DrawListOpen(SDrawListSDL *pList, SGpuSDL *pGpu)
     MeshRetireInto(pList->pBufferUploads);
     for (uint32 i = 0; i != g_lNrShaderBlobs && i != SDL_arraysize(pList->apVertexShaders); i++) {
         const SShaderBlobSDL *pBlob = &g_aShaderBlobs[i];
+        const bool msaa = SDL_strcmp(pBlob->pszName, "msaacolor") == 0 || SDL_strcmp(pBlob->pszName, "msaadepth") == 0;
+        if (msaa && !pGpu->pMsaaColor)
+            continue;
         pList->apVertexShaders[i] = ShaderCreateSDL(pDevice, pBlob, SDL_GPU_SHADERSTAGE_VERTEX);
         pList->apFragmentShaders[i] = ShaderCreateSDL(pDevice, pBlob, SDL_GPU_SHADERSTAGE_FRAGMENT);
         pList->apNoAlphaTestShaders[i] = ShaderCreateFragmentVariantSDL(pDevice, pBlob, "NO_ALPHA_TEST");
-        if (!pList->apVertexShaders[i] || !pList->apFragmentShaders[i]) {
+        if (!msaa && (!pList->apVertexShaders[i] || !pList->apFragmentShaders[i])) {
             SDL_Log("shader %s: %s", pBlob->pszName, SDL_GetError());
             return false;
         }
@@ -157,7 +192,7 @@ bool DrawListOpen(SDrawListSDL *pList, SGpuSDL *pGpu)
         pList->pBumpSpecularReflection = ShaderCreateFragmentVariantSDL(pDevice, pMaterial, "BUMP_SPECULAR_REFLECTION");
     }
 #if defined(OB_TILE_METAL)
-    if (SDL_GetGPUShaderFormats(pDevice) & SDL_GPU_SHADERFORMAT_MSL) {
+    if (!pGpu->pMsaaColor && (SDL_GetGPUShaderFormats(pDevice) & SDL_GPU_SHADERFORMAT_MSL)) {
         const char *const apNames[] = { "shadow", "shadowmerge", "water", "general", "pcmaterial" };
         pList->bTileSupported = true;
         for (const char *pszName : apNames) {
@@ -173,6 +208,13 @@ bool DrawListOpen(SDrawListSDL *pList, SGpuSDL *pGpu)
         }
     }
 #endif
+    if (pGpu->pMsaaColor && !CreateMsaaPipelines(pList)) {
+        SDL_Log("MSAA pipelines unavailable, anti-aliasing off: %s", SDL_GetError());
+        SDL_ReleaseGPUTexture(pDevice, pGpu->pMsaaColor);
+        SDL_ReleaseGPUTexture(pDevice, pGpu->pMsaaDepth);
+        pGpu->pMsaaColor = pGpu->pMsaaDepth = 0;
+        pGpu->Samples = SDL_GPU_SAMPLECOUNT_1;
+    }
     pList->pWhiteTexture = CreateWhiteTexture(pDevice);
     for (uint32 lAddrU = 0; lAddrU != DRAW_ADDR_COUNT; lAddrU++) {
         for (uint32 lAddrV = 0; lAddrV != DRAW_ADDR_COUNT; lAddrV++) {
@@ -205,6 +247,10 @@ void DrawListClose(SDrawListSDL *pList)
         if (pList->apNoAlphaTestShaders[i])
             SDL_ReleaseGPUShader(pDevice, pList->apNoAlphaTestShaders[i]);
     }
+    if (pList->pSeedColor)
+        SDL_ReleaseGPUGraphicsPipeline(pDevice, pList->pSeedColor);
+    if (pList->pResolveDepth)
+        SDL_ReleaseGPUGraphicsPipeline(pDevice, pList->pResolveDepth);
     if (pList->pBumpSpecular)
         SDL_ReleaseGPUShader(pDevice, pList->pBumpSpecular);
     if (pList->pBumpSpecularReflection)
@@ -1111,6 +1157,7 @@ static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawSta
     if (s_lDepthClip < 0)
         s_lDepthClip = SDL_getenv("OPENBLOOD_DEPTH_CLIP") ? 1 : 0;
     Info.rasterizer_state.enable_depth_clip = s_lDepthClip != 0 || (pState->lCull & DRAW_CULL_DEPTH_CLIP) != 0;
+    Info.multisample_state.sample_count = pList->pGpu->Samples;
     Info.depth_stencil_state.compare_op = DepthCompare(pState->lDepthTest);
     Info.depth_stencil_state.enable_depth_test = true;
     Info.depth_stencil_state.enable_depth_write = pState->bDepthWrite != 0;
@@ -1349,6 +1396,28 @@ static STilePassSDL PlanTiles(SDrawListSDL *pList, SDL_GPUTexture *pRecordedPict
 }
 #endif
 
+static void CopyMsaaAttachment(SDrawListSDL *list, SDL_GPUCommandBuffer *commands, SDL_GPUTexture *source, bool depth)
+{
+    SDL_GPUColorTargetInfo color = {};
+    color.texture = list->pGpu->pMsaaColor;
+    color.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    color.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPUDepthStencilTargetInfo target = {};
+    target.texture = list->pGpu->pDepthTarget;
+    target.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    target.store_op = SDL_GPU_STOREOP_STORE;
+    target.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+    target.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+    SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, depth ? 0 : &color, depth ? 0 : 1, depth ? &target : 0);
+    if (!pass)
+        return;
+    SDL_BindGPUGraphicsPipeline(pass, depth ? list->pResolveDepth : list->pSeedColor);
+    SDL_GPUTextureSamplerBinding binding = { source, list->apSamplers[DRAW_SAMPLER_POINT_CLAMP] };
+    SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+}
+
 static SDL_GPURenderPass *BeginTarget(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pColorTarget, bool bClearColor,
     bool bClearDepth, SDL_GPUTexture *pDepthTarget = 0, SDL_GPUTexture *pShadow = 0, bool bStoreDepth = true)
 {
@@ -1361,7 +1430,17 @@ static SDL_GPURenderPass *BeginTarget(SDrawListSDL *pList, SDL_GPUCommandBuffer 
     Color.clear_color.a = pColorTarget == pList->pGpu->pCopyTarget ? 0.0f : 1.0f;
     SDL_GPUDepthStencilTargetInfo Depth;
     SDL_zero(Depth);
-    Depth.texture = pDepthTarget ? pDepthTarget : pList->pGpu->pDepthTarget;
+    SGpuSDL *gpu = pList->pGpu;
+    Depth.texture = pDepthTarget ? pDepthTarget : gpu->pDepthTarget;
+    if (gpu->pMsaaColor) {
+        if (!bClearColor)
+            CopyMsaaAttachment(pList, pCommands, pColorTarget, false);
+        Color.texture = gpu->pMsaaColor;
+        Color.resolve_texture = pColorTarget;
+        Color.store_op = SDL_GPU_STOREOP_RESOLVE;
+        if (!pDepthTarget)
+            Depth.texture = gpu->pMsaaDepth;
+    }
     Depth.clear_depth = 0.0f;
     Depth.load_op = bClearDepth ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
     Depth.store_op = bStoreDepth ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
@@ -1440,11 +1519,15 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
     // trigger resource tracking or an encoder call in the driver.
     SBoundResourcesSDL Bound;
     Bound.Reset();
+    bool depthDirty = false;
     auto ClosePass = [&]() {
         if (!pPass && (bPendingClearColor || bPendingClearDepth))
             pPass = BeginTarget(pList, pCommands, pOpenTarget, bPendingClearColor, bPendingClearDepth, pMainDepth);
-        if (pPass)
+        if (pPass) {
             SDL_EndGPURenderPass(pPass);
+            if (!pMainDepth && pList->pGpu->pMsaaDepth)
+                depthDirty = true;
+        }
         pPass = 0;
         bPendingClearColor = false;
         bPendingClearDepth = false;
@@ -1476,6 +1559,10 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
             bSkipping = false;
             ClosePass();
             if (pCall->pPass->pRun) {
+                if (depthDirty && pCall->pPass->bReadsDepth) {
+                    CopyMsaaAttachment(pList, pCommands, pList->pGpu->pMsaaDepth, true);
+                    depthDirty = false;
+                }
                 const uint64 lRunStart = SDL_GetPerformanceCounter();
                 pCall->pPass->pRun(pCall->pPass->pData, pCommands);
                 g_DebugPresent.lPassRuns += SDL_GetPerformanceCounter() - lRunStart;

@@ -353,13 +353,15 @@ void GpuUploadTextureLevel(SDL_GPUCopyPass *pCopy, SDL_GPUTransferBuffer *pTrans
     SDL_UploadToGPUTexture(pCopy, &Source, &Region, false);
 }
 
-static SDL_GPUTexture *CreateTarget(SDL_GPUDevice *pDevice, SDL_GPUTextureFormat Format, SDL_GPUTextureUsageFlags Usage)
+static SDL_GPUTexture *CreateTarget(SDL_GPUDevice *pDevice, SDL_GPUTextureFormat Format, SDL_GPUTextureUsageFlags Usage,
+    SDL_GPUSampleCount Samples = SDL_GPU_SAMPLECOUNT_1)
 {
     SDL_GPUTextureCreateInfo Info;
     SDL_zero(Info);
     Info.type = SDL_GPU_TEXTURETYPE_2D;
     Info.format = Format;
     Info.usage = Usage;
+    Info.sample_count = Samples;
     Info.width = s_View.lWidth;
     Info.height = s_View.lHeight;
     Info.layer_count_or_depth = 1;
@@ -397,8 +399,6 @@ static void ReleaseTarget(SGpuSDL *pGpu, SDL_GPUTexture **ppTexture)
     *ppTexture = 0;
 }
 
-// The four picture-sized targets at GpuView()'s size. They replace pGpu's
-// only when all four are created; on a failure pGpu keeps the ones it had.
 static bool CreateTargets(SGpuSDL *pGpu)
 {
     const SDL_GPUTextureUsageFlags ColorUsage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
@@ -408,18 +408,25 @@ static bool CreateTargets(SGpuSDL *pGpu)
     SDL_GPUTexture *pTemp = CreateTarget(pGpu->pDevice, pGpu->ColorFormat, ColorUsage);
     SDL_GPUTexture *pCopy = CreateTarget(pGpu->pDevice, pGpu->ColorFormat, ColorUsage);
     SDL_GPUTexture *pDepth = CreateTarget(pGpu->pDevice, pGpu->DepthFormat, DepthUsage);
-    if (!pColor || !pTemp || !pCopy || !pDepth) {
+    const bool msaa = pGpu->Samples != SDL_GPU_SAMPLECOUNT_1;
+    SDL_GPUTexture *pMsaaColor = msaa ? CreateTarget(pGpu->pDevice, pGpu->ColorFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, pGpu->Samples) : 0;
+    SDL_GPUTexture *pMsaaDepth = msaa ? CreateTarget(pGpu->pDevice, pGpu->DepthFormat, DepthUsage, pGpu->Samples) : 0;
+    if (!pColor || !pTemp || !pCopy || !pDepth || (msaa && (!pMsaaColor || !pMsaaDepth))) {
         SDL_Log("render targets %u x %u: %s", GpuView().lWidth, GpuView().lHeight, SDL_GetError());
         ReleaseTarget(pGpu, &pColor);
         ReleaseTarget(pGpu, &pTemp);
         ReleaseTarget(pGpu, &pCopy);
         ReleaseTarget(pGpu, &pDepth);
+        ReleaseTarget(pGpu, &pMsaaColor);
+        ReleaseTarget(pGpu, &pMsaaDepth);
         return false;
     }
     pGpu->pColorTarget = pColor;
     pGpu->pTempTarget = pTemp;
     pGpu->pCopyTarget = pCopy;
     pGpu->pDepthTarget = pDepth;
+    pGpu->pMsaaColor = pMsaaColor;
+    pGpu->pMsaaDepth = pMsaaDepth;
     ClearTargets(pGpu);
     return true;
 }
@@ -430,6 +437,8 @@ static void ReleaseTargets(SGpuSDL *pGpu)
     ReleaseTarget(pGpu, &pGpu->pTempTarget);
     ReleaseTarget(pGpu, &pGpu->pCopyTarget);
     ReleaseTarget(pGpu, &pGpu->pDepthTarget);
+    ReleaseTarget(pGpu, &pGpu->pMsaaColor);
+    ReleaseTarget(pGpu, &pGpu->pMsaaDepth);
     ReleaseTarget(pGpu, &pGpu->pReflectTarget);
     ReleaseTarget(pGpu, &pGpu->pReflectDepthTarget);
 }
@@ -458,7 +467,7 @@ bool GpuFollowWindow(SGpuSDL *pGpu)
         s_View = Previous;
         return false;
     }
-    SDL_GPUTexture *apOld[] = { pGpu->pColorTarget, pGpu->pTempTarget, pGpu->pCopyTarget, pGpu->pDepthTarget };
+    SDL_GPUTexture *apOld[] = { pGpu->pColorTarget, pGpu->pTempTarget, pGpu->pCopyTarget, pGpu->pDepthTarget, pGpu->pMsaaColor, pGpu->pMsaaDepth };
     // The new targets are made before the old ones go, so a size that cannot
     // be created leaves the picture as it was.
     if (!CreateTargets(pGpu)) {
@@ -488,7 +497,7 @@ SDL_GPUTexture *GpuReflectTarget(SGpuSDL *pGpu)
 SDL_GPUTexture *GpuReflectDepthTarget(SGpuSDL *pGpu)
 {
     if (!pGpu->pReflectDepthTarget)
-        pGpu->pReflectDepthTarget = CreateTarget(pGpu->pDevice, pGpu->DepthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
+        pGpu->pReflectDepthTarget = CreateTarget(pGpu->pDevice, pGpu->DepthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, pGpu->Samples);
     return pGpu->pReflectDepthTarget;
 }
 
@@ -892,8 +901,24 @@ bool GpuOpen(SGpuSDL *pGpu)
     }
     pGpu->bStencil = pGpu->DepthFormat == SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT || pGpu->DepthFormat == SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT;
     ComputeView(pGpu->bSwapchain ? pGpu->pWindow : 0);
-    if (!CreateTargets(pGpu))
-        return false;
+    pGpu->Samples = SDL_GPU_SAMPLECOUNT_1;
+    if (Settings().lAntiAliasing == ANTI_ALIASING_MSAA) {
+#if !defined(SDL_PLATFORM_EMSCRIPTEN)
+        if (pGpu->bDepthSampler && SDL_GPUTextureSupportsSampleCount(pGpu->pDevice, pGpu->ColorFormat, SDL_GPU_SAMPLECOUNT_4) &&
+            SDL_GPUTextureSupportsSampleCount(pGpu->pDevice, pGpu->DepthFormat, SDL_GPU_SAMPLECOUNT_4))
+            pGpu->Samples = SDL_GPU_SAMPLECOUNT_4;
+#endif
+        if (pGpu->Samples == SDL_GPU_SAMPLECOUNT_1)
+            SDL_Log("4x MSAA unavailable, anti-aliasing off");
+    }
+    if (!CreateTargets(pGpu)) {
+        if (pGpu->Samples == SDL_GPU_SAMPLECOUNT_1)
+            return false;
+        SDL_Log("4x MSAA allocation failed, anti-aliasing off");
+        pGpu->Samples = SDL_GPU_SAMPLECOUNT_1;
+        if (!CreateTargets(pGpu))
+            return false;
+    }
     pGpu->pszCaptureDirectory = SDL_getenv("OPENBLOOD_CAPTURE_DIR");
     pGpu->lCaptureEvery = EnvironmentNumber("OPENBLOOD_CAPTURE_EVERY", CAPTURE_EVERY_DEFAULT);
     pGpu->lCaptureLimit = EnvironmentNumber("OPENBLOOD_CAPTURE_LIMIT", CAPTURE_LIMIT_DEFAULT);

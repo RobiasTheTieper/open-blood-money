@@ -121,7 +121,7 @@ static const char *const s_apszGraphicsApis[GRAPHICS_API_COUNT] = { "AUTO", "VUL
 static const int32 s_RenderScales[] = { RENDER_SCALE_MIN, 67, 75, RENDER_SCALE_NATIVE, 200, 300, RENDER_SCALE_MAX };
 static const char *const s_apszRenderScales[] = { "50%", "67%", "75%", "100%", "200%", "300%", "400%" };
 static const char *const s_apszAnisotropy[] = { "OFF", "2X", "4X", "8X", "16X" };
-static const char *const s_apszAntiAliasing[ANTI_ALIASING_COUNT] = { "OFF", "FXAA", "4X SSAA" };
+static const char *const s_apszAntiAliasing[ANTI_ALIASING_COUNT] = { "OFF", "FXAA", "4X SSAA", "4X MSAA" };
 static const char *const s_apszLauncherThemes[LAUNCHER_THEME_COUNT] = { "AUTOMATIC", "LIGHT", "DARK" };
 static const int32 s_FrameRates[] = { FRAME_RATE_PS2, FRAME_RATE_HIGH, 120, 144, FRAME_RATE_MAX, FRAME_RATE_DISPLAY };
 static const char *const s_apszFrameRates[] = { "30", "60", "120", "144", "240", "MATCH DISPLAY" };
@@ -405,9 +405,16 @@ static void DrawGraphicsTab()
     if (IntRow("Draw distance", "Scenery, character detail, fog and grass reach further, within the rooms the mission already shows.",
             &S.lDrawDistance, 1, DRAW_DISTANCE_MAX, 1, "%dX", 0, 1))
         S.lCharacterDetail = SDL_clamp(S.lDrawDistance, 1, static_cast<int>(CHARACTER_DETAIL_MAX));
-    ChoiceRow("Anti-aliasing", RestartHelp("FXAA smooths edges after post-processing. 4x SSAA overrides Render resolution with 200%, "
-                                           "then downsamples. It uses much more GPU memory and processing time."),
+#if defined(SDL_PLATFORM_EMSCRIPTEN)
+    int32 aa = S.lAntiAliasing == ANTI_ALIASING_MSAA ? ANTI_ALIASING_OFF : S.lAntiAliasing;
+    if (ChoiceRow("Anti-aliasing", RestartHelp("FXAA smooths the final image. 4x SSAA renders at 200% and downsamples."),
+            &aa, ANTI_ALIASING_COUNT - 1, s_apszAntiAliasing))
+        S.lAntiAliasing = aa;
+#else
+    ChoiceRow("Anti-aliasing", RestartHelp("FXAA smooths the final image. 4x SSAA renders at 200% and downsamples. "
+                                           "4x MSAA smooths geometry edges at the selected resolution on supported GPUs."),
         &S.lAntiAliasing, ANTI_ALIASING_COUNT, s_apszAntiAliasing);
+#endif
     ToggleRow("Hide cutscene bars", "Show the full camera view in real-time cutscenes.", &S.bHideCutsceneBars);
     ToggleRow("Fill screen in movies", "Zoom pre-rendered movies to fill the screen. The sides or top and bottom may be cropped.", &S.bFillMovies);
     // On is one strength (the config file still takes 0 to 100).
@@ -421,7 +428,6 @@ static void DrawGraphicsTab()
         "pausing the game. Off avoids the blur but can stutter on a slow phone or PC.",
         &S.bTextureStreaming);
     ToggleRow("High-precision bloom", "Remove the banding in bright halos and blurs.", &S.bHdrBloom);
-    ToggleRow("Fade secondary shadows", "Keep 47's strongest shadow and dim the others according to each light's contribution.", &S.bFadeSecondaryShadows);
     ToggleRow("Per-pixel lighting", "Light non-bump-mapped characters per pixel instead of per vertex.", &S.bPixelLighting);
     DrawModSettings("graphics", "CHARACTERS");
     static const char *const s_apszDrawn[] = { "CHARACTERS" };

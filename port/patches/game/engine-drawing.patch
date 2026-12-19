@@ -121,7 +121,26 @@
          for (uint32 b = 0; b != pDecalMark->m_lNumEntries; b++) {
              ZBaseGeom *pBaseGeom = ZBaseGeom::RefToPtr(pDecalMark->m_Entries[b].m_rBaseGeom);
              if (!pBaseGeom) {
-@@ -554,4 +566,4 @@
+@@ -236,6 +248,10 @@
+     if (ZDot(vFaceNorm, pIn->vShootDir) > -0.2f)
+         return;
+     ClipLinePlane(vMarkCen, pOut->FaceVerts, vFaceNorm, pIn->vColiPoint, pIn->vColiVect);
++    if ((pDecalMark->m_lControl & DECALMARK_Blood) && !BloodProjectionOnSurface(pIn->vColiPoint, vMarkCen, BloodSplatterDepth))
++        return;
++    if ((pDecalMark->m_lControl & DECALMARK_Bone) && !BloodProjectionOnSurface(pIn->vColiPoint, vMarkCen, BoneMarkDepth))
++        return;
+     vneg(vFaceNorm);
+     if (ZAbs(ZDot(vFaceNorm, pIn->vGlobalUp)) > 0.9f)
+         createmat(mMarkCoordSys, vFaceNorm, 0);
+@@ -371,6 +387,7 @@
+             uint32 lSubPrim = ZCollisionBase::s_pCollisionBase->GetPrimFromStripUniqueId(&pRawStrips->m_HitCache);
+             const SPrimStrips *pSubPrim = static_cast<const SPrimStrips *>(ResolvePrim(lSubPrim));
+             if ((pSubPrim->lType != PRIMTYPE_STRIPS && pSubPrim->lType != PRIMTYPE_STRIPS_DOT3)
++                || ((pDecalMark->m_lControl & DECALMARK_Blood) && (pSubPrim->lDrawMode & PRIMDRAWMODE_HIDDEN))
+                 || ((pSubPrim->lColiBits & COLIMASK_Background) && (pSubPrim->lDrawMode & 0x400000))) {
+                 lNrStrips--;
+                 pRawStrips = pRawStrips->Next();
+@@ -554,4 +571,4 @@
  template ZDecalMark *znew_placement<ZDecalMark>(void *pMemory);
  
  // 0x00459ac8: ZFixedArray<ZDecalMark, 128>::Reset (56 bytes)
@@ -129,15 +148,16 @@
 +template class ZFixedArray<ZDecalMark, WorldDecalCapacity>;
 --- a/engine/drawing/old/zoldgeometrydecal.h
 +++ b/engine/drawing/old/zoldgeometrydecal.h
-@@ -75,6 +75,7 @@
+@@ -75,6 +75,8 @@
  
  enum DECALMARKCONTROL {
      DECALMARK_OpacityChanged = 0x1,
 +    DECALMARK_Blood = 0x40,
++    DECALMARK_Bone = 0x80,
      DECALMARK_Create = 0x2,
      DECALMARK_DeferredCreate = 0x4,
      DECALMARK_StoreUV = 0x20,
-@@ -123,7 +124,9 @@
+@@ -123,7 +125,9 @@
  
  typedef char check_zarrayprimalloc_size[(sizeof(void *) != 4 || (sizeof(ZArrayPrimAlloc) == 0x18)) ? 1 : -1];
  
@@ -148,7 +168,7 @@
  
  extern uint16 g_zoffset;
  extern uint8 g_bias;
-@@ -151,8 +154,8 @@
+@@ -151,8 +155,8 @@
      ZArrayPrimAlloc m_PrimArrays[16];
      uint32 m_lNrPrimArrays;
      int32 m_lMaxCreatedPerFrame;

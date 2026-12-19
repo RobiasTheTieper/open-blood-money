@@ -8,7 +8,6 @@
 #include "engine/geomsextend/zlnkobj.h"
 #include "engine/geomsextend/zplayer.h"
 #include "engine/system/debugbreak.h"
-#include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/minmax.h"
 #include "engine/system/scratchpad.h"
 #include "engine/system/sysinterface.h"
@@ -154,10 +153,7 @@ void ZOldDrawBase::HandleShadows()
         // PC draw command 7 packs the ranked pair's strength into its alpha,
         // min(4.24 x strength, 255). Every pair of 47 ranks 64 there, so each
         // of his shadows is drawn at full strength, from every light.
-        // Optionally keep that priority only for the strongest light.
-        // Player pairs sort first, in descending order of contribution.
-        const bool full = pArray[k].playerPair && (!Settings().bFadeSecondaryShadows || k == 0);
-        const float fAlpha = bPcShadows && !full ? ZMin(pArray[k].fIntensity * (4.24f / 255.0f), 1.0f) : 1.0f;
+        const float fAlpha = bPcShadows && !pArray[k].playerPair ? ZMin(pArray[k].fIntensity * (4.24f / 255.0f), 1.0f) : 1.0f;
         static_cast<ZOldDrawSDL *>(this)->QueueShadow(pArray[k].pLight, pArray[k].pCaster, fAlpha);
     }
     EndShadows();

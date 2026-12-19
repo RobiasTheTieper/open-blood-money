@@ -80,7 +80,8 @@ enum EAntiAliasingSDL {
     ANTI_ALIASING_OFF = 0,
     ANTI_ALIASING_FXAA = 1,
     ANTI_ALIASING_SSAA = 2,
-    ANTI_ALIASING_COUNT = 3
+    ANTI_ALIASING_MSAA = 3,
+    ANTI_ALIASING_COUNT = 4
 };
 
 // pc_layout: the PC version's HUD and menu layout (docs/guide/enhancements.md#pc-hud-and-menu-layout).
@@ -396,7 +397,6 @@ struct SSettingsSDL {
     bool bSubtitles;
     int32 lShadowDetail;
     bool bSoftShadows;
-    bool bFadeSecondaryShadows;
     bool bSelfShadows;
     bool bAllowModNetworking;
     int32 lButtonIcons;

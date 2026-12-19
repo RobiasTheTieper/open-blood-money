@@ -312,6 +312,8 @@ struct SDrawListSDL {
     SDL_GPUBuffer *pVertexBuffer;
     SDL_GPUBuffer *pIndexBuffer;
     SDL_GPUTransferBuffer *pTransfer;
+    SDL_GPUGraphicsPipeline *pSeedColor;
+    SDL_GPUGraphicsPipeline *pResolveDepth;
     SDL_GPUShader *apVertexShaders[DRAWLIST_MAX_SHADERS];
     SDL_GPUShader *apFragmentShaders[DRAWLIST_MAX_SHADERS];
     SDL_GPUShader *apNoAlphaTestShaders[DRAWLIST_MAX_SHADERS];

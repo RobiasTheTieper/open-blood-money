@@ -801,6 +801,18 @@ static void RecordProjected(SDrawListSDL *pList, const ZGeomDrawEntry *pEntry, c
     StaticProjectionRecordMesh(pList, pEntry, pOwner, &Mesh, pCamera->m_RootToClip, pViewport, pCamera->m_fFogScale, pCamera->m_fFogAdd);
 }
 
+static bool TriangleUsesBone(const SPrimDecodeVertex *vertices, const uint16 *indices, uint32 bone)
+{
+    for (int i = 0; i < 3; ++i) {
+        const SPrimDecodeVertex &vertex = vertices[indices[i]];
+        for (int j = 0; j < BONE_MAX_INFLUENCES; ++j) {
+            if (vertex.aBoneWeight[j] && vertex.aBoneIndex[j] == bone)
+                return true;
+        }
+    }
+    return false;
+}
+
 // Project the mark onto the current skinned triangles. The impact is stored in
 // bind pose and follows the struck bone through animation and ragdoll motion.
 static void DrawBoneMarks(SDrawListSDL *list, const SBoneDrawSDL &draw, uint32 firstVertex,
@@ -828,7 +840,11 @@ static void DrawBoneMarks(SDrawListSDL *list, const SBoneDrawSDL &draw, uint32 f
         vnorm(setup.vShootDir, setup.vColiVect);
         setup.vGlobalUp[1] = 1;
         ZDecalMark projection = {};
+        projection.m_lControl = DECALMARK_Bone;
         projection.m_fRotation = mark->m_fRandomAngle;
+        float reach[3];
+        for (int axis = 0; axis < 3; ++axis)
+            reach[axis] = mark->m_fRadius + BoneMarkDepth * SDL_fabsf(setup.vShootDir[axis]);
         SDecalWorkOut output = {};
         float positions[32 * 9], uv[32 * 6], normals[32 * 9];
         output.pTriangleVertices = positions;
@@ -842,14 +858,14 @@ static void DrawBoneMarks(SDrawListSDL *list, const SBoneDrawSDL &draw, uint32 f
             const float *c = vertices[indices[i + 2]].Position;
             bool nearby = true;
             for (int axis = 0; axis < 3; ++axis) {
-                float low = SDL_min(a[axis], SDL_min(b[axis], c[axis])) - mark->m_fRadius;
-                float high = SDL_max(a[axis], SDL_max(b[axis], c[axis])) + mark->m_fRadius;
+                float low = SDL_min(a[axis], SDL_min(b[axis], c[axis])) - reach[axis];
+                float high = SDL_max(a[axis], SDL_max(b[axis], c[axis])) + reach[axis];
                 if (setup.vColiPoint[axis] < low || setup.vColiPoint[axis] > high) {
                     nearby = false;
                     break;
                 }
             }
-            if (nearby) {
+            if (nearby && TriangleUsesBone(draw.pMesh->pVertices, indices + i, index)) {
                 vcopy(output.FaceVerts, a);
                 vcopy(output.FaceVerts + 3, c);
                 vcopy(output.FaceVerts + 6, b);

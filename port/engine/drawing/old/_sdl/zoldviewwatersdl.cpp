@@ -876,6 +876,26 @@ void ZOldViewSDL::DrawWaterPatchPc(const ZSortEntry *pEntry, SDL_GPUTexture *pRe
     WaterIndices(pIndices, lColumns, lRows);
 }
 
+static bool CanReuseReflection(const SWaterGroupSDL &a, const SWaterGroupSDL &b, const SPcWaterExtension &first, const SPcWaterExtension &second)
+{
+    if (a.lNrEntries != b.lNrEntries || first.fMirrorFogNear != second.fMirrorFogNear ||
+        first.fMirrorFogFar != second.fMirrorFogFar || first.lMirrorFogColor != second.lMirrorFogColor)
+        return false;
+    float plane[4], other[4];
+    a.pGroup->GetMirrorPlane(plane);
+    b.pGroup->GetMirrorPlane(other);
+    const float maxHeightDifference = 5.0f;
+    if (plane[1] != -1.0f || other[1] != -1.0f || SDL_fabsf(plane[3] - other[3]) > maxHeightDifference)
+        return false;
+    for (uint32 i = 0; i < a.lNrEntries; ++i) {
+        const ZSortEntry &left = a.pEntries[i];
+        const ZSortEntry &right = b.pEntries[i];
+        if (left.m_pPrimInstViewEntry != right.m_pPrimInstViewEntry || left.MaterialType() != right.MaterialType() || left.Layer() != right.Layer())
+            return false;
+    }
+    return true;
+}
+
 uint32 ZOldViewSDL::DrawWaterPc(const ZSortEntry *pDrawEntries, uint32 lNrWater)
 {
     SDrawListSDL *pList = DrawList();
@@ -891,6 +911,8 @@ uint32 ZOldViewSDL::DrawWaterPc(const ZSortEntry *pDrawEntries, uint32 lNrWater)
     uint32 lFrame = WaterFrame();
     bool abDrawn[WATER_MAX_GROUPS];
     SDL_zeroa(abDrawn);
+    const SWaterGroupSDL *reflected = 0;
+    const SPcWaterExtension *reflectedPc = 0;
     for (uint32 i = 0; i != lNrWater; i++) {
         uint8 lGroup = WaterGroupOf(&pDrawEntries[i]);
         // A group past the recorded ones has no reflected view; its patches
@@ -909,13 +931,25 @@ uint32 ZOldViewSDL::DrawWaterPc(const ZSortEntry *pDrawEntries, uint32 lNrWater)
                 pGroupPc = WaterPatchPc(pDrawEntries[j].m_pPrimInstViewEntry->DrawEntry());
         }
         const SWaterGroupSDL *pSlot = &s_aWaterGroups[lGroup];
-        if (lGroup && pCamera && pSlot->pGroup && pSlot->lFrame == lFrame && pSlot->pGroup->GetGroupId() == lGroup &&
-            DrawWaterMirrorGroup(pSlot->pGroup, pCamera, pDrawEntries, lNrWater, pSlot->pEntries, pSlot->lNrEntries, pGroupPc))
-            pReflection = pList->pGpu->pReflectTarget;
+        bool reused = false;
+        if (lGroup && pCamera && pSlot->pGroup && pSlot->lFrame == lFrame && pSlot->pGroup->GetGroupId() == lGroup) {
+            if (reflected && reflectedPc && pGroupPc && pList->pGpu->pReflectTarget && CanReuseReflection(*reflected, *pSlot, *reflectedPc, *pGroupPc)) {
+                ZCameraSpace space;
+                space = pCamera->DrawEntry()->m_pCamera;
+                reused = pSlot->pGroup->UpdateCameraSpace(&space);
+            }
+            if (reused || DrawWaterMirrorGroup(pSlot->pGroup, pCamera, pDrawEntries, lNrWater, pSlot->pEntries, pSlot->lNrEntries, pGroupPc)) {
+                pReflection = pList->pGpu->pReflectTarget;
+                if (!reused) {
+                    reflected = pSlot;
+                    reflectedPc = pGroupPc;
+                }
+            }
+        }
         if (WaterTrace() && lFrame % 100 == 0)
             SDL_Log("water: frame %u group %u: sub-list %s (%u entries), reflection %s", lFrame, lGroup,
                 lGroup && pSlot->lFrame == lFrame ? "recorded" : "none", lGroup && pSlot->lFrame == lFrame ? pSlot->lNrEntries : 0,
-                pReflection ? "drawn" : "none");
+                reused ? "reused" : pReflection ? "drawn" : "none");
         for (uint32 j = i; j != lNrWater; j++) {
             if (WaterGroupOf(&pDrawEntries[j]) == lGroup)
                 DrawWaterPatchPc(&pDrawEntries[j], pReflection);

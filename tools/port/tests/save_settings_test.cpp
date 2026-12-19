@@ -1192,7 +1192,6 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
         "    \"anti_aliasing\": \"ssaa\",\n"
         "    \"fill_movies\": true,\n"
         "    \"hide_cutscene_bars\": true,\n"
-        "    \"fade_secondary_shadows\": true,\n"
         "    \"ambient_occlusion\": 65,\n"
         "    \"anisotropy\": 8,\n"
         "    \"draw_distance\": 3,\n"
@@ -1308,7 +1307,6 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(Loaded2.lAntiAliasing == ANTI_ALIASING_SSAA);
     CHECK(Loaded2.bFillMovies);
     CHECK(Loaded2.bHideCutsceneBars);
-    CHECK(Loaded2.bFadeSecondaryShadows);
     CHECK(Loaded2.lAmbientOcclusion == 65);
     CHECK(Loaded2.lAnisotropy == 8);
     CHECK(Loaded2.lDrawDistance == 3);
@@ -1397,6 +1395,11 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     Settings().lLauncherTheme = LAUNCHER_THEME_AUTO;
     CHECK(SettingsSave());
     CHECK(SettingsLoad());
+
+    CHECK(SettingsSetByPath("graphics.anti_aliasing", "msaa", false));
+    CHECK(SettingsSave());
+    CHECK(SettingsLoad());
+    CHECK(Settings().lAntiAliasing == ANTI_ALIASING_MSAA);
 
     CHECK(SettingsSetByPath("display.brightness", "60", true));
     CHECK(SettingsSetByPath("display.vsync", "true", true));

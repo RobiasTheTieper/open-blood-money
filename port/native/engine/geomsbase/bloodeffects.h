@@ -7,6 +7,17 @@
 bool BloodEffectsVisible();
 uint32 BloodSplatterLimit();
 
+static const float BoneMarkDepth = 10.0f;
+static const float BloodSplatterDepth = 2.0f;
+
+inline bool BloodProjectionOnSurface(const float *hit, const float *center, float tolerance)
+{
+    const float x = center[0] - hit[0];
+    const float y = center[1] - hit[1];
+    const float z = center[2] - hit[2];
+    return x * x + y * y + z * z <= tolerance * tolerance;
+}
+
 // Restoring the saved positions can compact the trail slots. Keep guard evidence
 // associated with the new slots, including the case where a surface is missing.
 void RemapBloodTrailDecals(const int *indices, uint32 count);
