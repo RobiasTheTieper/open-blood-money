@@ -168,7 +168,23 @@ int main()
         }
     }
 
+    // A free body gets grabbed midway through an interval, then released.
+    // The first direct step consumes pending time and the next free step
+    // uses only what remains. A long stall is capped once.
+    RagdollClock body;
+    body.tick = 2048;
+    if (body.Advance(2082, false) != 0 || body.tick != 2048
+        || body.Advance(2065, true) != 17.0f / 1024
+        || body.Advance(2065, true) != 0
+        || body.Advance(2082, true) != 17.0f / 1024
+        || body.Advance(2600, true) != 0.1f
+        || body.Advance(2601, true) != 1.0f / 1024)
+        return 1;
+
     for (int rate : rates) {
+        RagdollClock fall;
+        fall.tick = 0;
+        float simulated = 0;
         GameplayCadence cadence;
         FrameTicks clock;
         int elapsed = 0;
@@ -179,6 +195,14 @@ int main()
             cadence.Advance(1.0f / rate, rate == 30);
             elapsed += clock.Advance(1.0f / rate);
             const int boundary = elapsed + clock.Offset(cadence.BoundaryOffset());
+            const float dt = fall.Advance(boundary, cadence.endsFrame);
+            simulated += dt;
+            if (fall.stepped != cadence.endsFrame
+                || (cadence.endsFrame && (dt < 33.0f / 1024 || dt > 35.0f / 1024))
+                || (!cadence.endsFrame && dt != 0)) {
+                fprintf(stderr, "Ragdoll step changed at %d Hz, frame %d\n", rate, frame);
+                return 1;
+            }
             if (cadence.startsFrame)
                 scheduled = boundary;
             ticks += cadence.endsFrame;
@@ -200,6 +224,8 @@ int main()
             }
             start = cadence.endsFrame;
         }
+        if (ticks != 1800 || fabsf(simulated - 60) > 1.0f / 1024)
+            return 1;
     }
     GameplayCadence cadence;
     cadence.Advance(0.010f, false);

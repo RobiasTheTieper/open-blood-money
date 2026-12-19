@@ -1,8 +1,7 @@
 // The ragdolls' port behaviour, kept out of the game source (port/overrides.json,
 // docs/development/port/overrides.md):
-// - above 30 frames a second, CRagdoll2::Move holds the simulation to steps of at
-//   least 1/40 s with the PC version's frame guard, so ragdolls fall in real time
-//   and their per-step counters do not run faster (docs/guide/frame-rate.md);
+// - free bodies integrate elapsed game time at the same boundaries as NPC
+//   movement. Dragging, fixed particles and slow motion update each frame.
 // - with the launcher's PC physics, ConstrainedParticleSystem::MoveRagdoll takes
 //   the PC version's 4 sub-steps (3 while dragged) instead of 2
 //   (docs/guide/enhancements.md);
@@ -36,47 +35,6 @@
 #include "engine/fysix/_sdl/physicsportsdl.h"
 
 extern int g_lGravity;
-
-// The PC version's frame guard (CRagdoll2::Move, PC 0x571d30) keeps a counter
-// in a field the PS2 class does not have (+0x218 on the PC). The port keeps one
-// per ragdoll here; the container makes up to RAGDOLL_LIMIT_MAX ragdolls and one
-// dragdoll.
-// Each scene makes its own container (ZRenderBaseDll::PushScene) and nothing
-// removes the old ragdolls' entries, so a new ragdoll takes the entry used
-// longest ago; the ragdolls in use touch theirs every frame. (The table used to
-// give every ragdoll after the eighth address entry 0, reset to 0 on each call:
-// two such ragdolls active at once took it from each other and the guard never
-// skipped a frame.)
-namespace {
-struct SRagdollGuard {
-    const CRagdoll2 *pRagdoll;
-    uint32 lCounter;
-    uint32 lLastUse;
-};
-// Room for every ragdoll of the largest limit and the dragdoll, and a few of
-// the scenes before.
-const int RAGDOLL_GUARDS = RAGDOLL_LIMIT_MAX + 8;
-SRagdollGuard s_aGuards[RAGDOLL_GUARDS];
-uint32 s_lGuardUses;
-
-uint32 &GuardCounter(const CRagdoll2 *pRagdoll)
-{
-    SRagdollGuard *pOldest = &s_aGuards[0];
-    s_lGuardUses++;
-    for (int i = 0; i < RAGDOLL_GUARDS; i++) {
-        if (s_aGuards[i].pRagdoll == pRagdoll) {
-            s_aGuards[i].lLastUse = s_lGuardUses;
-            return s_aGuards[i].lCounter;
-        }
-        if (s_aGuards[i].lLastUse < pOldest->lLastUse)
-            pOldest = &s_aGuards[i];
-    }
-    pOldest->pRagdoll = pRagdoll;
-    pOldest->lCounter = 0;
-    pOldest->lLastUse = s_lGuardUses;
-    return pOldest->lCounter;
-}
-} // namespace
 
 // Port copy of ZRagdollContainer::ZRagdollContainer (src/engine/fysix/ragdoll.cpp, 0x00248a18).
 // Port: RAGDOLL_LIMIT_MAX ragdolls rather than 4, so the limit can change at any
@@ -148,8 +106,8 @@ void CRagdoll2::Activate(const ZBone *bones, bool bFromAnim)
     m_fWeightedSpeed = 2500.0f;
     m_bActive = true;
     m_pLnkObj->GetWorldPosition(m_vOldPos);
-    // Port: the PC version zeroes its frame guard's counter here (PC 0x571c50).
-    GuardCounter(this) = 0;
+    m_fLastDeltaTime = 0.0f;
+    m_clock = RagdollClock();
     PhysicsTraceCount(PHYSICS_TRACE_RAGDOLL_ACTIVATE);
 }
 
@@ -163,7 +121,6 @@ bool CRagdoll2::Move(float *mGroundOffset, float *vGroundOffset, float fTimeStep
     if (flymo == 0.0f) {
         return true;
     }
-    m_pLnkObj->GetWorldPosition(m_vOldPos);
     const float fDeltaY = m_pLnkObj && m_pLnkObj->IsInElevator()
         ? m_pLnkObj->GetElevatorDeltaY()
         : 0.0f;
@@ -182,48 +139,33 @@ bool CRagdoll2::Move(float *mGroundOffset, float *vGroundOffset, float fTimeStep
         }
     }
 
-    // Port: the PS2 clamps the step to [0.01, 0.1] and simulates every frame. At
-    // 144 frames a second a frame is 0.007 s, so the clamp made ragdolls fall 1.44
-    // times too fast (2.4 times at 240), and the counters below (the timeout, the
-    // no-move count that puts a ragdoll to rest after 251 steps) ran once a frame.
-    // Above 30 frames a second the port uses the PC version's guard (PC 0x571d30):
-    // a step is at least 0.025 s, and a counter adds 100 * (0.025 / dt - 1) each
-    // simulated frame and skips a frame for every 100, so the ragdoll moves in real
-    // time at up to 40 steps a second. Like the PC, a ragdoll with fixed particles
-    // (dragged or nailed) simulates every frame, and so does one in slow motion;
-    // there the PC keeps the PS2's 0.01 s floor, which at 144 frames a second ran
-    // them 1.44 times too fast, so the port takes the PS2's floor per 1/30 s
-    // instead, and steps their counters once per 1/30 s.
-    bool bEveryFrame = true;
-    if (!PS2FrameRate()) {
-        uint32 &lCounter = GuardCounter(this);
-        if (lCounter > 99) {
-            lCounter -= 100;
-            PhysicsTraceCount(PHYSICS_TRACE_RAGDOLL_SKIP);
-            CalcGroundOffset(mGroundOffset, vGroundOffset);
-            return true;
-        }
-        if (fTimeStep > 0.0f && 0.025f / fTimeStep - 1.0f > 0.0f)
-            lCounter += static_cast<uint32>((0.025f / fTimeStep - 1.0f) * 100.0f);
-        float fMinStep = 0.025f;
-        if (m_nFixedPars != 0 || g_pSysInterface->Get_TimeMultiplier() < 1.0f) {
-            lCounter = 0;
-            fMinStep = 0.01f * PS2FrameFraction();
-        } else {
-            bEveryFrame = false;
-        }
-        if (fTimeStep > 0.1f)
-            fTimeStep = 0.1f;
-        if (fTimeStep < fMinStep)
-            fTimeStep = fMinStep;
-    } else {
-        if (fTimeStep > 0.1f) {
-            fTimeStep = 0.1f;
-        }
-        if (fTimeStep < 0.01f) {
-            fTimeStep = 0.01f;
-        }
+    // The animation clock can include half a second spent off screen
+    // before the fall. Integrate only time since activation or the last
+    // solve. A fractional frame beyond the boundary stays on this body.
+    const bool direct = m_bDragdoll || m_nFixedPars != 0 || g_pSysInterface->Get_TimeMultiplier() < 1.0f;
+    const int now = g_pSysInterface->FrameTime.secs + (direct ? 0 : GameplayBoundaryTicks());
+    // Activation can happen between frames. Start with the first update
+    // of the bones, never the frame that already finished before activation.
+    if (m_clock.tick < 0) {
+        const int start = direct ? g_pSysInterface->PreFrameTime.secs : GameplayStepStartTick();
+        m_clock.tick = start > 0 ? start : 0;
+        m_fStartTime.secs = now;
     }
+    const bool due = g_pSysInterface->DeltaFrameTime > 0.0f && (direct || PS2FrameTick());
+    fTimeStep = m_clock.Advance(now, due);
+    if (fTimeStep == 0.0f) {
+        PhysicsTraceCount(PHYSICS_TRACE_RAGDOLL_SKIP);
+        mreset(mGroundOffset);
+        vreset(vGroundOffset);
+        // Keep contact state, but don't replay the last impact sound or splash.
+        m_ColiInfo.bWaterImpact = false;
+        for (int i = 0; i < 6; ++i)
+            m_ColiInfo.sPartColi[i].bImpact = false;
+        return true;
+    }
+    // IsMoving divides the displacement by the last solver step. Keep
+    // both samples from that step until the next solve.
+    m_pLnkObj->GetWorldPosition(m_vOldPos);
     float fDeltaTimeStep = flymo * fTimeStep;
     uint16 nSteps = 1;
     float fSpeed;
@@ -320,7 +262,7 @@ bool CRagdoll2::Move(float *mGroundOffset, float *vGroundOffset, float fTimeStep
     }
     // Port: a ragdoll that simulates every frame above 30 frames a second steps
     // its rest counters once per 1/30 s, as the PS2 steps them once a frame.
-    if ((m_ColiInfo.bCollision || m_ColiInfo.bInWater) && (!bEveryFrame || PS2FrameTick())) {
+    if ((m_ColiInfo.bCollision || m_ColiInfo.bInWater) && PS2FrameTick()) {
         if (m_ColiInfo.bWaterImpact) {
             m_nTimeOut = g_pRenderDll->GetRagdollContainer()->GetTimeOutValue();
             m_nNoMove = 0;
@@ -350,7 +292,7 @@ bool CRagdoll2::Move(float *mGroundOffset, float *vGroundOffset, float fTimeStep
         m_bActive = false;
         return false;
     }
-    CalcGroundOffset(mGroundOffset, vGroundOffset);
+    CalcGroundOffset(mGroundOffset, vGroundOffset, fTimeStep);
     return true;
 }
 

@@ -121,6 +121,7 @@ float PS2FrameFraction()
 
 static GameplayCadence s_cadence;
 static int s_boundaryTicks;
+static int s_previousBoundaryTicks;
 static TimeScaleStep s_timeScale;
 
 void HoldTimeScaleUntilBoundary(float scale)
@@ -156,6 +157,11 @@ unsigned GameplaySceneFrame()
 int GameplayBoundaryTicks()
 {
     return s_boundaryTicks;
+}
+
+int GameplayStepStartTick()
+{
+    return g_pSysInterface->PreFrameTime.secs + (s_cadence.startsFrame ? s_previousBoundaryTicks : 0);
 }
 
 bool ScriptFrameTick()
@@ -620,6 +626,7 @@ TIMETYPE ZSysInterfaceSDL::StepTime()
     m_fRealPreTime = m_fActualTime;
     m_fRealTimeDelta = m_fActualTimeDelta;
     m_fActualTime.secs += m_frameTicks.Advance(m_fActualTimeDelta);
+    s_previousBoundaryTicks = s_boundaryTicks;
     s_boundaryTicks = m_frameTicks.Offset(s_cadence.BoundaryOffset() * scale);
     m_fRealTime = m_fActualTime;
     return m_fActualTime;
@@ -638,6 +645,7 @@ void ZSysInterfaceSDL::ClearTime()
     m_frameTicks = FrameTicks();
     s_cadence = GameplayCadence();
     s_timeScale = TimeScaleStep();
+    s_previousBoundaryTicks = 0;
     s_boundaryTicks = 0;
     ResetScriptRandom(m_bSRandDone ? m_lRandSeed : 0);
     m_lActualTime = 0;

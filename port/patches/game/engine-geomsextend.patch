@@ -95,6 +95,18 @@
          g_PerformFullUpdate = true;
          flags.bits.m_bPerformedFullUpdateLastFrame = true;
      }
+@@ -775,7 +775,10 @@
+         DisableIK();
+         if (GetActorState() != ZActor::ACTORSTATE_AWAKE) {
+             UpdateAnimationsAndGroundLink(-1.0f);
+-            UpdatePosition();
++            // The first full-body update also moves the actor's root
++            // to ground level. Apply it together with the bone offset.
++            if (!m_pBoneModify->SkippedRagdollStep())
++                UpdatePosition();
+         } else {
+             ZIKLNKOBJ::ClassFrameUpdate();
+         }
 @@ -1316,13 +1315,19 @@
  float ZActor::UpdatePosition() {
      if (!flags.bits.m_bUpdatePosition)

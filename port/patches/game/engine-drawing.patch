@@ -369,6 +369,17 @@
  #include "engine/drawing/renderbase.h"
  #include "engine/drawing/renderdrawbase.h"
  #include "engine/drawing/zprimcontrolbase.h"
+@@ -712,6 +712,10 @@
+     return m_pRagdoll && m_pRagdoll->IsActive();
+ }
+ 
++bool ZBoneModifyBase::SkippedRagdollStep() const {
++    return IsRagdollActive() && !m_pRagdoll->Stepped();
++}
++
+ // 0x0013e2b8: ZBoneModifyBase::IsRagdollMoving (48 bytes)
+ bool ZBoneModifyBase::IsRagdollMoving() const {
+     return m_pRagdoll && m_pRagdoll->IsMoving();
 --- a/engine/drawing/zbonemodifybase.h
 +++ b/engine/drawing/zbonemodifybase.h
 @@ -16,6 +16,7 @@
@@ -390,6 +401,14 @@
  
  struct SBoneShadowProjectArgs {
      const uint8 *pBoundBoneIds;
+@@ -136,6 +136,7 @@
+     void CalcCenSize(const ZBone *pBone, const SBoneDefinition *pBoneDefinition);
+     bool IsRagdoll() const;
+     bool IsRagdollActive() const;
++    bool SkippedRagdollStep() const;
+     const SRagdollCollisionInfo *GetCollisionInfo() const;
+     void ForceRagdollDeactivation(ZLNKOBJ *pLnkObj);
+     void PrimChanged(uint32 lNewPrim);
 --- a/engine/drawing/zpostfilters.h
 +++ b/engine/drawing/zpostfilters.h
 @@ -108,6 +108,7 @@

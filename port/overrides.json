@@ -569,12 +569,12 @@
       "CRagdoll2::Activate": {
         "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
         "source_hash": "848501caf99bb27a",
-        "port_hash": "70b02a8e3be32eae"
+        "port_hash": "b5310c84c3e47ae0"
       },
       "CRagdoll2::Move": {
         "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
         "source_hash": "9decaccf88a0d990",
-        "port_hash": "80c4538505746d38"
+        "port_hash": "a95bdb23083e2449"
       },
       "ZRagdollContainer::ZRagdollContainer": {
         "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",

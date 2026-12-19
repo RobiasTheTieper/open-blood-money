@@ -251,6 +251,50 @@ def check_requiem(executable, data, directory, fps):
         return samples
 
 
+def check_fall(executable, data, directory, fps, seed):
+    # The lounge NPC falls off screen after a scripted ten-second sleep.
+    # Record the wake separately so a scheduler delay cannot be confused
+    # with a change in the physics step or the random limb constraint.
+    with mission_session(executable, data, directory, fps, seed, "M02", audio=False) as (request, lua):
+        frame = 0
+
+        def advance(interval):
+            nonlocal frame
+            end = (interval * fps + 29) // 30
+            request(f"/step?frames={end - frame}")
+            frame = end
+
+        advance(15)
+        lua("return obm.cutscene.skip()")
+        sample = """
+            for _, actor in ipairs(obm.world.actors()) do
+                if actor.name:match("!TargetBunny$") then
+                    return actor.x, actor.y, actor.z, obm.ai.state(actor.ref).state
+                end
+            end
+        """
+        for interval in range(300, 331):
+            advance(interval)
+            pos = lua(sample)
+            if interval == 300 and pos[3] != "awake":
+                raise SystemExit(f"M02 actor did not start awake at {fps} fps")
+            if pos[3] == "unconscious":
+                break
+        if pos[3] != "unconscious":
+            raise SystemExit(f"Unexpected M02 collapse at {fps} fps for seed {seed}")
+        path = [pos[:3]]
+        for delay in (3, 6, 9, 12, 15, 30, 45, 60):
+            advance(interval + delay)
+            pos = lua(sample)
+            if pos[3] != "unconscious":
+                raise SystemExit(f"M02 actor woke during the fall at {fps} fps")
+            path.append(pos[:3])
+        if math.dist(path[0], path[-1]) < 5:
+            raise SystemExit(f"M02 ragdoll did not move at {fps} fps")
+        print(f"M02 seed {seed}, {fps} fps, collapse at {interval / 30:.3f}s", flush=True)
+        return interval, path
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
@@ -261,6 +305,7 @@ def main():
     parser.add_argument("--fps", type=int, action="append", help="Comparison rate, repeatable (default 120)")
     mode.add_argument("--motion", action="store_true", help="Check per-frame player movement and game time instead")
     mode.add_argument("--draw", action="store_true", help="Check MP7 draw and holster timing in M03")
+    mode.add_argument("--fall", action="store_true", help="Check the scripted off-screen fall in M02")
     mode.add_argument("--requiem", action="store_true", help="Check M13 slow motion through two heartbeats")
     args = parser.parse_args()
     rates = args.fps or [120]
@@ -268,6 +313,16 @@ def main():
         parser.error("Comparison rates must be between 31 and 240 fps")
     with tempfile.TemporaryDirectory(prefix="mission-timing-") as directory:
         session = args.executable.resolve(), args.data.resolve(), Path(directory)
+        if args.fall:
+            for seed in args.seed or [47]:
+                start, reference = check_fall(*session, 30, seed)
+                for rate in rates:
+                    observed, path = check_fall(*session, rate, seed)
+                    gap = max(math.dist(a, b) for a, b in zip(reference, path))
+                    print(f"Start difference {(observed - start) / 30:+.3f}s, maximum fall separation {gap:.3f}")
+                    if observed != start or gap > 1:
+                        raise SystemExit(f"M02 fall diverged at {rate} fps for seed {seed}")
+            return
         if args.requiem:
             reference = check_requiem(*session, 30)
             for rate in rates:

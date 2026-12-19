@@ -241,7 +241,7 @@
  #include "engine/geomsbase/baseevent.h"
  #include "engine/enginedata/eventbuffer.h"
  #include "engine/globals/globals.h"
-@@ -11,7 +11,7 @@
+@@ -11,7 +12,7 @@
  static uint32 g_lStoredStackLength = 0;
  static void (*g_pFunction)();
  
@@ -250,7 +250,37 @@
  REF ZScheduledEvent::s_rEvent = 0;
  
  ZScheduledUpdate *ZScheduledUpdate::s_pScheduler = 0;
-@@ -320,10 +321,11 @@
+@@ -220,7 +221,7 @@
+ }
+ 
+ // 0x0014d9c0: ZScheduledUpdate::WakeSleepingThreads (436 bytes)
+-void ZScheduledUpdate::WakeSleepingThreads(const TIMETYPE tFrameTime) {
++void ZScheduledUpdate::WakeSleepingThreads(const TIMETYPE tFrameTime, ZScheduledEvent **lastWoken) {
+     ZScheduledEvent *pFirst;
+     ZScheduledEvent *pEntry;
+     for (;;) {
+@@ -233,7 +234,19 @@
+         }
+         m_pSleepingThreads.Remove();
+         pFirst->m_tNextRun = TIMETYPE(SCHEDULE_RUN_NOW);
+-        m_pRunningThreads[pFirst->m_lPriority].Insert(pFirst);
++        // A timer that just expired must not wait behind a whole queue of
++        // polling scripts. Prepend the due events in deadline order within
++        // each priority. An empty queue needs its tail advanced as well.
++        ZScheduledEventList &queue = m_pRunningThreads[pFirst->m_lPriority];
++        ZScheduledEvent *&last = lastWoken[pFirst->m_lPriority];
++        if (last == queue.m_pLast) {
++            queue.Insert(pFirst);
++        } else {
++            ZScheduledEvent *before = last ? last : queue.m_pLast;
++            pFirst->m_pNxt = before->m_pNxt;
++            before->m_pNxt = pFirst;
++        }
++        last = pFirst;
+     }
+     // A sleep or priority change can leave an event in the wrong queue.
+     // Keep the predecessor in place when unlinking from a circular list.
+@@ -320,12 +333,14 @@
  
  // 0x0014dd20: ZScheduledUpdate::ScheduleEvents (548 bytes)
  void ZScheduledUpdate::ScheduleEvents() {
@@ -261,9 +291,34 @@
      TIMETYPE tFrameTime = g_pSysInterface->FrameTime;
 +    tFrameTime.secs += GameplayBoundaryTicks();
      uint64 lCyclesStart = g_pSysInterface->TimeStampCounter(0, 0);
-     WakeSleepingThreads(tFrameTime);
+-    WakeSleepingThreads(tFrameTime);
++    ZScheduledEvent *lastWoken[SCHEDULE_PRIORITY_COUNT] = {};
++    WakeSleepingThreads(tFrameTime, lastWoken);
      uint32 lEmptyPriorities = 0;
-@@ -444,6 +445,19 @@
+     for (;;) {
+         uint64 lCurrentCycles = g_pSysInterface->TimeStampCounter(0, 0);
+@@ -346,6 +361,8 @@
+         if (!DoesPriorityRun()) {
+             continue;
+         }
++        if (pFirst == lastWoken[lPriorityToRun])
++            lastWoken[lPriorityToRun] = 0;
+         pFirst->Run();
+         // A stopped event leaves the queue but stays alive until explicitly removed.
+         TIMETYPE tNextRun = pFirst->m_tNextRun;
+@@ -364,7 +381,10 @@
+             m_pRunningThreads[lPriorityToRun].Remove();
+             m_pRunningThreads[pFirst->m_lPriority].Insert(pFirst);
+         }
+-        m_pRunningThreads[lPriorityToRun].MoveForward();
++        // Removing the head already advances the list. Do not skip the
++        // next expired timer. Resume normal rotation after the batch.
++        if (!lastWoken[lPriorityToRun] || (bReady && pFirst->m_lPriority == lPriorityToRun))
++            m_pRunningThreads[lPriorityToRun].MoveForward();
+     }
+ }
+ 
+@@ -444,6 +464,19 @@
  
  // 0x0043d1ac: ZScheduledUpdate::SetEvent (8 bytes)
  void ZScheduledUpdate::SetEvent(ZEventBase *pEvent, ZScheduledEvent *pSchedEvent) {
@@ -285,7 +340,7 @@
  
 --- a/engine/enginedata/scheduledevent.h
 +++ b/engine/enginedata/scheduledevent.h
-@@ -32,8 +32,8 @@
+@@ -32,7 +32,7 @@
  
      static void *operator new(size_t lSize) { return s_PoolAllocator.Alloc(lSize); }
      static void operator delete(void *pMem) { s_PoolAllocator.Free(pMem); }
@@ -294,4 +349,12 @@
      static ZPoolAllocator s_PoolAllocator;
      static REF s_rEvent;
  
-     REF m_rEvent;                     // 0x04
+@@ -92,7 +92,7 @@
+ 
+ private:
+     bool DoesPriorityRun();
+-    void WakeSleepingThreads(const TIMETYPE tFrameTime);
++    void WakeSleepingThreads(const TIMETYPE tFrameTime, ZScheduledEvent **lastWoken);
+     void NextPriority() {
+         m_lPos++;
+         if (m_lPos == SCHEDULE_PRIORITY_COUNT) {

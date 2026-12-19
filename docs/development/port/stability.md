@@ -762,3 +762,20 @@ For floor-to-floor travel, the test requested a valid floor through the elevator
 Separate M11 tests triggered the hatch action at tick 1536. The stationary car resumed at tick 5051 at both rates. The moving car resumed at tick 1604 at both rates. Interrupting the climb on the next update released the original car once, including when the player's elevator reference had cleared.
 
 These are deterministic desktop port replays. They do not measure display performance or establish retail parity.
+
+### Scripted falls and timer expiry
+
+Run these deterministic desktop checks with both the Steam directory and Xbox 360 ISO as `$DATA`.
+
+```sh
+python3 tools/port/tests/mission_timing_test.py "$GAME" "$DATA" --fall --fps 44 --fps 60 --fps 120 --fps 144 --fps 240
+python3 tools/port/tests/mission_timing_test.py "$GAME" "$DATA" --fall --seed 8 --seed 23 --seed 153
+```
+
+In M02 the lounge NPC requests a ten-second sleep at tick 102. In an Xbox 360 replay with seed 8, the timer expired at tick 10342 at both 30 and 120 fps, but the actor waited behind polling scripts until ticks 10444 and 10376. Handling expired timers in order within their priority removed that delay. An independent physics error gave the first step time from before activation. Even with equal particle positions the first actor position could differ vertically by 9.77 units because the full-body action grounded the actor on a skipped step.
+
+The first unconscious pose now appeared at 10.100 s in all 24 runs. All nine sampled positions through the next two seconds matched the corresponding 30 fps replay in all 16 comparisons. The earlier seed 47 comparison at half-second intervals had a maximum gap of 22.03 units with Steam data and 86.91 with Xbox 360 data.
+
+M05, seed 47, at 30 and 120 fps on both data sets produced an alert at 2.067 s and a panic-room entry at 22.667 s. The front guard's maximum separation was 6.2 units. Separate trials at two seconds called `obm.ai.knock_out` and `obm.physics.ragdoll` on the witness. At twelve matched gameplay intervals over the next three seconds the maximum separations were 0.11 and 0.09 units respectively.
+
+A separate 16-second gunfire replay with Steam data and seed 47 still diverges. At 30 and 120 fps, M03 player health first differed in the sample at 9 s and ended at 66.49 and 62.50. The 12-second health traces already differed before the timer queue change. In M06 the delivery guard remained 51.9 units apart at 16 s. In M10 the fire alarm staff member caught up by 16 s, although the gap at 12 s grew from 76 to 99 units with the queue change. In M11 the tank guard was idle at 30 fps and moving at 120 fps at 12 s, a new difference with the queue change. Both were moving by the next sample, with a 12.8-unit gap at 16 s.

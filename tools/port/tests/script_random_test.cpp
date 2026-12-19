@@ -24,6 +24,11 @@ int main()
         busy.Next(actor, SCRIPT_WAYPOINT);
         busy.Next(actor, SCRIPT_UPDATE_SPREAD);
         busy.Next(actor + 1, SCRIPT_ANIMATION);
+        busy.Next(actor + 1, SCRIPT_RAGDOLL);
+        if (busy.Next(actor, SCRIPT_RAGDOLL) != baseline.Next(actor, SCRIPT_RAGDOLL)) {
+            fprintf(stderr, "Ragdoll constraint changed at roll %d\n", i);
+            return 1;
+        }
         if (busy.Next(actor, SCRIPT_ANIMATION) != baseline.Next(actor, SCRIPT_ANIMATION)) {
             fprintf(stderr, "Animation selection changed at roll %d\n", i);
             return 1;

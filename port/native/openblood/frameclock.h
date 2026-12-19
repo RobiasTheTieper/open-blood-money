@@ -12,6 +12,32 @@ void TimeScalePulse(float multiplier, float pulse, float retention);
 float TimeScaleActiveSeconds();
 // Signed adjustment to FrameTime.secs for the current 30 Hz interval.
 int GameplayBoundaryTicks();
+// Start of the current render step, corrected for any time already
+// attributed to the next interval by the previous frame.
+int GameplayStepStartTick();
+
+// A newly activated body has no debt from earlier animation updates.
+// Keep the exact scaled timestamp of its last solve so grabbing or
+// releasing a body consumes the remainder of an interval exactly once.
+struct RagdollClock {
+    int tick;
+    bool stepped;
+    RagdollClock() : tick(-1), stepped(false) {}
+
+    float Advance(int now, bool due)
+    {
+        stepped = false;
+        if (!due)
+            return 0.0f;
+        const int previous = tick;
+        tick = now;
+        if (now <= previous)
+            return 0.0f;
+        stepped = true;
+        const float dt = (now - previous) / 1024.0f;
+        return dt < 0.1f ? dt : 0.1f;
+    }
+};
 
 // Drawing and holstering cross two updates before playback starts. Subtract
 // the actual queue time from the original lead-in. Restored actions have

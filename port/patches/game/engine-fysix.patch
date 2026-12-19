@@ -342,3 +342,97 @@
  
  class ZCloth : public ZSTDOBJ {
      friend struct cProperties;
+--- a/engine/fysix/particle.cpp
++++ b/engine/fysix/particle.cpp
+@@ -17,6 +17,7 @@
+ #include "engine/shared/v3copy.h"
+ #include "engine/system/minmaxoperator.h"
+ #include "openblood/crt.h"
++#include "openblood/scriptrandom.h"
+ 
+ ZWaterBoxManager *ConstrainedParticleSystem::m_pWaterBoxManager = 0;
+ 
+@@ -251,7 +252,9 @@
+     fDist = GetDistance(3, 11);
+     m_pSpecialConstraints[13].Init(m_pParticles[3], m_pParticles[11], -fDist);
+ 
+-    if (g_pSysInterface->FRand(0, 0) < 0.5f) {
++    // Keep the random left/right constraint independent of other actors
++    // and of effects that consume random numbers every render frame.
++    if (ScriptFRandFor(m_pLnkObj ? m_pLnkObj->GetRef() : 0, SCRIPT_RAGDOLL) < 0.5f) {
+         fDist = GetDistance(3, 15);
+         m_pSpecialConstraints[14].Init(m_pParticles[3], m_pParticles[15], fDist * 0.8f);
+     } else {
+--- a/engine/fysix/ragdoll.h
++++ b/engine/fysix/ragdoll.h
+@@ -2,6 +2,7 @@
+ #define OPENBLOOD_INCLUDE_ENGINE_FYSIX_RAGDOLL_H
+ 
+ #include "openblood/layout.h"
++#include "openblood/frameclock.h"
+ 
+ #include "engine/drawing/zbonemodifybase.h"
+ #include "openblood/engine_types.h"
+@@ -58,6 +58,7 @@
+     bool IsMoving() const;
+     void Deactivate() { m_bActive = false; }
+     bool IsActive() const { return m_bActive; }
++    bool Stepped() const { return m_clock.stepped; }
+     ZLNKOBJ *GetLinkObj() { return const_cast<ZLNKOBJ *>(m_pLnkObj); }
+     bool IsDragdoll() const { return m_bDragdoll; }
+     const SRagdollCollisionInfo &GetCollisionInfo() const { return m_ColiInfo; }
+@@ -80,7 +81,7 @@
+     void ComputeParticlePositions(int m_lNumBones, const ZBone *bones);
+     void ComputeParticlePositionsSub(const ZBone *bones, bool bInMotion);
+     bool Setup(const ZLNKOBJ *pLnkObj);
+-    void CalcGroundOffset(float *mGroundOffset, float *vGroundOffset);
++    void CalcGroundOffset(float *mGroundOffset, float *vGroundOffset, float dt);
+     void GetLocalPelvis(float *vBackward, float *vPelvis);
+     bool GetLinkMatPos_global(long int lLinkNum, float *m0, float *p0, float *c0, float *s0, const ZBone *bones) const;
+     void SetLinkMatPosByIx(int32 lLinkNr, float *m0, float *p0, ZBone *pGlobalBones) const;
+@@ -130,10 +131,11 @@
+     TIMETYPE m_fStartTime;                     // 0x22c
+     const ZBone *m_pJesusLocalBones;           // 0x230
+     const ZLNKOBJ *m_pLnkObj;                  // 0x234
++    RagdollClock m_clock;
+ };
+ 
+ typedef char check_zbone_size[(sizeof(void *) != 4 || (sizeof(ZBone) == 0x30)) ? 1 : -1];
+-typedef char check_crag2_size[(sizeof(void *) != 4 || (sizeof(CRagdoll2) == 0x238)) ? 1 : -1];
++typedef char check_crag2_size[(sizeof(void *) != 4 || (sizeof(CRagdoll2) == 0x238 + sizeof(RagdollClock))) ? 1 : -1];
+ typedef char check_ragdollcoli_size[(sizeof(void *) != 4 || (sizeof(SRagdollCollisionInfo) == 0x84)) ? 1 : -1];
+ 
+ class ZRagdollContainer {
+--- a/engine/fysix/ragdoll.cpp
++++ b/engine/fysix/ragdoll.cpp
+@@ -322,15 +322,15 @@
+         m_bActive = false;
+         return false;
+     }
+-    CalcGroundOffset(mGroundOffset, vGroundOffset);
++    CalcGroundOffset(mGroundOffset, vGroundOffset, fTimeStep);
+     return true;
+ }
+ 
+ // 0x002457e8: CRagdoll2::CalcGroundOffset (380 bytes)
+-void CRagdoll2::CalcGroundOffset(float *mGroundOffset, float *vGroundOffset) {
++void CRagdoll2::CalcGroundOffset(float *mGroundOffset, float *vGroundOffset, float dt) {
+     V3 vBackward;
+     GetLocalPelvis(vBackward, vGroundOffset);
+-    float t = g_pSysInterface->FrameTime - m_fStartTime;
++    float t = (m_clock.tick - m_fStartTime.secs) / 1024.0f;
+     V3 vZAxis = { 0.0f, 0.0f, 1.0f };
+     V3 v0;
+     if (t < 1.0f) {
+@@ -339,9 +339,9 @@
+         vscalar(v0, m_vGroundToPelvis, t);
+         vsub(vGroundOffset, v0);
+     }
+-    vangpul(v0, vZAxis, vBackward, g_pSysInterface->DeltaFrameTime * DegToRad(20.0f));
++    vangpul(v0, vZAxis, vBackward, dt * DegToRad(20.0f));
+     createmat(mGroundOffset, v0, 0);
+     float fLength = vnorm(vGroundOffset);
+-    float fMaxLength = g_pSysInterface->DeltaFrameTime * 2000.0f;
++    float fMaxLength = dt * 2000.0f;
+     vscalar(vGroundOffset, ZMIN(fLength, fMaxLength));
+ }
