@@ -1081,6 +1081,11 @@
         "port": "port/engine/zwindows/_sdl/interfaceoverridesdl.cpp",
         "source_hash": "f7e8a64f32a2b339",
         "port_hash": "78ff2ac5712b6c94"
+      },
+      "ZCHAROBJ::CreateGeometry": {
+        "port": "port/engine/zwindows/_sdl/interfaceoverridesdl.cpp",
+        "source_hash": "d5764e1dc5f7f7d1",
+        "port_hash": "aa3e5000c72db8d5"
       }
     },
     "src/hitman3/characters/zhitman3actions.cpp": {

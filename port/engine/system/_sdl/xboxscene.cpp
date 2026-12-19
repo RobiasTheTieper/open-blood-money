@@ -823,20 +823,33 @@ void Font(Bytes &data, const Bytes &raw, size_t pos, size_t size, bool halfSize)
     auto half = [](int v) { return v >= 0 ? (v + 1) / 2 : -(-v / 2); };
     for (size_t i = 0; i < count; ++i, pos += 20) {
         Restore(data, raw, pos + 8, pos + 20);
+        // The last byte is padding (0xcd on the disc); a halved glyph's
+        // records which of its halved values lost half a unit
+        // (XBOX_GLYPH_HALF_*, xbox360.h), so the text can be placed exactly.
+        data[pos + 19] = 0;
         if (!halfSize)
             continue;
         // Each glyph's edges are halved, not its start and size apart: a
         // glyph starting on an odd unit had its bottom (start + size) rounded
         // one unit lower than one starting on an even unit, and the letters of
         // a word sat up and down a unit off the line.
+        uint8_t halves = XBOX_GLYPH_HALF_MARK;
         for (size_t a = 0; a < 2; ++a) {
             const int size = raw[pos + 12 + a];
             const int start = static_cast<signed char>(raw[pos + 14 + a]);
+            const int advance = static_cast<signed char>(raw[pos + 16 + a]);
             const int first = half(start);
             data[pos + 12 + a] = static_cast<uint8_t>(half(start + size) - first);
             data[pos + 14 + a] = static_cast<uint8_t>(first);
-            data[pos + 16 + a] = static_cast<uint8_t>(half(static_cast<signed char>(raw[pos + 16 + a])));
+            data[pos + 16 + a] = static_cast<uint8_t>(half(advance));
+            if (start & 1)
+                halves |= a ? XBOX_GLYPH_HALF_START_Y : XBOX_GLYPH_HALF_START_X;
+            if ((start + size) & 1)
+                halves |= a ? XBOX_GLYPH_HALF_END_Y : XBOX_GLYPH_HALF_END_X;
+            if (advance & 1)
+                halves |= a ? XBOX_GLYPH_HALF_ADVANCE_Y : XBOX_GLYPH_HALF_ADVANCE_X;
         }
+        data[pos + 19] = halves;
     }
     for (size_t i = 0; halfSize && i < pairs; ++i, pos += 8) {
         int32 adjust = static_cast<int32>(Word(raw, pos + 4));

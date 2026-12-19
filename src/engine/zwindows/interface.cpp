@@ -994,7 +994,7 @@ void ZCHAROBJ::AlignFaces(int32 lWidth, int32 lNumChars, SSpriteArrayElementUV *
 }
 
 // 0x00204e78: ZCHAROBJ::CreateGeometry (1308 bytes)
-bool ZCHAROBJ::CreateGeometry() {
+OBM_FN bool ZCHAROBJ::CreateGeometry() {
     RemoveGeometry();
     if (!m_pFont)
         return false;
