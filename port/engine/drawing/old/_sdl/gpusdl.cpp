@@ -1048,10 +1048,27 @@ static void BlitPicture(SGpuSDL *pGpu, SDL_GPUTexture *pDestination, uint32 lWid
     SDL_BlitGPUTexture(pGpu->pCommands, &Blit);
 }
 
+// A window picture GpuRequestWindowPicture asked for: the next composed frame
+// is saved here, then s_lWindowPictureDone counts it.
+static char s_szWindowPicture[1024];
+static uint32 s_lWindowPictureDone;
+
+uint32 GpuRequestWindowPicture(const char *pszPath)
+{
+    SDL_strlcpy(s_szWindowPicture, pszPath, sizeof(s_szWindowPicture));
+    return s_lWindowPictureDone;
+}
+
+uint32 GpuWindowPicturesDone()
+{
+    return s_lWindowPictureDone;
+}
+
 // OPENBLOOD_CAPTURE_OVERLAY=1: captures show the window as presented, the
-// ImGui overlay (the port's HUD elements, the cheat menu) included. The frame
-// is composed in s_pOverlayCapture, saved and copied to the window.
-static SDL_GPUTexture *OverlayCaptureTarget(SGpuSDL *pGpu)
+// ImGui overlay (the port's HUD elements, the cheat menu, touch controls)
+// included, as do window pictures. The frame is composed in s_pOverlayCapture,
+// saved and copied to the window.
+static SDL_GPUTexture *OverlayCaptureTarget(SGpuSDL *pGpu, bool bWindowPicture)
 {
     static int s_lWanted = -1;
     if (s_lWanted < 0) {
@@ -1060,7 +1077,7 @@ static SDL_GPUTexture *OverlayCaptureTarget(SGpuSDL *pGpu)
     }
     int lWidth = 0;
     int lHeight = 0;
-    if (!s_lWanted || !pGpu->bSwapchain || !SDL_GetWindowSizeInPixels(pGpu->pWindow, &lWidth, &lHeight) || lWidth <= 0 || lHeight <= 0)
+    if ((!s_lWanted && !bWindowPicture) || !pGpu->bSwapchain || !SDL_GetWindowSizeInPixels(pGpu->pWindow, &lWidth, &lHeight) || lWidth <= 0 || lHeight <= 0)
         return 0;
     if (s_pOverlayCapture && (s_lOverlayWidth != static_cast<uint32>(lWidth) || s_lOverlayHeight != static_cast<uint32>(lHeight))) {
         SDL_ReleaseGPUTexture(pGpu->pDevice, s_pOverlayCapture);
@@ -1168,7 +1185,7 @@ static SDL_GPUTransferBuffer *Download(SGpuSDL *pGpu, SDL_GPUTexture *pTexture, 
     return pReadback;
 }
 
-static void Capture(SGpuSDL *pGpu, SDL_GPUTexture *pTexture, uint32 lWidth, uint32 lHeight, bool bSwapRedBlue)
+static void Capture(SGpuSDL *pGpu, SDL_GPUTexture *pTexture, uint32 lWidth, uint32 lHeight, bool bSwapRedBlue, const char *pszPath = 0)
 {
     SDL_GPUTransferBuffer *pReadback = Download(pGpu, pTexture, lWidth, lHeight);
     if (!pReadback)
@@ -1194,7 +1211,9 @@ static void Capture(SGpuSDL *pGpu, SDL_GPUTexture *pTexture, uint32 lWidth, uint
             lWhite++;
     }
     char szPath[1024];
-    if (lWhite * 2 > lPixels)
+    if (pszPath)
+        SDL_strlcpy(szPath, pszPath, sizeof(szPath));
+    else if (lWhite * 2 > lPixels)
         SDL_snprintf(szPath, sizeof(szPath), "%s/flash%05u.png", pGpu->pszCaptureDirectory, pGpu->lFrame);
     else if (pGpu->lCaptureRing)
         SDL_snprintf(szPath, sizeof(szPath), "%s/ring%05u.png", pGpu->pszCaptureDirectory,
@@ -1204,7 +1223,8 @@ static void Capture(SGpuSDL *pGpu, SDL_GPUTexture *pTexture, uint32 lWidth, uint
     GpuWritePNG(szPath, pPixels, lWidth, lHeight);
     SDL_UnmapGPUTransferBuffer(pGpu->pDevice, pReadback);
     SDL_ReleaseGPUTransferBuffer(pGpu->pDevice, pReadback);
-    pGpu->lCaptureCount++;
+    if (!pszPath)
+        pGpu->lCaptureCount++;
 }
 
 uint8 *GpuReadPicture(SGpuSDL *pGpu, uint32 *pWidth, uint32 *pHeight)
@@ -1272,10 +1292,13 @@ SGpuPresentSDL GpuComposeFrame(SGpuSDL *pGpu)
     pGpu->pCommands = SDL_AcquireGPUCommandBuffer(pGpu->pDevice);
     if (!pGpu->pCommands)
         return {};
-    const bool bCapture = CaptureDue(pGpu);
+    // A window picture takes the place of that frame's OPENBLOOD_CAPTURE_DIR
+    // capture, if one is due as well.
+    const bool bWindowPicture = s_szWindowPicture[0] != 0;
+    const bool bCapture = bWindowPicture || CaptureDue(pGpu);
     if (bCapture)
         EnhanceResolveFxaa(pGpu, false);
-    SDL_GPUTexture *pComposed = bCapture ? OverlayCaptureTarget(pGpu) : 0;
+    SDL_GPUTexture *pComposed = bCapture ? OverlayCaptureTarget(pGpu, bWindowPicture) : 0;
     if (pComposed) {
         BlitPicture(pGpu, pComposed, s_lOverlayWidth, s_lOverlayHeight);
         DebugUiRender(pGpu->pCommands, pComposed);
@@ -1295,15 +1318,20 @@ void GpuEndFrame(SGpuSDL *pGpu, SGpuPresentSDL present)
 {
     if (!pGpu->pCommands)
         return;
+    const char *pszWindowPicture = s_szWindowPicture[0] ? s_szWindowPicture : 0;
     if (present.overlay) {
         const bool bBgra = pGpu->SwapchainFormat == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM || pGpu->SwapchainFormat == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB;
-        Capture(pGpu, present.overlay, s_lOverlayWidth, s_lOverlayHeight, bBgra);
+        Capture(pGpu, present.overlay, s_lOverlayWidth, s_lOverlayHeight, bBgra, pszWindowPicture);
     } else if (present.capture)
-        Capture(pGpu, pGpu->pColorTarget, s_View.lWidth, s_View.lHeight, false);
+        Capture(pGpu, pGpu->pColorTarget, s_View.lWidth, s_View.lHeight, false, pszWindowPicture);
     else {
         const uint64 lSubmitStart = SDL_GetPerformanceCounter();
         SDL_SubmitGPUCommandBuffer(pGpu->pCommands);
         g_DebugPresent.lSubmit = SDL_GetPerformanceCounter() - lSubmitStart;
+    }
+    if (pszWindowPicture && present.capture) {
+        s_szWindowPicture[0] = 0;
+        s_lWindowPictureDone++;
     }
     if (g_lCaptureBurst > 0)
         g_lCaptureBurst--;

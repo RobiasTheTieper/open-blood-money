@@ -138,6 +138,11 @@ void GpuEndFrame(SGpuSDL *pGpu, SGpuPresentSDL present);
 bool GpuWritePNG(const char *pszPath, const uint8 *pPixels, uint32 lWidth, uint32 lHeight, bool bKeepAlpha = false);
 uint8 *GpuReadPicture(SGpuSDL *pGpu, uint32 *pWidth, uint32 *pHeight);
 bool GpuSavePicture(SGpuSDL *pGpu, const char *pszPath);
+// The window as presented, ImGui overlays included, saved to pszPath when the
+// next frame is composed. Returns GpuWindowPicturesDone() as it was, which
+// goes up once that picture is written.
+uint32 GpuRequestWindowPicture(const char *pszPath);
+uint32 GpuWindowPicturesDone();
 
 // The optional Vulkan features the device was made with (GpuCreateDevice).
 // Many phones lack some of them: most Mali and many PowerVR GPUs have no

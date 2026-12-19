@@ -32,8 +32,11 @@ static const SDebugMcpTool s_aTools[] = {
         "\"timeout\":{\"type\":\"integer\",\"description\":\"Seconds before the task is cancelled (60)\"}},"
         "\"required\":[\"code\"]}" },
     { "screenshot", "/screenshot", 0,
-        "The last presented frame as a PNG image. With path, saves it there instead and replies with the path.",
-        "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"PNG filename in the user directory (debugserver subfolder)\"}}}" },
+        "The last presented frame as a PNG image. With path, saves it there instead and replies with the path. With "
+        "window, waits for the next frame and takes the window as presented, ImGui overlays (touch controls, settings) "
+        "included.",
+        "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"PNG filename in the user directory (debugserver subfolder)\"},"
+        "\"window\":{\"type\":\"boolean\",\"description\":\"The window as presented, overlays included\"}}}" },
     { "status", "/status", 0, "Whether the launcher or a game runs, the frame, pause state, scene and frame rate.",
         "{\"type\":\"object\",\"properties\":{}}" },
     { "log", "/log", 0,

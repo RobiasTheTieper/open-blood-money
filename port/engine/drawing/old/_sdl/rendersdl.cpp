@@ -64,6 +64,19 @@ uint8 *RenderReadPictureSDL(uint32 *pWidth, uint32 *pHeight)
     return s_bGpuOpen ? GpuReadPicture(&s_Gpu, pWidth, pHeight) : 0;
 }
 
+bool RenderRequestWindowPictureSDL(const char *pszPath, uint32 *plDone)
+{
+    if (!s_bGpuOpen)
+        return false;
+    *plDone = GpuRequestWindowPicture(pszPath);
+    return true;
+}
+
+uint32 RenderWindowPicturesDoneSDL()
+{
+    return GpuWindowPicturesDone();
+}
+
 void RenderShutdownSDL()
 {
     if (!s_bGpuOpen)

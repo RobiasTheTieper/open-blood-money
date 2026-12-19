@@ -53,5 +53,11 @@ void RenderUpdateFlipCallBacksSDL();
 void RenderShutdownSDL();
 bool RenderSavePictureSDL(const char *pszPath);
 uint8 *RenderReadPictureSDL(uint32 *pWidth, uint32 *pHeight);
+// The window as presented, ImGui overlays included (touch controls, the
+// launcher's settings), saved when the next frame is composed: false with no
+// device. *plDone gets RenderWindowPicturesDoneSDL() as it was; that count goes
+// up once the picture is written.
+bool RenderRequestWindowPictureSDL(const char *pszPath, uint32 *plDone);
+uint32 RenderWindowPicturesDoneSDL();
 
 #endif

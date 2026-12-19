@@ -59,7 +59,8 @@ enum EDebugWait {
     DEBUG_WAIT_NONE = 0,
     DEBUG_WAIT_FRAMES,
     DEBUG_WAIT_CONDITION,
-    DEBUG_WAIT_TASK
+    DEBUG_WAIT_TASK,
+    DEBUG_WAIT_PICTURE
 };
 
 struct SDebugRequest {
@@ -124,7 +125,9 @@ static const char s_szHelp[] =
     "                         the reply comes when the code ends. obm.dev holds\n"
     "                         every endpoint here as a Lua function\n"
     "  /screenshot            PNG of the last frame; path=<file> saves it and\n"
-    "                         replies with JSON instead\n"
+    "                         replies with JSON instead; window=1 waits for the\n"
+    "                         next frame and takes the window as presented,\n"
+    "                         ImGui overlays (touch controls, settings) included\n"
     "  /input                 body: input script lines, frames counted from now:\n"
     "                         <from> <to> <name> [value period pulse]; clear=1\n"
     "                         drops lines still queued\n"
@@ -789,9 +792,9 @@ static void RespondLua(SDebugRequest *pReq)
     RespondJson(pReq, ModJsonBool(pResult, "ok", false) ? 200 : 400, pResult);
 }
 
-bool DebugServerSaveScreenshot(const char *pszPath, char *pszWritten, size_t lWrittenSize)
+// The user-folder path of a screenshot named pszPath (debugserver/<name>.png).
+static bool ScreenshotPath(const char *pszPath, char *pszOut)
 {
-    char szPath[USER_FILE_MAX_PATH];
     const char *name = pszPath && *pszPath ? pszPath : "screenshot.png";
     const size_t length = SDL_strlen(name);
     if (length <= 4 || length > 128 || SDL_strcasecmp(name + length - 4, ".png"))
@@ -802,22 +805,24 @@ bool DebugServerSaveScreenshot(const char *pszPath, char *pszWritten, size_t lWr
     }
     char relative[160];
     SDL_snprintf(relative, sizeof(relative), "debugserver/%s", name);
-    UserFilePath(relative, szPath);
-    if (!UserFileMakeParent(szPath))
+    UserFilePath(relative, pszOut);
+    return UserFileMakeParent(pszOut);
+}
+
+bool DebugServerSaveScreenshot(const char *pszPath, char *pszWritten, size_t lWrittenSize)
+{
+    char szPath[USER_FILE_MAX_PATH];
+    if (!ScreenshotPath(pszPath, szPath))
         return false;
     SDL_strlcpy(pszWritten, szPath, lWrittenSize);
     return RenderSavePictureSDL(szPath);
 }
 
-static void RespondScreenshot(SDebugRequest *pReq)
+// The reply to /screenshot once the picture is in szPath.
+static void RespondPicture(SDebugRequest *pReq, const char *szPath)
 {
     char szRequested[USER_FILE_MAX_PATH] = "";
     const bool bToFile = QueryValue(pReq->szQuery, "path", szRequested, sizeof(szRequested)) && szRequested[0];
-    char szPath[USER_FILE_MAX_PATH];
-    if (!DebugServerSaveScreenshot(szRequested, szPath, sizeof(szPath))) {
-        RespondError(pReq, 500, "no picture to capture");
-        return;
-    }
     if (bToFile) {
         SModJson *pOut = OkObject();
         ModJsonObjectSet(pOut, "path", ModJsonNewString(szPath));
@@ -831,6 +836,35 @@ static void RespondScreenshot(SDebugRequest *pReq)
         return;
     }
     SetResponse(pReq, 200, "image/png", pPng, lSize);
+}
+
+static bool Holding();
+
+static void RespondScreenshot(SDebugRequest *pReq)
+{
+    char szRequested[USER_FILE_MAX_PATH] = "";
+    QueryValue(pReq->szQuery, "path", szRequested, sizeof(szRequested));
+    char szPath[USER_FILE_MAX_PATH];
+    if (QueryNumber(pReq->szQuery, "window", 0)) {
+        // Written when the next frame is composed (WaitFinished).
+        if (Holding()) {
+            RespondError(pReq, 409, "the game is paused; use /step or /resume");
+            return;
+        }
+        // An earlier picture of that name must not pass for this one.
+        if (!ScreenshotPath(szRequested, szPath) || (SDL_GetPathInfo(szPath, 0) && !SDL_RemovePath(szPath)) ||
+            !RenderRequestWindowPictureSDL(szPath, &pReq->lTaskId)) {
+            RespondError(pReq, 500, "no picture to capture");
+            return;
+        }
+        pReq->eWait = DEBUG_WAIT_PICTURE;
+        return;
+    }
+    if (!DebugServerSaveScreenshot(szRequested, szPath, sizeof(szPath))) {
+        RespondError(pReq, 500, "no picture to capture");
+        return;
+    }
+    RespondPicture(pReq, szPath);
 }
 
 static void RespondInput(SDebugRequest *pReq)
@@ -1046,6 +1080,16 @@ static bool WaitFinished(SDebugRequest *pReq, bool bGame)
         return true;
     if (pReq->eWait == DEBUG_WAIT_CONDITION && ConditionMet(pReq))
         return true;
+    if (pReq->eWait == DEBUG_WAIT_PICTURE && RenderWindowPicturesDoneSDL() != pReq->lTaskId) {
+        char szRequested[USER_FILE_MAX_PATH] = "";
+        QueryValue(pReq->szQuery, "path", szRequested, sizeof(szRequested));
+        char szPath[USER_FILE_MAX_PATH];
+        if (ScreenshotPath(szRequested, szPath))
+            RespondPicture(pReq, szPath);
+        else
+            RespondError(pReq, 500, "no picture to capture");
+        return true;
+    }
     if (pReq->eWait == DEBUG_WAIT_FRAMES && s_lFrame >= pReq->lUntilFrame) {
         RespondJson(pReq, 200, DebugServerStatusJson(true));
         return true;
