@@ -218,6 +218,7 @@ size_t Resource(const Bytes &data, size_t index, size_t begin)
 struct Geometry {
     std::vector<size_t> types = { 0x100021 };
     std::set<size_t> keyboards;
+    std::set<size_t> menuArrows;
 };
 
 void Properties(SXboxScene &scene, const Geometry &geometry, const Bytes &raw)
@@ -283,7 +284,10 @@ void Properties(SXboxScene &scene, const Geometry &geometry, const Bytes &raw)
                 // The newspaper page and photographs already use the PC
                 // page coordinates. Only its dialog icon is doubled.
                 const bool page = scene.newspaper && (width != 128 || height != 128);
-                if (handle && !page && (width != 1280 || height != 720)) {
+                // PrevButton and NextButton use the original 32x32 canvas.
+                // Halving it shifts the triangle above the label baseline.
+                const bool arrow = width == 32 && height == 32 && geometry.menuArrows.count(geom);
+                if (handle && !page && !arrow && (width != 1280 || height != 720)) {
                     // The results panels and noise/violence meters use the
                     // 1280x720 layout. Their 640x480 counterparts keep
                     // two thirds of the height. Other icons are 2x assets.
@@ -756,7 +760,10 @@ void DecodeGeometry(SXboxScene &scene, const Bytes &original)
             Put(data, pos + 20, 0x200002);
         size_t name = Word(raw, pos);
         size_t end = StringEnd(original, name);
-        if (!SDL_strcmp(reinterpret_cast<const char *>(original.data() + name), "OnlineBackgroundKeyboardNormal"))
+        const char *label = reinterpret_cast<const char *>(original.data() + name);
+        if (!SDL_strncmp(label, "RightArrow#", 11) || !SDL_strncmp(label, "LeftArrow#", 10))
+            geometry.menuArrows.insert(i + 2);
+        if (!SDL_strcmp(label, "OnlineBackgroundKeyboardNormal"))
             geometry.keyboards.insert(i + 2);
         Restore(buf, original, name, end);
         size_t extra = Word(raw, pos + 32);

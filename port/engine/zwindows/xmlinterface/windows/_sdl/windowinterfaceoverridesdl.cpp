@@ -15,6 +15,7 @@
 #include "engine/zwindows/xmlinterface/elements/colorset.h"
 #include "engine/zwindows/interface.h"
 #include "engine/zstdlib/zbasegeom.h"
+#include "engine/drawing/old/_sdl/gpusdl.h"
 
 // Port: fits a background picture taller than its window to the window's
 // height and centres it. Only a picture of one ZWINOBJ is changed (the
@@ -40,13 +41,17 @@ static void FitLargeBackground(ZWINGROUP *pWinGroup, const float *v2Pos, const f
         return;
     const float fWidth = 2.0f * pPictureGeom->Size()[0] / pPicture->m_v2Scale[0];
     const float fHeight = 2.0f * pPictureGeom->Size()[1] / pPicture->m_v2Scale[1];
-    if (!(fHeight > v2WindowSize[1] + 1.0f))
+    if (!(fWidth > 0.0f && fHeight > v2WindowSize[1] + 1.0f))
         return;
-    const float fScale = v2WindowSize[1] / fHeight;
-    float v2Scale[2] = { fScale, fScale };
+    // A logical 512x448 screen is displayed as 4:3. Fit the complete
+    // picture using square source pixels, including 16:9 Xbox artwork.
+    const float pixelAspect = (4.0f / 3.0f) * GPU_TARGET_HEIGHT / GPU_TARGET_WIDTH;
+    const float width = v2WindowSize[0] * GpuView().fWidth / GPU_TARGET_WIDTH;
+    const float fScale = SDL_min(v2WindowSize[1] / fHeight, width * pixelAspect / fWidth);
+    float v2Scale[2] = { fScale / pixelAspect, fScale };
     pPicture->SetScale(v2Scale, false);
     const float *pPicturePos = pPictureGeom->Pos();
-    pWinGroup->SetPos(v2Pos[0] + (v2WindowSize[0] - fWidth * fScale) * 0.5f - pPicturePos[0],
+    pWinGroup->SetPos(v2Pos[0] + (v2WindowSize[0] - fWidth * v2Scale[0]) * 0.5f - pPicturePos[0],
         v2Pos[1] + (v2WindowSize[1] - fHeight * fScale) * 0.5f - pPicturePos[1], 0.0f);
 }
 
