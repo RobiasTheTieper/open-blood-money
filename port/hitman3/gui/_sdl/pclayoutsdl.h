@@ -8,8 +8,12 @@
 // menulayoutoverridesdl.cpp, slideroverridesdl.cpp); each uses the PC's numbers
 // while this is true and the PS2's otherwise.
 bool PortPcLayout();
-// The disguise and health bars' width: 8 with the PC layout, 6 on the PS2
-// (hudlayoutoverridesdl.cpp).
+// Whether the health frame is the PC scenes', whose bar slots are at x 61 and 86
+// and 8 wide. The disc's frame and the Xbox 360 scenes' have them at the PS2's
+// places, 51 and 75, 6 wide. The bars follow the frame whatever the layout.
+bool PortPcHealthFrame();
+// The disguise and health bars' width: 8 in the PC scenes' frame, 6 in the
+// others (hudlayoutoverridesdl.cpp).
 float PortOsdBarWidth();
 
 #endif

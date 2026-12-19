@@ -36,9 +36,18 @@
 #include "hitman3/gui/_sdl/pclayoutsdl.h"
 #include "hitman3/gui/_sdl/pchudsdl.h"
 #include "engine/system/_sdl/portoverride.h"
+#include "engine/system/_sdl/disc.h"
 
 // The copied game code below switches on enums without every value, as the game does.
 #pragma GCC diagnostic ignored "-Wswitch"
+
+// Port: the Xbox 360 scenes' weapon symbols are 256 x 128 textures, drawn at
+// half size like their other 2x HUD pictures (xboxscene.cpp). The OSD sizes a
+// symbol from its texture, so at full size it covered the weapon display.
+static float WeaponSymbolScale()
+{
+    return DiscIsXbox360() ? 0.5f : 1.0f;
+}
 
 // Port: with the launcher's widescreen HUD anchoring, the elements in the
 // left and right corners of the 4:3 picture move out to the wider picture's
@@ -119,7 +128,7 @@ bool ZOSD::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraS
         m_OSDViewData.m_fPixelSizeY = ZAbs(m_OSDViewData.m_v3Offset[1]) * 2.0f / m_OSDViewData.m_fViewPortSizeY;
         m_OSDViewData.m_fPixelIncrementX = m_OSDViewData.m_fPixelSizeX;
         m_OSDViewData.m_fPixelIncrementY = -m_OSDViewData.m_fPixelSizeY;
-        m_SpriteElementHealth.fScale[0] = m_OSDViewData.m_fPixelSizeX * PortOsdBarWidth(); // Port: 8 with the PC layout (PC 0x661c88)
+        m_SpriteElementHealth.fScale[0] = m_OSDViewData.m_fPixelSizeX * PortOsdBarWidth(); // Port: 8 in the PC scenes' health frame (PC 0x661c88)
         m_SpriteElementHealth.fScale[1] = m_fCurrentHitpointsFactor * m_OSDViewData.m_fPixelSizeY * 38.0f;
         float fFactor;
         if (m_fCurrentDisguiseValue <= 100.0f) {
@@ -127,7 +136,7 @@ bool ZOSD::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraS
         } else {
             fFactor = 0.9f;
         }
-        m_SpriteElementDisguise.fScale[0] = m_OSDViewData.m_fPixelSizeX * PortOsdBarWidth(); // Port: 8 with the PC layout (PC 0x661d5b)
+        m_SpriteElementDisguise.fScale[0] = m_OSDViewData.m_fPixelSizeX * PortOsdBarWidth(); // Port: 8 in the PC scenes' health frame (PC 0x661d5b)
         m_SpriteElementDisguise.fScale[1] = fFactor * m_OSDViewData.m_fPixelSizeY * 38.0f;
         m_SpriteElementCompass.fScale[0] = m_OSDViewData.m_fPixelSizeX * 65.0f;
         m_SpriteElementCompass.fScale[1] = m_OSDViewData.m_fPixelSizeY * 64.0f;
@@ -193,9 +202,9 @@ bool ZOSD::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraS
                     zmath::vset(v3ScreenPos, m_pWeaponSymbolPos[0], m_pWeaponSymbolPos[1]);
                     m_OSDViewData.CalcPos(v3SpritePos, v3ScreenPos);
                     m_SpriteElementUVWeapons.fScale[0] =
-                        static_cast<float>(m_paSpriteInfo[m_currentWeaponSID].lWidth) * m_OSDViewData.m_fPixelSizeX;
+                        static_cast<float>(m_paSpriteInfo[m_currentWeaponSID].lWidth) * WeaponSymbolScale() * m_OSDViewData.m_fPixelSizeX;
                     m_SpriteElementUVWeapons.fScale[1] =
-                        static_cast<float>(m_paSpriteInfo[m_currentWeaponSID].lHeight) * m_OSDViewData.m_fPixelSizeY;
+                        static_cast<float>(m_paSpriteInfo[m_currentWeaponSID].lHeight) * WeaponSymbolScale() * m_OSDViewData.m_fPixelSizeY;
                     HudSide.Right();
                     pDrawBuffer->DrawSpriteArray(m_paSpriteInfo[m_currentWeaponSID].lObj, &m_SpriteArrayWeapons, mReset,
                         v3SpritePos, 13, true, 0);
@@ -292,9 +301,9 @@ bool ZOSD::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraS
                 zmath::vset(v3ScreenPos, m_pWeaponSymbolPos[0], m_pWeaponSymbolPos[1]);
                 m_OSDViewData.CalcPos(v3SpritePos, v3ScreenPos);
                 m_SpriteElementUVWeapons.fScale[0] =
-                    static_cast<float>(m_paSpriteInfo[eId].lWidth) * m_OSDViewData.m_fPixelSizeX;
+                    static_cast<float>(m_paSpriteInfo[eId].lWidth) * WeaponSymbolScale() * m_OSDViewData.m_fPixelSizeX;
                 m_SpriteElementUVWeapons.fScale[1] =
-                    static_cast<float>(m_paSpriteInfo[eId].lHeight) * m_OSDViewData.m_fPixelSizeY;
+                    static_cast<float>(m_paSpriteInfo[eId].lHeight) * WeaponSymbolScale() * m_OSDViewData.m_fPixelSizeY;
                 pDrawBuffer->DrawSpriteArray(m_paSpriteInfo[eId].lObj, &m_SpriteArrayWeapons, mReset, v3SpritePos, 13,
                     true, 0);
                 break;

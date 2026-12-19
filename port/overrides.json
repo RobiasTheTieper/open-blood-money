@@ -368,7 +368,7 @@
       "ZOSD::DrawBufferViewUpdate": {
         "port": "port/hitman3/gui/_sdl/osdoverridesdl.cpp",
         "source_hash": "97bd5bc3585b33b1",
-        "port_hash": "09651f40c96a2f43"
+        "port_hash": "2e6706ed0db43373"
       },
       "ZOSD::UpdateDisguiseBar": {
         "port": "port/hitman3/gui/_sdl/osdmetersoverridesdl.cpp",
@@ -388,7 +388,7 @@
       "ZOSD::InitElementPositions": {
         "port": "port/hitman3/gui/_sdl/hudlayoutoverridesdl.cpp",
         "source_hash": "0d7d4ca9f2d7124e",
-        "port_hash": "15ca01a5736acbd4"
+        "port_hash": "ebc481e60f80891b"
       },
       "ZOSD::ActionGetItem": {
         "port": "port/hitman3/gui/_sdl/hudlayoutoverridesdl.cpp",
@@ -403,12 +403,12 @@
       "ZOSD::DrawDisguiseBar": {
         "port": "port/hitman3/gui/_sdl/hudlayoutoverridesdl.cpp",
         "source_hash": "75946dbd7ac9a11b",
-        "port_hash": "d877471481416c63"
+        "port_hash": "58cf24393b5b6132"
       },
       "ZOSD::SetHitpoints": {
         "port": "port/hitman3/gui/_sdl/hudlayoutoverridesdl.cpp",
         "source_hash": "6a62298a93b5a5b2",
-        "port_hash": "95a727d63a5880e8"
+        "port_hash": "0c72c8b3061914c0"
       },
       "ZOSD::PIPTriedToStartUp": {
         "port": "port/hitman3/gui/_sdl/pctuningguioverridesdl.cpp",

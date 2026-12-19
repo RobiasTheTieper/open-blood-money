@@ -98,7 +98,7 @@ The PC version places a few HUD and menu elements differently from the PS2 ([PC 
 
 | Element | PS2 | PC (address) | In the port |
 | --- | --- | --- | --- |
-| Health and disguise bars | x 51 and 75, 6 wide | x 61 and 86, 8 wide (`ZOSD::InitElementPositions` 0x660c00, `DrawDisguiseBar` 0x661070, `SetHitpoints` 0x661860, the first `DrawBufferViewUpdate` 0x661bb0) | taken |
+| Health and disguise bars | x 51 and 75, 6 wide | x 61 and 86, 8 wide (`ZOSD::InitElementPositions` 0x660c00, `DrawDisguiseBar` 0x661070, `SetHitpoints` 0x661860, the first `DrawBufferViewUpdate` 0x661bb0) | taken, but chosen by the health frame drawn instead of the setting: the PC scenes' frame has its slots at the PC's places, the disc's and the Xbox 360 scenes' at the PS2's (`PortPcHealthFrame`, `pclayoutsdl.cpp`) |
 | Weapon display | 124 + 48 from the right edge; item frame at x - 36, ammo count at x + 75, bullet text at x + 122 | 164 + 48; frame x - 16, count x + 108, bullet text x + 162; the symbol stays where it is (`InitElementPositions`, `ZWeaponDisplay::Draw` 0x66deb0) | taken |
 | Container menu | entries at the menu's x, focus bar at y - 2 | entries and focus bar 20 to the right, focus bar at y - 1 (`ZContainerMenu::Draw` 0x66af60, `UpdateAllEntryPos` 0x66b0a0) | taken |
 | Briefing objectives (`ZHM3Objectives::Setup`) | rows 16 apart, "Completed" column at + 205 | rows 18 apart, 8 to the right, column at + 220 (0x684b40) | taken |

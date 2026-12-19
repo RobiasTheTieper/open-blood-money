@@ -25,10 +25,11 @@
 
 // The disguise and health bars are 8 pixels wide on the PC (PC 0x766208, read by
 // ZOSD::DrawDisguiseBar 0x661070, SetHitpoints 0x661860, InitElementPositions
-// 0x660c00 and the first DrawBufferViewUpdate 0x661bb0), 6 on the PS2.
+// 0x660c00 and the first DrawBufferViewUpdate 0x661bb0), 6 on the PS2. The port
+// sizes them for the health frame drawn (PortPcHealthFrame), not the layout.
 float PortOsdBarWidth()
 {
-    return PortPcLayout() ? 8.0f : 6.0f;
+    return PortPcHealthFrame() ? 8.0f : 6.0f;
 }
 
 // Port copy of 0x003a3188: ZOSD::InitElementPositions (1160 bytes) (src/hitman3/gui/osd.cpp)
@@ -69,9 +70,12 @@ void ZOSD::InitElementPositions()
     m_pSubtitlesOutline->SetLineSpacing(fLineSpace);
     zmath::vset(m_pCrosshairPos, fResX * 0.5f - 16.0f, fResY * 0.5f - 16.0f, fYWideScreenExtra);
     zmath::vset(m_pHealthTenseBGPos, 48.0f, fResY - 101.0f, fYWideScreenExtra);
-    // Port: the PC's bar positions (61 and 86).
-    zmath::vset(m_pHealthBarPos, bPcLayout ? 61.0f : 51.0f, fResY - 101.0f + 42.0f, fYWideScreenExtra);
-    zmath::vset(m_pTenseBarPos, bPcLayout ? 86.0f : 75.0f, fResY - 101.0f + 42.0f, fYWideScreenExtra);
+    // Port: the PC's bar positions (61 and 86) in the PC scenes' health frame,
+    // whose slots are there; the disc's and the Xbox 360 scenes' frames have
+    // them at the PS2's.
+    const bool bPcFrame = PortPcHealthFrame();
+    zmath::vset(m_pHealthBarPos, bPcFrame ? 61.0f : 51.0f, fResY - 101.0f + 42.0f, fYWideScreenExtra);
+    zmath::vset(m_pTenseBarPos, bPcFrame ? 86.0f : 75.0f, fResY - 101.0f + 42.0f, fYWideScreenExtra);
     m_SpriteElementHealth.fScale[0] = m_OSDViewData.m_fPixelSizeX * PortOsdBarWidth();
     m_SpriteElementHealth.fScale[1] = m_OSDViewData.m_fPixelSizeY * 38.0f;
     m_SpriteElementDisguise.fScale[0] = m_OSDViewData.m_fPixelSizeX * PortOsdBarWidth();
@@ -162,7 +166,7 @@ void ZOSD::EnableOSDElement(OSD_ELEMENT eOsdElement)
 // PC 0x00661070: the bar is 8 wide.
 void ZOSD::DrawDisguiseBar(ZDrawBuffer *pDrawBuffer)
 {
-    // Port: 8 wide with the PC layout.
+    // Port: 8 wide in the PC scenes' health frame.
     RecalcSprite(m_SpriteElementDisguise, PortOsdBarWidth(), m_fCurrentDisguiseValue * 0.01f, 38.0f);
     M33 mReset;
     mreset(mReset);
@@ -189,7 +193,7 @@ void ZOSD::SetHitpoints(int32 lPercent)
         }
         m_fCurrentHitpointsFactor = fPercent;
     }
-    // Port: 8 wide with the PC layout.
+    // Port: 8 wide in the PC scenes' health frame.
     RecalcSprite(m_SpriteElementHealth, PortOsdBarWidth(), m_fCurrentHitpointsFactor, 38.0f);
 }
 
