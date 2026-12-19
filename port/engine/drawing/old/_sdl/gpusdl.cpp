@@ -1,4 +1,5 @@
 #include "engine/drawing/old/_sdl/gpusdl.h"
+#include "engine/drawing/old/_sdl/movieframing.h"
 #include "hitman3/gui/_sdl/hudanchorsdl.h"
 #include "engine/drawing/old/_sdl/enhancesdl.h"
 #include "engine/debug/_sdl/debugui.h"
@@ -99,8 +100,10 @@ static void ComputeView(SDL_Window *pWindow)
 {
     s_pViewWindow = pWindow;
     const SSettingsSDL &Display = Settings();
-    const uint32 lPercent =
+    const uint32 lRequested =
         static_cast<uint32>(SDL_clamp(Display.lRenderScale, static_cast<int32>(RENDER_SCALE_MIN), static_cast<int32>(RENDER_SCALE_MAX)));
+    // A linear 2:1 resolve averages each 2x2 block of samples.
+    const uint32 lPercent = Display.lAntiAliasing == ANTI_ALIASING_SSAA ? 2u * RENDER_SCALE_NATIVE : lRequested;
     int iWindowWidth = 0;
     int iWindowHeight = 0;
     if (pWindow)
@@ -155,13 +158,13 @@ static float HudPixelScale(SDL_Window *pWindow, float fPictureHeight)
         const float fChosen = static_cast<float>(lUiScale) / 100.0f;
         return SDL_max(SDL_min(fChosen, fPictureHeight / HUD_MIN_SCALED_HEIGHT), 0.25f);
     }
-    float fScale = SDL_GetWindowDisplayScale(pWindow);
-    if (!(fScale > 0.0f))
-        fScale = SDL_GetWindowPixelDensity(pWindow);
     if (!DISPLAY_FULLSCREEN_ONLY)
         return fPictureHeight / 720.0f;
     if (!pWindow)
         return 1.0f;
+    float fScale = SDL_GetWindowDisplayScale(pWindow);
+    if (!(fScale > 0.0f))
+        fScale = SDL_GetWindowPixelDensity(pWindow);
     if (!(fScale > 0.0f))
         fScale = 1.0f;
     fScale = SDL_max(fScale, fPictureHeight / 1080.0f);
@@ -486,6 +489,7 @@ static uint32 s_lMoviePixelsSize;
 static uint32 s_lMovieWidth;
 static uint32 s_lMovieHeight;
 static bool s_bMovieFramePending;
+static int s_movieMatte = -1;
 static bool s_bMovieActive;
 static SDL_GPUTexture *s_pMovieTexture;
 // The window-sized frame of an overlay capture (OverlayCaptureTarget).
@@ -508,6 +512,10 @@ void GpuMovieFrame(const void *pPixels, uint32 lWidth, uint32 lHeight)
     if (!s_pMoviePixels)
         return;
     SDL_memcpy(s_pMoviePixels, pPixels, lSize);
+    if (lWidth != s_lMovieWidth || lHeight != s_lMovieHeight)
+        s_movieMatte = -1;
+    if (Settings().bFillMovies && s_movieMatte < 0)
+        s_movieMatte = MovieMatte(s_pMoviePixels, lWidth, lHeight);
     s_lMovieWidth = lWidth;
     s_lMovieHeight = lHeight;
     s_bMovieFramePending = true;
@@ -515,6 +523,7 @@ void GpuMovieFrame(const void *pPixels, uint32 lWidth, uint32 lHeight)
 
 void GpuMovieStop()
 {
+    s_movieMatte = -1;
     s_bMovieActive = false;
     s_bMovieFramePending = false;
 }
@@ -1018,7 +1027,14 @@ static void BlitPicture(SGpuSDL *pGpu, SDL_GPUTexture *pDestination, uint32 lWid
     Blit.source.h = bMovie ? s_lMovieTextureHeight : s_View.lHeight;
     Blit.destination.texture = pDestination;
     const float movieAspect = s_lMovieTextureWidth == 1280 && s_lMovieTextureHeight == 720 ? ASPECT_16_9 : ASPECT_4_3;
-    PillarboxRect(lWidth, lHeight, bMovie ? movieAspect : s_View.fDisplayAspect, &Blit.destination);
+    if (bMovie && Settings().bFillMovies && lWidth && lHeight) {
+        const float aspect = static_cast<float>(s_lMovieTextureWidth) / s_lMovieTextureHeight;
+        MovieFillRect(Blit.source, aspect, s_movieMatte, lWidth, lHeight);
+        Blit.destination.w = lWidth;
+        Blit.destination.h = lHeight;
+    } else {
+        PillarboxRect(lWidth, lHeight, bMovie ? movieAspect : s_View.fDisplayAspect, &Blit.destination);
+    }
     if (!bMovie) {
         if (lWidth == s_View.lWidth && lHeight == s_View.lHeight && Blit.destination.w == lWidth && Blit.destination.h == lHeight &&
             EnhancePresentFxaa(pGpu, pDestination))
@@ -1246,10 +1262,10 @@ void GpuSubmitScene(SGpuSDL *pGpu)
 SGpuPresentSDL GpuComposeFrame(SGpuSDL *pGpu)
 {
     SDL_assert(SDL_IsMainThread());
-    if (pGpu->pCommands)
-        GpuSubmitScene(pGpu);
     pGpu->bPresented = false;
     pGpu->lAcquireWaitNS = 0;
+    if (pGpu->pCommands)
+        GpuSubmitScene(pGpu);
     if (!pGpu->bSceneSubmitted)
         return {};
     pGpu->bSceneSubmitted = false;

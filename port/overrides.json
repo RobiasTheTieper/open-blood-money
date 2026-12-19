@@ -24,7 +24,7 @@
       "ZOldDrawBase::HandleShadows": {
         "port": "port/engine/drawing/old/_sdl/drawoverridesdl.cpp",
         "source_hash": "1ad68bfd4fd0946e",
-        "port_hash": "fb515f0d572c479b"
+        "port_hash": "cb9209c108fc9931"
       }
     },
     "src/engine/drawing/old/zoldviewbase.cpp": {
@@ -985,7 +985,7 @@
       "ZHM3Camera::ActivateCurrentCameraMode": {
         "port": "port/hitman3/camera/_sdl/pctuningcameraoverridesdl.cpp",
         "source_hash": "edd054c96b72f457",
-        "port_hash": "791b1403817ab74a"
+        "port_hash": "0f5ee42120b6558c"
       },
       "ZHM3Camera::DeactivateCurrentCameraMode": {
         "port": "port/hitman3/camera/_sdl/pctuningcameraoverridesdl.cpp",

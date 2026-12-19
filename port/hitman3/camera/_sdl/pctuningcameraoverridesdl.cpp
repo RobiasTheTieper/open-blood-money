@@ -77,6 +77,8 @@ void ZHM3Camera::ActivateCurrentCameraMode()
         float fVerBorder = 0.216f;
         if ((g_pSysInterface->WindowFirst && g_pSysInterface->WindowFirst->m_bWideScreen) || CComRead(g_pEngineData->GetGlobalCom(), "WideScreen"))
             fVerBorder = 0.122f;
+        if (Settings().bHideCutsceneBars)
+            fVerBorder = 0.0f;
         float fViewport[4];
         fViewport[0] = 0.0f;
         fViewport[1] = fVerBorder;

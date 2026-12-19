@@ -39,6 +39,11 @@ static SGpuSDL s_Gpu;
 static SDrawListSDL s_DrawList;
 static bool s_bGpuOpen;
 
+bool PortHideCutsceneBars()
+{
+    return Settings().bHideCutsceneBars;
+}
+
 SDL_GPUDevice *RenderDeviceSDL()
 {
     return s_bGpuOpen ? s_Gpu.pDevice : 0;
@@ -300,12 +305,12 @@ void ZRenderSDL::Flip()
     dStart = RenderMilliseconds();
     if (m_bGpu)
         RenderScene();
+    const SGpuPresentSDL present = m_bGpu ? GpuComposeFrame(&m_Gpu) : SGpuPresentSDL{};
     const float fSceneMs = static_cast<float>(RenderMilliseconds() - dStart);
     const uint64 lSceneEnd = SDL_GetTicksNS();
     dStart = RenderMilliseconds();
     const uint64 lWaitStart = SDL_GetTicksNS();
     WaitForNextFrame();
-    const SGpuPresentSDL present = m_bGpu ? GpuComposeFrame(&m_Gpu) : SGpuPresentSDL{};
     DebugStatsAddWait(static_cast<float>(RenderMilliseconds() - dStart));
     dStart = RenderMilliseconds();
     const uint64 lPresentStart = SDL_GetTicksNS();

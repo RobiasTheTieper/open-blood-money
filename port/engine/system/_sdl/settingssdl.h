@@ -79,7 +79,8 @@ enum {
 enum EAntiAliasingSDL {
     ANTI_ALIASING_OFF = 0,
     ANTI_ALIASING_FXAA = 1,
-    ANTI_ALIASING_COUNT = 2
+    ANTI_ALIASING_SSAA = 2,
+    ANTI_ALIASING_COUNT = 3
 };
 
 // pc_layout: the PC version's HUD and menu layout (docs/guide/enhancements.md#pc-hud-and-menu-layout).
@@ -328,6 +329,8 @@ struct SSettingsSDL {
     bool bSkipIntros;
     // The cutscene that opens each mission (the Mxx_Star movies).
     bool bSkipLevelIntros;
+    bool bHideCutsceneBars;
+    bool bFillMovies;
     // Version: every field from here to bPcShading, and bSelfShadows.
     // The PC version's finer ragdoll, rigid-body and cloth simulation
     // (pc_physics; docs/guide/enhancements.md).
@@ -393,6 +396,7 @@ struct SSettingsSDL {
     bool bSubtitles;
     int32 lShadowDetail;
     bool bSoftShadows;
+    bool bFadeSecondaryShadows;
     bool bSelfShadows;
     bool bAllowModNetworking;
     int32 lButtonIcons;

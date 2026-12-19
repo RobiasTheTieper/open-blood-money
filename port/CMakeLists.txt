@@ -329,6 +329,7 @@ foreach(driver IN LISTS OB_CORPUS_DRIVERS)
 endforeach()
 
 ob_port_host_test(openblood_frame_ticks_test frame_ticks_test.cpp)
+ob_port_host_test(openblood_movie_framing_test movie_framing_test.cpp)
 ob_port_host_test(openblood_script_random_test script_random_test.cpp)
 
 # The mod system's parsers (JSON, zip packages, glTF meshes) and activation

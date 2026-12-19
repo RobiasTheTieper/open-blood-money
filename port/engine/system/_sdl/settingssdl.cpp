@@ -138,7 +138,7 @@ static const struct {
 static const char *s_WindowModes[WINDOW_MODE_COUNT] = { "windowed", "borderless", "fullscreen" };
 static const char *s_GraphicsApis[GRAPHICS_API_COUNT] = { "auto", "vulkan", "direct3d12" };
 static const char *s_Aspects[ASPECT_COUNT] = { "original", "stretch", "widescreen" };
-static const char *s_AntiAliasing[ANTI_ALIASING_COUNT] = { "off", "fxaa" };
+static const char *s_AntiAliasing[ANTI_ALIASING_COUNT] = { "off", "fxaa", "ssaa" };
 static const char *s_ButtonIcons[BUTTON_ICONS_COUNT] = { "auto", "playstation", "xbox" };
 static const char *s_LauncherThemes[LAUNCHER_THEME_COUNT] = { "auto", "light", "dark" };
 static const char *s_TouchControls[TOUCH_CONTROLS_COUNT] = { "auto", "on", "off" };
@@ -1155,6 +1155,14 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->bMipmaps = ParseBool(pszValue);
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "hide_cutscene_bars") == 0) {
+        pSettings->bHideCutsceneBars = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "fill_movies") == 0) {
+        pSettings->bFillMovies = ParseBool(pszValue);
+        return true;
+    }
     if (SDL_strcasecmp(pszKey, "anti_aliasing") == 0) {
         pSettings->lAntiAliasing = FindName(s_AntiAliasing, ANTI_ALIASING_COUNT, pszValue, pSettings->lAntiAliasing);
         return true;
@@ -1254,6 +1262,10 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
     }
     if (SDL_strcasecmp(pszKey, "shadow_detail") == 0) {
         pSettings->lShadowDetail = SDL_clamp(SDL_atoi(pszValue), 0, static_cast<int>(SHADOW_DETAIL_ALL));
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "fade_secondary_shadows") == 0) {
+        pSettings->bFadeSecondaryShadows = ParseBool(pszValue);
         return true;
     }
     if (SDL_strcasecmp(pszKey, "soft_shadows") == 0) {
@@ -1505,6 +1517,8 @@ static void ClampWindowSize()
     F(bHdrBloom) \
     F(lCharacterDetail) \
     F(bSkipIntros) \
+    F(bHideCutsceneBars) \
+    F(bFillMovies) \
     F(bSkipLevelIntros) \
     F(bPcPhysics) \
     F(bMenuMouse) \
@@ -1531,6 +1545,7 @@ static void ClampWindowSize()
     F(lMoviesVolume) \
     F(bSubtitles) \
     F(lShadowDetail) \
+    F(bFadeSecondaryShadows) \
     F(bSoftShadows) \
     F(bSelfShadows) \
     F(bAllowModNetworking) \
@@ -2215,6 +2230,8 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
 
     SModJson *pGraphics = ModJsonNewObject();
     ModJsonObjectSet(pGraphics, "resolution_scale", ModJsonNewNumber(static_cast<double>(S.lRenderScale) / RENDER_SCALE_NATIVE));
+    ModJsonObjectSet(pGraphics, "hide_cutscene_bars", ModJsonNewBool(S.bHideCutsceneBars));
+    ModJsonObjectSet(pGraphics, "fill_movies", ModJsonNewBool(S.bFillMovies));
     ModJsonObjectSet(pGraphics, "mipmaps", ModJsonNewBool(S.bMipmaps));
     ModJsonObjectSet(pGraphics, "texture_streaming", ModJsonNewBool(S.bTextureStreaming));
     ModJsonObjectSet(pGraphics, "texture_cache", ModJsonNewBool(S.bTextureCache));
@@ -2227,6 +2244,7 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     ModJsonObjectSet(pGraphics, "pixel_lighting", ModJsonNewBool(S.bPixelLighting));
     ModJsonObjectSet(pGraphics, "character_shadows", ModJsonNewBool(S.bCharacterShadows));
     ModJsonObjectSet(pGraphics, "shadow_detail", ModJsonNewNumber(S.lShadowDetail));
+    ModJsonObjectSet(pGraphics, "fade_secondary_shadows", ModJsonNewBool(S.bFadeSecondaryShadows));
     ModJsonObjectSet(pGraphics, "soft_shadows", ModJsonNewBool(S.bSoftShadows));
     ModJsonObjectSet(pGraphics, "hdr_bloom", ModJsonNewBool(S.bHdrBloom));
     ModJsonObjectSet(pRoot, "graphics", pGraphics);

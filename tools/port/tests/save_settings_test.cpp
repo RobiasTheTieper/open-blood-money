@@ -1189,7 +1189,10 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
         "  \"graphics\": {\n"
         "    \"resolution_scale\": 3,\n"
         "    \"mipmaps\": false,\n"
-        "    \"anti_aliasing\": \"fxaa\",\n"
+        "    \"anti_aliasing\": \"ssaa\",\n"
+        "    \"fill_movies\": true,\n"
+        "    \"hide_cutscene_bars\": true,\n"
+        "    \"fade_secondary_shadows\": true,\n"
         "    \"ambient_occlusion\": 65,\n"
         "    \"anisotropy\": 8,\n"
         "    \"draw_distance\": 3,\n"
@@ -1302,7 +1305,10 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(SettingsParseRenderScale("9") == RENDER_SCALE_MAX);
     CHECK(SettingsParseRenderScale("") == RENDER_SCALE_NATIVE);
     CHECK(!Loaded2.bMipmaps);
-    CHECK(Loaded2.lAntiAliasing == ANTI_ALIASING_FXAA);
+    CHECK(Loaded2.lAntiAliasing == ANTI_ALIASING_SSAA);
+    CHECK(Loaded2.bFillMovies);
+    CHECK(Loaded2.bHideCutsceneBars);
+    CHECK(Loaded2.bFadeSecondaryShadows);
     CHECK(Loaded2.lAmbientOcclusion == 65);
     CHECK(Loaded2.lAnisotropy == 8);
     CHECK(Loaded2.lDrawDistance == 3);

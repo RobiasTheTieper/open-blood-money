@@ -518,3 +518,31 @@
          }
      }
  }
+--- a/engine/geomsbase/zcamera.cpp
++++ b/engine/geomsbase/zcamera.cpp
+@@ -6,6 +6,7 @@
+ #include "engine/system/abs.h"
+ #include "engine/system/_ps2/dot.h"
+ #include "engine/system/sysinterface.h"
++extern bool PortHideCutsceneBars();
+ #include "engine/drawing/renderbase.h"
+ #include "engine/geomsbase/zroom.h"
+ #include "engine/enginedata/enginedatabase.h"
+@@ -98,6 +99,8 @@
+             fPixelAspect = 4.0f / 3.0f / fPixelAspect;
+             fBorder *= fPixelAspect;
+         }
++        if (PortHideCutsceneBars())
++            fBorder = 0.0f;
+         float fViewport[4];
+         fViewport[0] = 0.0f;
+         fViewport[1] = fBorder;
+@@ -109,6 +112,8 @@
+         float fVerBorder = 0.216f;
+         if ((g_pSysInterface->WindowFirst && g_pSysInterface->WindowFirst->m_bWideScreen) || CComRead(g_pEngineData->GetGlobalCom(), "WideScreen"))
+             fVerBorder = 0.122f;
++        if (PortHideCutsceneBars())
++            fVerBorder = 0.0f;
+         float fViewport[4];
+         fViewport[0] = 0.0f;
+         fViewport[1] = fVerBorder;

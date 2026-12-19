@@ -18,7 +18,10 @@ Mipmaps, FXAA and texture streaming start enabled.
 | --- | --- | --- |
 | Field of view | `display.field_of_view` | 60–120 degrees, default 83. Use `--fov` on the command line. |
 | Draw distance | `graphics.draw_distance` | 1–8×. Extends scenery detail and also increases character detail up to 4×. |
-| Anti-aliasing | `graphics.anti_aliasing` | FXAA smooths edges before the HUD is drawn. |
+| Anti-aliasing | `graphics.anti_aliasing` | Choose `off`, `fxaa` (default) or `ssaa`. FXAA smooths edges before the HUD is drawn. 4× SSAA renders at double the width and height and downsamples the picture. It overrides render resolution and needs more GPU time and memory. |
+| Hide cutscene bars | `graphics.hide_cutscene_bars` | Opens up the camera view in real-time cutscenes. Off by default. |
+| Fill screen in movies | `graphics.fill_movies` | Zooms pre-rendered movies to fill the screen without stretching. This may crop the sides or top and bottom. Off by default. |
+| Fade secondary shadows | `graphics.fade_secondary_shadows` | With PC lighting, keeps 47's strongest shadow and dims the others according to each light. Off by default to preserve the original PC shadows. |
 | Ambient occlusion | `graphics.ambient_occlusion` | On or off in the launcher (on sets 50). Darkens corners, creases and where things meet: under furniture, at 47's feet, along skirting boards. Haze, glows, glass and particles are not darkened. The config file takes any strength from 0 (off) to 100. |
 | Generate mipmaps | `graphics.mipmaps` | Reduces shimmer on distant textures. |
 | Texture streaming | `graphics.texture_streaming` | A texture seen for the first time is prepared on background threads, and a blurry version of it is drawn for the frame or two that takes, instead of pausing the game. Off prepares it before the frame is drawn: no blur, but a slow phone can stutter for a tenth of a second when a new room or character appears. Texture packs and mods that replace textures always use the off behaviour. `OPENBLOOD_TEXTURE_STAND_INS=1` keeps the blurry versions, to see them. |
