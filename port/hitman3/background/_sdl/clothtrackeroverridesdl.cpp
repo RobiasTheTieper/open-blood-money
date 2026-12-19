@@ -11,6 +11,7 @@
 #include "hitman3/gui/osd.h"
 #include "external/j/jamout_hitman3/scriptc/headers/messages/perception.h"
 #include "openblood/crt.h"
+#include "openblood/frameclock.h"
 #include "engine/mods/_sdl/modhooks.h"
 
 extern int g_lShowDisguise;
@@ -34,13 +35,16 @@ void ZClothTracker::FrameUpdate()
         }
     }
 
-    m_fInspectTime -= g_pSysInterface->DeltaFrameTime;
-    if (m_fInspectTime > 0.0f)
+    // Sample the observer on the script pass. Charging only the final
+    // render delta slowed both suspicion and forgetting at high rates.
+    if (!ScriptFrameTick())
+        return;
+    const int end = g_pSysInterface->FrameTime.secs + GameplayBoundaryTicks();
+    const float fTimeMult = AdvanceDisguiseInspection(m_fInspectTime, end - GameplayStepStartTick());
+    if (fTimeMult == 0.0f)
         return;
 
-    m_fInspectTime = 0.1f;
     ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
-    float fTimeMult = g_pSysInterface->DeltaFrameTime / 0.1f;
     V3 vHMPos;
     vreset(vHMPos);
     pHitman->GetRootPoint(vHMPos);

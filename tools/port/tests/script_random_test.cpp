@@ -14,6 +14,24 @@ int main()
             busy.Next(owner, static_cast<ScriptRoll>(kind));
     }
     const uint32_t actor = 0x10001u;
+    // Sample aim at four renders per gameplay interval. Even an ordinary
+    // action between renders must not change the cached aim selection.
+    for (unsigned interval = 0; interval < 100; ++interval) {
+        const bool hasRecoil = interval % 2 == 0;
+        const int recoil = hasRecoil ? baseline.Next(actor, SCRIPT_ANIMATION) : -1;
+        const int hold = baseline.Next(actor, SCRIPT_ANIMATION);
+        for (int render = 0; render < 4; ++render) {
+            if ((hasRecoil && busy.AimRoll(actor, interval, true) != recoil)
+                || busy.AimRoll(actor, interval, false) != hold)
+                return 1;
+            if (render == 1 && busy.Next(actor, SCRIPT_ANIMATION) != baseline.Next(actor, SCRIPT_ANIMATION))
+                return 1;
+        }
+    }
+    busy.Reset(23);
+    baseline.Reset(23);
+    if (busy.AimRoll(actor, 99, false) != baseline.Next(actor, SCRIPT_ANIMATION))
+        return 1;
     int first = -1;
     for (int i = 0; i < 1000; ++i) {
         int expected = baseline.Next(actor, SCRIPT_DECISION);

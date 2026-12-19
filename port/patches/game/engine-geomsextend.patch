@@ -59,7 +59,24 @@
  #include "engine/geomsbase/zroom.h"
  #include "engine/geomsbase/zgroup.h"
  #include "engine/enginedata/geombuffer.h"
-@@ -737,7 +739,6 @@
+@@ -626,7 +628,15 @@
+         return;
+     V3 v;
+     GetActorWorldPosition(v);
+-    ShootIntoGround(v, true, true);
++    // A view change mid-stride (including resuming the game) must
++    // not restart the ground probe distance before the next stair.
++    // On stairs, keep reusing nearby contact across brief occlusion.
++    if (m_pkBoid && m_pkBoid->m_eState == eFollowPath && (IsOnStairs() || !PS2FrameTick()) &&
++        !IsRagdollActive() && GetActorState() == ACTORSTATE_AWAKE &&
++        vdist(m_LastShootIntoGroundPosition, v) <= 14.0f)
++        ShootIntoGroundRegularly(v, true, false, 0.0f);
++    else
++        ShootIntoGround(v, true, true);
+     if (m_pBoneModify->IsRagdollActive() || m_pBoneModify->IsPassive())
+         v[1] += 20.0f;
+     SetActorWorldPosition(v);
+@@ -737,7 +747,6 @@
  // 0x001a0344: ZActor::ClassFrameUpdate (1768 bytes)
  #if !defined(OPENBLOOD_HOST_TEST)
  void ZActor::ClassFrameUpdate() {
@@ -67,7 +84,7 @@
      if (flags.bits.m_bForceOnScreen) {
          if (!IsRagdollActive())
              flags.bits.m_bForceOnScreen = false;
-@@ -753,13 +754,11 @@
+@@ -753,20 +762,21 @@
              if (m_FrameTimeAccumulatorBound <= 0.0f)
                  m_FrameTimeAccumulatorBound += 0.5f;
          } else {
@@ -86,16 +103,19 @@
          }
          m_FrameTimeAccumulator = 0.0f;
      }
-@@ -766,7 +765,7 @@
      flags.bits.m_bPerformedFullUpdateLastFrame = false;
      m_FrameTimeAccumulator += g_pSysInterface->DeltaFrameTime;
-     if (bOnScreen || firstFrame || IsRagdollActive()
+-    if (bOnScreen || firstFrame || IsRagdollActive()
 -        || m_FrameTimeAccumulator >= m_FrameTimeAccumulatorBound) {
++    // Custom path actions consume root motion even off screen. Do not
++    // apply half a second of animation to one movement step in a lift.
++    const bool pathAnimation = m_Action[0] >= Locomotion::eFirstCustom && PS2FrameTick();
++    if (bOnScreen || firstFrame || IsRagdollActive() || pathAnimation
 +        || (PS2FrameTick() && m_FrameTimeAccumulator + GameplayBoundaryTicks() / 1024.0f >= m_FrameTimeAccumulatorBound)) {
          g_PerformFullUpdate = true;
          flags.bits.m_bPerformedFullUpdateLastFrame = true;
      }
-@@ -775,7 +775,10 @@
+@@ -775,14 +785,21 @@
          DisableIK();
          if (GetActorState() != ZActor::ACTORSTATE_AWAKE) {
              UpdateAnimationsAndGroundLink(-1.0f);
@@ -107,7 +127,35 @@
          } else {
              ZIKLNKOBJ::ClassFrameUpdate();
          }
-@@ -1316,13 +1315,19 @@
+         m_Locomotion.bits.m_OffScreenLastFrame = !bOnScreen;
+     } else {
+         if (g_PerformFullUpdate) {
+-            UpdateAnimationsAndGroundLink(m_FrameTimeAccumulator);
++            // A queued walk's root motion consumes the same elapsed
++            // time as its tracker, including any previous overrun.
++            const bool queuedWalk = bOnScreen && m_pkBoid && m_pkBoid->m_pathClock.queued &&
++                m_Locomotion.m_ActiveAnim && !m_Locomotion.bits.m_OffScreenLastFrame;
++            UpdateAnimationsAndGroundLink(queuedWalk ? m_pkBoid->m_pathClock.step : m_FrameTimeAccumulator);
+         } else {
+             if (m_Model)
+                 m_Model->PostAnim(0.0f);
+@@ -1029,7 +1046,14 @@
+         interpolatedHeight = m_LastShootIntoGroundHeight - ZDot(xzDiff, m_ContactNormal) * (1.0f / -m_ContactNormal[1]);
+     }
+     bool interpolatedHeightInvalid = m_LastShootIntoGroundHeight == 0.0f;
+-    if (14.0f < xzDist || m_ContactNormal[1] < 0.6f || interpolatedHeightInvalid) {
++    // Contact chooses the speed and clip for the following stride.
++    // Rechecking as soon as a partial step passes the distance limit
++    // can start that stride on stairs early. Keep using the contact
++    // plane until the movement deadline, unless we have crossed a
++    // second probe interval or the plane is no longer usable.
++    const float probeDistance = 14.0f;
++    const bool due = (xzDist > probeDistance && PS2FrameTick()) || xzDist > 2.0f * probeDistance;
++    if (due || m_ContactNormal[1] < 0.6f || interpolatedHeightInvalid) {
+         float oldError = m_InterpolatedHeightError;
+         ShootIntoGround(vPos, bForce, bMakeDustAndSoundAndCalcHint);
+         if (interpolatedHeightInvalid) {
+@@ -1316,13 +1340,19 @@
  float ZActor::UpdatePosition() {
      if (!flags.bits.m_bUpdatePosition)
          return 0.0f;
@@ -129,25 +177,41 @@
      m_Locomotion.bits.m_InControlThisFrame = false;
      if (!g_PerformFullUpdate) {
          if (m_Path.GetSize() > 0) {
-@@ -1336,7 +1341,7 @@
+@@ -1336,7 +1366,16 @@
              if (flags.bits.m_bCancelPathWhenPossible && m_Path.GetSize() > 0)
                  RemovePath(PATH_CANCELED, eUNSPECIFIED, false);
              if (m_Path.GetSize() > 0)
 -                Locomotion::ZStates::m_States[m_Action[0]]->UpdatePosition(this, g_pSysInterface->DeltaFrameTime);
 +                Locomotion::ZStates::m_States[m_Action[0]]->UpdatePosition(this, positionStep);
++            // The first full update may only have moved partway to a
++            // nearby endpoint. Complete its arrival check after the rest
++            // of that step, before the next off-screen animation update.
++            if (m_pkBoid->m_pathClock.initialPath && PS2FrameTick() &&
++                m_Path.GetSize() > 0 && m_pkBoid->TotalRemaining() <= 0.5f) {
++                RemovePath(PATH_FINISHED, eNONE, false);
++                m_pkBoid->SetSpeed(0.0f);
++                m_pkBoid->m_ActualSpeed = 0.0f;
++            }
          }
          return 0.0f;
      }
-@@ -1345,7 +1350,7 @@
+@@ -1344,10 +1383,11 @@
+     bool bOnScreen = m_pBaseGeom->IsInDrawList();
      CheckForProgramSwitch();
      if (m_Action[0] != Locomotion::eNone) {
-         if (m_Action[0] == Locomotion::eFollowPath)
+-        if (m_Action[0] == Locomotion::eFollowPath)
 -            Locomotion::ZStates::m_States[Locomotion::eFollowPath]->UpdatePosition(this, g_pSysInterface->DeltaFrameTime);
-+            Locomotion::ZStates::m_States[Locomotion::eFollowPath]->UpdatePosition(this, positionStep);
-         else
-             Locomotion::ZStates::m_States[m_Action[0]]->UpdatePosition(this, fDeltaTime);
+-        else
+-            Locomotion::ZStates::m_States[m_Action[0]]->UpdatePosition(this, fDeltaTime);
++        // Custom path actions such as entering or leaving an elevator
++        // move on partial updates too. The animation accumulator includes
++        // time already spent walking between full updates.
++        const bool pathAction = m_Action[0] == Locomotion::eFollowPath || m_Action[0] >= Locomotion::eFirstCustom;
++        Locomotion::ZStates::m_States[m_Action[0]]->UpdatePosition(this, pathAction ? positionStep : fDeltaTime);
      }
-@@ -1936,7 +1941,7 @@
+     if (flags2.bits.m_bStopMovement) {
+         if (!m_pkBoid->IsMovementPausing() || (m_pkBoid->IsMovementPaused() && (m_pkBoid->m_fSpeed <= 0.0f || m_Locomotion.bits.m_State == ZLocomotionState::LOCOSTATE_STAND))) {
+@@ -1936,7 +1976,7 @@
      }
      m_Locomotion.m_PreferredState = iPreferredState;
      if (changingMoveSet && !bKeepVariations) {
@@ -156,7 +220,90 @@
          m_MoveSetBindings.m_VariationMask = m_iAnimVariationFlags;
      }
      m_MoveSetBindings.m_MoveSpeed = 170.0f;
-@@ -3029,7 +3034,7 @@
+@@ -2419,12 +2459,15 @@
+                 }
+             }
+         }
++        // An interrupted clip requests a quick start. Preserve that choice
++        // while waiting for steering, even after the old clip disappears.
++        // Consume it here so a cancelled start cannot affect a later path.
++        const bool quickStart = !info->allowActiveAnims || m_Locomotion.bits.m_PerformQuickStart;
++        m_Locomotion.bits.m_PerformQuickStart = false;
+         if (info->distanceToMotionChange > 0.0f && info->currentSpeed == 0.0f && info->distanceToMotionChange > 0.5f && (m_pkBoid->TrackerDistance() > 25.0f || info->distanceToMotionChange <= 25.0f)) {
+-            ResetCurrentAnimation();
+-            int8 oldEntry = m_Locomotion.m_LocomotionSetEntry;
+-            if (oldEntry == -1 || 0.0f < m_MoveSetBindings.m_Speed[oldEntry]) {
+-                oldEntry = 0;
+-            }
++            // The original reset selects entry zero for a standing start.
++            // Keep the idle animation until we commit to a transition.
++            const int8 oldEntry = 0;
+             int flags = 0;
+             if (info->stairsMode) {
+                 flags = info->stairsMode > 0 ? 1 : (info->stairsMode < 0 ? 2 : 0);
+@@ -2433,7 +2476,6 @@
+             if (newEntry < 0) {
+                 newEntry = GetBestFitAnimation(info->locomotionSet, info->wantedSpeed, 0);
+             }
+-            m_Locomotion.m_LocomotionSetEntry = newEntry;
+             V2 wantedDirection;
+             GetV2DirRelativeToActorDir(this, info->wantedDir, wantedDirection);
+             int bestTransition = GetBestFitTransition(info->locomotionSet, oldEntry, newEntry, true,
+@@ -2447,7 +2489,14 @@
+                 float requiredDistance =
+                     m_Locomotion.m_ShortestMoveStopDist + 20.0f + requiredStopDistance;
+                 if (requiredDistance < info->distanceToMotionChange) {
+-                    if (info->allowActiveAnims && dirDivergence >= 0.71f) {
++                    // A fast stride covers the five-unit tracker threshold
++                    // inside one decision interval. Let steering finish that
++                    // interval before choosing the start clip and direction.
++                    if ((info->wantedSpeed > 5.0f * 30.0f || m_pkBoid->m_pathClock.queued) && !PS2FrameTick()) {
++                        m_Locomotion.bits.m_PerformQuickStart = quickStart;
++                        return;
++                    }
++                    if (!quickStart && dirDivergence >= 0.71f) {
+                         ResetCurrentAnimation();
+                         m_Locomotion.m_LocomotionSetTransition = bestTransition;
+                         m_Locomotion.bits.m_UseGroundAnimFully =
+@@ -2813,19 +2862,33 @@
+     if (SharpTurnCheck(info)) {
+         return;
+     }
+-    if (info->allowActiveAnims && info->nextSpeed == 0.0f && info->distanceToMotionChange <= m_MoveSetBindings.m_LongestStoppingDistance && floatWithinPercentOf(info->currentSpeed, m_MoveSetBindings.m_Speed[m_Locomotion.m_LocomotionSetEntry], 0.3f)) {
++    // A walk-to-stop clip replaces the next stride. Measure the
++    // distance before this stride, then choose the clip at its end.
++    // Otherwise shorter render steps can start braking partway through
++    // the stride and delay the next waypoint. A queue can also clear
++    // before the end of the stride, cancelling the stop altogether.
++    PathClock &clock = m_pkBoid->m_pathClock;
++    const bool waiting = clock.queued && m_pkBoid->m_fSpeedMultiplier == 0.0f;
++    const bool walkingToStop = info->directLineToWaypoint && info->nextSpeed == 0.0f &&
++        info->wantedSpeed <= 5.0f * 30.0f;
++    if (walkingToStop && !waiting && clock.stopDistance < 0.0f)
++        clock.stopDistance = info->distanceToMotionChange;
++    const bool stopping = waiting || walkingToStop;
++    const float stopDistance = stopping && !ScriptFrameTick() && clock.stopDistance >= 0.0f ?
++        clock.stopDistance : info->distanceToMotionChange;
++    if ((!stopping || PS2FrameTick()) && info->allowActiveAnims && info->nextSpeed == 0.0f && stopDistance <= m_MoveSetBindings.m_LongestStoppingDistance && floatWithinPercentOf(info->currentSpeed, m_MoveSetBindings.m_Speed[m_Locomotion.m_LocomotionSetEntry], 0.3f)) {
+         int8 oldEntry = m_Locomotion.m_LocomotionSetEntry;
+         int8 newEntry = GetBestFitAnimation(info->locomotionSet, 0.0f, 0);
+         V2 endDirRelative;
+         GetV2DirRelativeToActorDir(this, info->nextDir, endDirRelative);
+         float phase = m_fCurrentBaseMoveFramePrc;
+         int8 bestTransitionIndex = GetBestFitTransition(info->locomotionSet, oldEntry, newEntry,
+-            true, true, phase, endDirRelative, info->distanceToMotionChange);
+-        if (bestTransitionIndex >= 0 && info->distanceToMotionChange <= m_MoveSetBindings.m_Distance[bestTransitionIndex] && floatWithinPercentOf(info->distanceToMotionChange, m_MoveSetBindings.m_Distance[bestTransitionIndex], 0.5f)) {
++            true, true, phase, endDirRelative, stopDistance);
++        if (bestTransitionIndex >= 0 && stopDistance <= m_MoveSetBindings.m_Distance[bestTransitionIndex] && floatWithinPercentOf(stopDistance, m_MoveSetBindings.m_Distance[bestTransitionIndex], 0.5f)) {
+             if (m_Locomotion.m_CurrentAnim) {
+                 StopAnimSound(m_Locomotion.m_CurrentAnim->IsFullBody(), 0, false);
+             }
+-            float distanceToTransfer = m_MoveSetBindings.m_Distance[bestTransitionIndex] - info->distanceToMotionChange;
++            float distanceToTransfer = m_MoveSetBindings.m_Distance[bestTransitionIndex] - stopDistance;
+             float approximatedPctToTransfier = distanceToTransfer / vlenXZ(m_Locomotion.m_CurrentAnim->m_CycleDist);
+             info->secondsToTransfer = framePctToSeconds(m_Locomotion.m_CurrentAnim, approximatedPctToTransfier);
+             ResetCurrentAnimation();
+@@ -3029,7 +3092,7 @@
          }
          if (m_Locomotion.m_LookAtTarget) {
              vsub(dir, m_Locomotion.m_LookAtTarget->GetPosition(), vNewPos);
@@ -165,7 +312,7 @@
                  m_Locomotion.m_LookAtTarget = 0;
                  m_Locomotion.m_LookMode = ZLocomotionState::Path;
              }
-@@ -3041,7 +3046,7 @@
+@@ -3041,7 +3104,7 @@
      case ZLocomotionState::Path:
          if (m_Path.GetSize() > 0) {
              float distToNextWaypoint = vdist(vNewPos, m_pkBoid->m_Targets[0].m_vPos);
@@ -174,7 +321,7 @@
                  m_Locomotion.m_LookAtTarget = 0;
                  m_Locomotion.m_LookMode = ZLocomotionState::Actor;
              }
-@@ -3075,7 +3080,7 @@
+@@ -3075,7 +3138,7 @@
          }
          m_Model->m_Targets[Animation::eLookAt].m_LookAt.m_Mode = Animation::eLookAtHead;
          m_Model->m_Targets[Animation::eLookAt].m_LookAt.m_Speed = headTurnSpeed * 0.009999999f + 1.0f;
@@ -183,7 +330,41 @@
          if (f > 1.0f) {
              f = 1.0f;
          }
-@@ -3923,7 +3928,7 @@
+@@ -3378,6 +3441,20 @@
+                     V3 v;
+                     vmmul(v, m_Ground._Pos, mCurMat);
+                     float speed = vlen(v) / fDeltaTime;
++                    // At blend-out the next stride supplies the speed for
++                    // this steering interval, including its shorter steps.
++                    // This includes running starts that lead straight
++                    // into another moving leg, e.g. through a doorway.
++                    const bool runningThrough = info.nextSpeed > 0.0f && info.wantedSpeed > 5.0f * 30.0f;
++                    if ((m_pkBoid->m_pathClock.queued || runningThrough) && GameplayBoundaryTicks() > 0 &&
++                        m_Locomotion.bits.m_NextState == ZLocomotionState::LOCOSTATE_MOVEFORWARD &&
++                        m_Locomotion.m_CurrentTransition &&
++                        m_Locomotion.m_CurrentTransitionSub + 1 == m_Locomotion.m_CurrentTransition->m_SubCount) {
++                        const float framesLeft = (m_Locomotion.m_BlendOutAtFramePct - m_fCurrentBaseMoveFramePrc)
++                            * (m_Locomotion.m_CurrentAnim->m_Frames - 1);
++                        if (framesLeft <= m_Locomotion.m_ActiveAnim->deltaframe * GameplayBoundaryTicks() / 1024.0f)
++                            speed = info.wantedSpeed;
++                    }
+                     m_pkBoid->MoveTracker(speed, 0.0f, 0.0f, fDeltaTime);
+                     v3copy(vNewPos, m_pkBoid->GetTrackerPosition().v);
+                 }
+@@ -3498,6 +3575,12 @@
+         fDeltaTime = g_pSysInterface->DeltaFrameTime;
+     }
+     float wantedSpeed = m_MoveSetBindings.m_MoveSpeed * m_fMoveSpeedMultiplier;
++    // Finish the current stair stride at its contact speed when the
++    // camera loses sight of the walker. Subsequent off-screen steps
++    // use the ordinary path speed once locomotion is disabled below.
++    if (m_Locomotion.bits.m_State == ZLocomotionState::LOCOSTATE_MOVEFORWARD &&
++        m_pkBoid->m_fMaxSpeed > 0.0f && m_pkBoid->m_fMaxSpeed < wantedSpeed && IsOnStairs())
++        wantedSpeed = m_pkBoid->m_fMaxSpeed;
+     m_Locomotion.bits.m_InControlThisFrame = true;
+     m_Locomotion.bits.m_State = ZLocomotionState::LOCOSTATE_DISABLED;
+     m_pkBoid->MoveTracker(wantedSpeed, 0.0f, 0.0f, fDeltaTime);
+@@ -3923,7 +4006,7 @@
                  }
                  v3copy(vNewPos, pActor->m_pkBoid->m_Tracker.v);
                  if (bOnScreen) {
@@ -192,7 +373,7 @@
                  } else {
                      pActor->LocoFromMotionOffScreen(fDeltaTime);
                  }
-@@ -4153,6 +4158,9 @@
+@@ -4153,6 +4236,9 @@
  // 0x001a9308: global destructors keyed to g_lShowPath (28 bytes)
  
  // 0x00443244: ISerializerStream::Exchange<char> (72 bytes)
@@ -202,7 +383,7 @@
  
  // 0x0044328c: PullToValue<float> (76 bytes)
  template <class T> bool PullToValue(T &ResVal, const T SrcVal, const T DestVal, const T Delta) {
-@@ -4289,7 +4297,7 @@
+@@ -4289,7 +4375,7 @@
  // 0x00443410: ZLNKWHANDS::GetDrawWeaponSpeed (80 bytes)
  #if !defined(OPENBLOOD_HOST_TEST)
  float ZLNKWHANDS::GetDrawWeaponSpeed() {
@@ -474,7 +655,7 @@
      m_Model->m_ActiveAnims[slot].frame = fStartFrame;
      m_Model->m_ActiveAnims[slot].startFrame = fStartFrame;
      m_Model->m_ActiveAnims[slot].endFrame = fEndFrame;
-@@ -1506,7 +1531,9 @@
+@@ -1506,7 +1531,15 @@
  Animation::Header *ZLNKOBJ::GetAnimHeaderFromVariation(ZAnimVariationHandle animVariationHandle) const {
      ZAnimVariationHandle handle;
      handle = animVariationHandle;
@@ -482,10 +663,16 @@
 +    // Scripts wait for the chosen clip to finish. Draws by other actors or
 +    // render effects must not change the duration of this actor's actions.
 +    return GetAnimHeaderFromVariation(handle, m_iAnimVariationFlags, ScriptFRandFor(GetRef(), SCRIPT_ANIMATION));
++}
++
++// Look up the current weapon and flags every render, but share the
++// random choice so repeated aim samples cannot change a later action.
++Animation::Header *ZLNKOBJ::GetAimVariation(ZAnimVariationHandle handle, bool recoil) const {
++    return GetAnimHeaderFromVariation(handle, m_iAnimVariationFlags, AimAnimationRoll(GetRef(), recoil));
  }
  
  // 0x001bb57c: ZLNKOBJ::GetAnimHeaderFromVariation (156 bytes)
-@@ -1810,6 +1837,8 @@
+@@ -1810,6 +1843,8 @@
  
      char *pDataPtr;
      for (int32 nPose = 0; nPose < Count(); nPose++) {
@@ -494,7 +681,7 @@
          char dwPoseID = *pPoseData;
          uint16 dwPoseDataSize = static_cast<uint16>((static_cast<uint8>(pPoseData[3]) << 8) | static_cast<uint8>(pPoseData[2]));
          pDataPtr = pPoseData + 4;
-@@ -1832,7 +1861,7 @@
+@@ -1832,7 +1867,7 @@
          pPoseData = pDataPtr + dwPoseDataSize * 3;
          if (reinterpret_cast<uintptr>(pPoseData) < lStartMetaData)
              return false;
@@ -503,7 +690,7 @@
              return false;
      }
      return true;
-@@ -1848,6 +1877,10 @@
+@@ -1848,6 +1883,10 @@
              if (pSound) {
                  char *pPoseData = pSound->m_pPoseData;
                  if (pPoseData) {
@@ -514,7 +701,7 @@
                      if (!UpdateData(pPoseData))
                          return false;
                      m_fFrameStartTime = g_pSysInterface->RealTime();
-@@ -1923,7 +1956,7 @@
+@@ -1923,7 +1962,7 @@
  // 0x001bc90c: ZPoseModel::~ZPoseModel (52 bytes)
  ZPoseModel::~ZPoseModel() {
      if (m_bLoaded) {
@@ -523,7 +710,7 @@
          m_pPoseKeys = 0;
      }
  }
-@@ -1943,21 +1976,15 @@
+@@ -1943,21 +1982,15 @@
      if (!pPoseKeys)
          return fWeight;
  
@@ -554,7 +741,7 @@
          int8 lModel;
          if (m_dwSize - m_dwIndex >= 4 && m_dwIndex)
              lModel = 2;
-@@ -2023,7 +2050,7 @@
+@@ -2023,7 +2056,7 @@
  // 0x001bcc98: ZPoseModel::DeleteKeys (60 bytes)
  void ZPoseModel::DeleteKeys() {
      if (m_pPoseKeys) {
@@ -563,7 +750,7 @@
          m_pPoseKeys = 0;
      }
      m_bLoaded = false;
-@@ -2048,6 +2075,12 @@
+@@ -2048,6 +2081,12 @@
      }
      if (bLoaded) {
          for (uint32 i = 0; i < m_dwSize; i++) {
@@ -576,9 +763,68 @@
              m_pPoseKeys[i].Exchange(stream);
          }
      }
+--- a/engine/geomsextend/zlnkobj.h
++++ b/engine/geomsextend/zlnkobj.h
+@@ -258,6 +258,7 @@
+     static ZGEOMCLASSINFO &m_OldClassInfo;
+     static ZPropertyInfo Info;
+     Animation::Header *GetAnimHeaderFromVariation(ZAnimVariationHandle animVariationHandle) const;
++    Animation::Header *GetAimVariation(ZAnimVariationHandle handle, bool recoil) const;
+     Animation::Header *GetAnimHeaderFromVariation(ZAnimVariationHandle animVariationHandle, int iAnimVarFlags, float fRand) const;
+     bool GetActiveAnimDestination(float *m, float *v);
+     Animation::Header *GetAnimHeaderFromHandleName(const char *szAnimName) const;
 --- a/engine/geomsextend/zlnkwhands.cpp
 +++ b/engine/geomsextend/zlnkwhands.cpp
-@@ -931,7 +931,7 @@
+@@ -20,6 +20,7 @@
+ #include "engine/fysix/rigidbody.h"
+ #include "engine/geomsbase/zroom.h"
+ #include "engine/audio/soundengine/sound.h"
++#include "openblood/framedelta.h"
+ 
+ TypeID ZLNKWHANDS::m_Id = 0;
+ float ZLNKWHANDS::m_fDmgMultFace = 15.0f;
+@@ -801,17 +802,8 @@
+             ZItemTemplateWeapon *pRItemTemplate = pRHandItem->GetWeaponTemplate();
+             recoil = pRItemTemplate->GetRecoil() * m_fRecoil * 0.1f;
+         }
+-        if (pRecoil) {
+-            m_fRecoil = m_fRecoil - (g_pSysInterface->DeltaFrameTime * 25.0f) / static_cast<float>(pRecoil->m_Frames - 1);
+-            if (m_fRecoil < 0.0f) {
+-                m_fRecoil = 0.0f;
+-            }
+-        } else {
+-            m_fRecoil = m_fRecoil * (1.0f - g_pSysInterface->DeltaFrameTime * 23.999998f);
+-            if (m_fRecoil < 0.1f) {
+-                m_fRecoil = 0.0f;
+-            }
+-        }
++        const int frames = pRecoil ? pRecoil->m_Frames : 0;
++        m_fRecoil = AdvanceRecoil(m_fRecoil, frames, g_pSysInterface->DeltaFrameTime);
+     }
+     if (!IsInCutSequence()) {
+         V3 p0;
+@@ -852,8 +844,9 @@
+         } else {
+             GetAnimationModel()->m_Targets[Animation::eAim].m_Aim.m_Mode = Animation::eAimNormal;
+         }
+-        GetAnimationModel()->m_ActiveAnims[slot].frame = 0.0f;
+-        if (m_fRecoil != GetAnimationModel()->m_ActiveAnims[slot].frame && pRecoil) {
++        // A shorter step can leave all four layers occupied when a shot
++        // arrives. Only a slot reserved above can host the recoil clip.
++        if (slot < 4 && m_fRecoil > 0.0f && pRecoil) {
+             GetAnimationModel()->m_ActiveAnims[slot].header = pRecoil;
+             GetAnimationModel()->m_ActiveAnims[slot].frame =
+                 (1.0f - m_fRecoil) * static_cast<float>(pRecoil->m_Frames - 1);
+@@ -878,7 +871,7 @@
+         if (!pLWeapon) {
+             break;
+         }
+-        return (pLWeapon->GetWeaponTemplate()->GetWeaponType() != pWeapon->GetWeaponTemplate()->GetWeaponType()) ? 0 : GetAnimHeaderFromVariation(m_pAimRHandGuns);
++        return (pLWeapon->GetWeaponTemplate()->GetWeaponType() != pWeapon->GetWeaponTemplate()->GetWeaponType()) ? 0 : GetAimVariation(m_pAimRHandGuns, false);
+     }
+     case WT_SUBMACHINEGUN:
+         return 0;
+@@ -931,7 +924,7 @@
          return 0;
      }
      if (Msg == m_msgUseItem) {
@@ -587,7 +833,7 @@
          int32 lType = static_cast<int32>(CComRead(static_cast<CSharedCom *>(pData), "lItemType"));
          if (pItems && pItems->Count()) {
              REF rUseItem1 = pItems->GetRefNr(0);
-@@ -1286,7 +1286,8 @@
+@@ -1286,7 +1279,8 @@
          Items.Add(pZItem->GetRef());
      else
          Items.Add(0);

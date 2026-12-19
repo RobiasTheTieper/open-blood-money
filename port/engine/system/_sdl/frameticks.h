@@ -14,6 +14,13 @@ public:
         const double ticks = m_remainder + static_cast<double>(seconds) * 1024.0;
         const int whole = static_cast<int>(ticks);
         m_remainder = ticks - whole;
+        // A series of float deltas can land just below a whole tick,
+        // e.g. 43 steps of 1/43 s. Match Offset's 100 ns tolerance so
+        // the next timer starts at the boundary the scheduler observed.
+        if (m_remainder >= 1.0 - 0.0001) {
+            m_remainder = 0.0;
+            return whole + 1;
+        }
         return whole;
     }
 

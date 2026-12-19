@@ -81,8 +81,56 @@ static bool CheckTimeScale(const float *seconds, int count)
         && boundaryScale == 1.0f && scale.pulse == 0.0f;
 }
 
+static bool CheckDisguiseInspection(int rate)
+{
+    GameplayCadence cadence;
+    FrameTicks clock, reference;
+    int now = 0, offset = 0;
+    float remaining = 0.0f, countdown30 = 0.0f;
+    if (AdvanceDisguiseInspection(remaining, 0) != 0.0f || remaining != 0.0f)
+        return false;
+    for (int frame = 0; frame < 60 * rate; ++frame) {
+        const int start = now + offset;
+        cadence.Advance(1.0f / rate, rate == 30);
+        now += clock.Advance(1.0f / rate);
+        offset = clock.Offset(cadence.BoundaryOffset());
+        if (!cadence.startsFrame)
+            continue;
+
+        // The original check consumes the whole frame that expired its
+        // timer. In the 1024 Hz clock, three frames can be 102 or 103
+        // ticks, so the exact sequence of inspections matters too.
+        const float dt30 = reference.Advance(1.0f / 30) / 1024.0f;
+        countdown30 -= dt30;
+        const float expected = countdown30 > 0.0f ? 0.0f : dt30 / 0.1f;
+        if (countdown30 <= 0.0f)
+            countdown30 = 0.1f;
+        const float applied = AdvanceDisguiseInspection(remaining, now + offset - start);
+        if (applied != expected || remaining != countdown30) {
+            fprintf(stderr, "Disguise inspection drift at %d Hz, frame %d\n", rate, frame);
+            return false;
+        }
+    }
+    return true;
+}
+
 int main()
 {
+    // At 120 Hz the old linear multiplier left 0.8^4 of the kick,
+    // preventing the next shot from retriggering it at the 0.3 threshold.
+    float kick = 1.0f;
+    float clip = 1.0f;
+    for (int i = 0; i < 4; ++i) {
+        kick = AdvanceRecoil(kick, 0, 1.0f / 120);
+        clip = AdvanceRecoil(clip, 6, 1.0f / 120);
+    }
+    if (fabsf(kick - 0.2f) > 1e-6f || AdvanceRecoil(kick, 0, 0) != kick
+        || AdvanceRecoil(kick, 0, 1.0f / 30) != 0.0f
+        || fabsf(clip - AdvanceRecoil(1, 6, 1.0f / 30)) > 1e-6f
+        || AdvanceRecoil(clip, 6, 0.25f) != 0.0f
+        || AdvanceRecoil(1, 1, 1.0f / 30) != 0.2f)
+        return 1;
+
     // The final player pose lasts 34 game ticks even if the animation
     // ends partway through a frame. A pause must not consume the hold.
     unsigned char pose = FinalPoseTicks(-0.5f / 1024);
@@ -137,6 +185,8 @@ int main()
 
     const int rates[] = { 30, 43, 44, 45, 50, 59, 60, 75, 90, 120, 144, 165, 240 };
     for (int rate : rates) {
+        if (!CheckDisguiseInspection(rate))
+            return 1;
         if (!CheckElevatorRide(rate)) {
             fprintf(stderr, "Elevator ride drifted at %d Hz\n", rate);
             return 1;
@@ -274,6 +324,71 @@ int main()
             return 1;
     }
 
+    // At 44 Hz, two renders can span 46 ticks of a 34-tick interval.
+    // Retain the excess even if the actor comes on screen next frame.
+    path.Advance(23, false, false);
+    path.Advance(23, false, true, false, 12);
+    if (path.step != 34 || path.pending != 12)
+        return 1;
+    path.Advance(23, true, false);
+    if (path.step != 35 || path.pending != 0)
+        return 1;
+    path.Advance(8, false, true, false, 9);
+    if (path.step != 0 || path.pending != 8)
+        return 1;
+
+    // The navigation point advances once, but collision and walking
+    // consume all four render steps.
+    PathClock queue;
+    queue.queued = true;
+    const int steps[] = {8, 9, 8, 9};
+    int lead = 34;
+    for (int i = 0; i < 4; ++i) {
+        lead -= steps[i];
+        queue.Advance(steps[i] / 1024.0f, true, i == 3);
+        if (queue.SteeringStep(lead) * 1024 != (i == 0 ? 34 : 0) || queue.step * 1024 != steps[i])
+            return 1;
+    }
+    queue.Advance(23.0f / 1024, true, false);
+    if (queue.SteeringStep(11) * 1024 != 34)
+        return 1;
+    queue.Advance(23.0f / 1024, true, true, false, 12.0f / 1024);
+    if (queue.SteeringStep(0) != 0 || queue.step * 1024 != 11)
+        return 1;
+    queue.Advance(23.0f / 1024, true, true, false, 1.0f / 1024);
+    if (queue.SteeringStep(0) * 1024 != 34 || queue.step * 1024 != 34 || queue.pending * 1024 != 1)
+        return 1;
+    queue.Advance(23.0f / 1024, true, false);
+    if (queue.SteeringStep(10) * 1024 != 34)
+        return 1;
+    queue.stopDistance = 62.98f;
+    queue.LeaveQueue();
+    if (queue.queued || queue.steeringLead != 0 || queue.stopDistance >= 0.0f)
+        return 1;
+
+    PathClock initial;
+    initial.initialPath = true;
+    initial.Advance(8.0f / 1024, true, false);
+    if (initial.SteeringStep(26) * 1024 != 34)
+        return 1;
+    initial.ChangeTarget();
+    initial.ChangeTarget();
+    initial.Advance(26.0f / 1024, false, true);
+    if (initial.SteeringStep(0) != 0 || initial.step * 1024 != 26)
+        return 1;
+
+    PathClock runner;
+    runner.Advance(9.0f / 1024, true, false);
+    if (runner.SteeringStep(25) * 1024 != 34)
+        return 1;
+    runner.ChangeTarget(true);
+    runner.Advance(8.0f / 1024, true, false);
+    if (runner.SteeringStep(17) != 0 || runner.step * 1024 != 8)
+        return 1;
+    runner.Advance(17.0f / 1024, true, true);
+    if (runner.SteeringStep(0) != 0 || runner.step * 1024 != 17)
+        return 1;
+
     PathClock spawn;
     spawn.Advance(8, false, false, true);
     if (spawn.step != 8)
@@ -287,7 +402,21 @@ int main()
         return 1;
     spawn.Advance(8, false, false, true);
     spawn.Advance(9, true, false);
-    if (spawn.step != 9)
+    if (spawn.step != 0 || !spawn.grounded)
+        return 1;
+    spawn.Advance(17, true, true);
+    if (spawn.step != 0 || spawn.grounded)
+        return 1;
+    spawn.Advance(8, true, false);
+    if (spawn.step != 8 || spawn.pending != 0)
+        return 1;
+    // The grounded interval is spent, but time after its end is not.
+    spawn.Advance(23, false, false, true);
+    spawn.Advance(23, false, true, false, 12);
+    if (spawn.step != 0 || spawn.pending != 12 || spawn.grounded)
+        return 1;
+    spawn.Advance(23, false, true, false, 1);
+    if (spawn.step != 34 || spawn.pending != 1)
         return 1;
 
     if (!FrameDeadlineReached(0, 0) || FrameDeadlineReached(0, 0.0005f)

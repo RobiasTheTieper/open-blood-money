@@ -5,6 +5,7 @@
 #include "hitman3/characters/zhitman3movementcontrol.h"
 #include "hitman3/gui/ingamemenus.h"
 #include "engine/zwindows/zlineobj.h"
+#include "openblood/frameclock.h"
 
 enum {
     CONTROL_MAX_WAYPOINTS = 64,
@@ -254,9 +255,14 @@ static bool OpenDoorOnRoute(ZHitman3 *pHitman, SControlWaypoint &Waypoint, const
 
 static void UpdateWalk(ZHitman3 *pHitman, const float *pPos, float fDt)
 {
-    while (s_Control.lWaypoint < s_Control.lWaypointCount - 1 &&
-        HorizontalDistance(pPos, s_Control.aWaypoints[s_Control.lWaypoint].vPos) < 45.0f)
-        s_Control.lWaypoint++;
+    // Choose the next leg once per steering interval. Sampling the
+    // waypoint radius on partial strides can introduce a short detour
+    // between adjacent corners. A new path needs its first leg now.
+    if (s_Control.lWaypoint == 0 || ScriptFrameTick()) {
+        while (s_Control.lWaypoint < s_Control.lWaypointCount - 1 &&
+            HorizontalDistance(pPos, s_Control.aWaypoints[s_Control.lWaypoint].vPos) < 45.0f)
+            s_Control.lWaypoint++;
+    }
     SControlWaypoint &Waypoint = s_Control.aWaypoints[s_Control.lWaypoint];
     const float fDist = HorizontalDistance(pPos, Waypoint.vPos);
     const bool bLast = s_Control.lWaypoint == s_Control.lWaypointCount - 1;

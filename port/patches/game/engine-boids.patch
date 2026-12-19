@@ -32,7 +32,23 @@
  #include "engine/zstdlib/extpolymath.h"
  #include "engine/system/minmaxoperator.h"
  #include "openblood/crt.h"
-@@ -299,13 +301,20 @@
+@@ -146,6 +148,7 @@
+ 
+ // 0x0022a384: ZHumanBoid::SetTarget (92 bytes)
+ void ZHumanBoid::SetTarget() {
++    m_pathClock.ChangeTarget(m_fMaxSpeed > 5.0f * 30.0f);
+     m_Targets[0] = m_Targets[1];
+     m_bFollowSubTarget = false;
+     m_PathEndsInObstacle = false;
+@@ -153,6 +156,7 @@
+ 
+ // 0x0022a3e0: ZHumanBoid::SetTarget (224 bytes)
+ void ZHumanBoid::SetTarget(float *vPos, float *normal, float fRemaining, bool bEndPoint) {
++    m_pathClock.ChangeTarget(m_fMaxSpeed > 5.0f * 30.0f);
+     m_bFollowSubTarget = false;
+     m_PathEndsInObstacle = false;
+     m_Targets[0] = m_Targets[1];
+@@ -299,16 +303,32 @@
  
  // 0x0022aac0: ZHumanBoid::FrameUpdate (448 bytes)
  void ZHumanBoid::FrameUpdate(const ZBoidList &kBoids, float fTimeStep) {
@@ -41,7 +57,15 @@
 +    // The first actor update needs a grounded tracker even before the first tick.
 +    bool hidden = m_pActor && !m_pActor->m_pBaseGeom->IsInDrawList() && IsGeomType<ZActor>(m_pActor);
 +    bool first = hidden && static_cast<ZActor *>(m_pActor)->m_FrameTimeAccumulatorBound == -1.0f;
-+    m_pathClock.Advance(fTimeStep, !hidden || first, PS2FrameTick(), first && m_eState == eInActive);
++    const bool tick = PS2FrameTick();
++    if (ScriptFrameTick())
++        m_pathClock.stopDistance = -1.0f;
++    if (first || ScriptFrameTick())
++        m_pathClock.initialPath = first && !tick && m_eState == eFollowPath;
++    // A queue can come on screen between two steering decisions. Keep
++    // the part beyond the decision time for the next path step.
++    const float overrun = (hidden || m_pathClock.queued) && tick ? -GameplayBoundaryTicks() / 1024.0f : 0.0f;
++    m_pathClock.Advance(fTimeStep, !hidden || first, tick, first && m_eState == eInActive, overrun);
 +    fTimeStep = m_pathClock.step;
 +    if (fTimeStep == 0.0f)
 +        return;
@@ -55,7 +79,63 @@
      if (!m_pMetaNode->GetLocation().Inside())
          return;
      if (m_eState != eFollowPath) {
-@@ -547,6 +556,9 @@
++        m_pathClock.LeaveQueue();
+         m_fLookAheadDistance = 0.0f;
+     } else {
+         m_fLookAheadDistance = m_fMaxSpeed;
+@@ -317,9 +337,27 @@
+         float rem = m_Targets[0].m_fRemaining + dist;
+         m_fLookAheadDistance = rem < m_fLookAheadDistance ? rem : m_fLookAheadDistance;
+     }
+-    m_fSpeedMultiplier = 1.0f;
+-    if (m_fPauseMovementAtDistance == 0.0f)
+-        m_fSpeedMultiplier = 0.0f;
++    // Keep an off-screen queue's steering decisions together when it
++    // comes into view. Collision and the actors themselves still move
++    // by the actual step. Only the navigation point looks ahead.
++    // A detour can skip an intermediate waypoint. Keep the same
++    // planning interval through that handoff, up to the final approach.
++    if (m_eState != eFollowPath || (m_Targets[0].m_bEndPoint && !m_bFollowSubTarget))
++        m_pathClock.passingGroup = false;
++    // A runner can pass a corner while choosing a stopping clip.
++    // Once the destination is within look-ahead range, plan up to
++    // the same steering deadline as the other actors. The tracker
++    // still consumes the actual elapsed distance on every step.
++    const bool runningToStop = m_eState == eFollowPath && m_fEndSpeed == 0.0f &&
++        m_fMaxSpeed > 5.0f * 30.0f && m_fLookAheadDistance < m_fMaxSpeed &&
++        m_pActor && IsGeomType<ZActor>(m_pActor);
++    if (runningToStop || m_pathClock.queued || m_pathClock.passingGroup || m_pathClock.steeringLead > 0.0f)
++        fTimeStep = m_pathClock.SteeringStep(hidden || tick ? 0 : GameplayBoundaryTicks());
++    if (fTimeStep > 0.0f) {
++        m_fSpeedMultiplier = 1.0f;
++        if (m_fPauseMovementAtDistance == 0.0f)
++            m_fSpeedMultiplier = 0.0f;
++    }
+     if (m_pActor) {
+         uint32 dynamicObstacle = AvoidDynamicObstacles();
+         if (dynamicObstacle) {
+@@ -331,12 +369,19 @@
+     }
+     if (m_eState == eControlled || m_eState == eInActive || m_eState == eHero)
+         return;
+-    if (m_eState != eFollowPath)
++    if (m_eState != eFollowPath || fTimeStep <= 0.0f)
+         return;
+     float fTimeToIntersection = 1.0f;
+     AvoidObstacles();
+     AvoidBoids(kBoids, fTimeStep, fTimeToIntersection);
++    // During grounding, the next walker may already need this actor's
++    // chosen detour. Advance the navigation point to the same deadline
++    // for both. Recheck unresolved traffic after the other actors wake.
++    if (first && !tick && m_pathClock.steeringLead == 0.0f && (m_bFollowSubTarget || !m_bSkipTargets))
++        fTimeStep = m_pathClock.SteeringStep(GameplayBoundaryTicks());
+     FollowPath(fTimeStep);
++    if (m_pathClock.queued && m_fSpeedMultiplier == 0.0f)
++        m_pathClock.stopDistance = vdist2d(m_Tracker.v, m_kPosition.v);
+ }
+ 
+ // 0x0022ac80: ZHumanBoid::Collision (736 bytes)
+@@ -547,6 +592,9 @@
  
  // 0x0022b4b0: ZHumanBoid::Move (260 bytes)
  void ZHumanBoid::Move(const ZBoidList &kBoids, float fTimeStep) {
@@ -65,7 +145,59 @@
      if (!m_pMetaNode->GetLocation().Inside())
          return;
      Collision(kBoids, fTimeStep);
-@@ -812,7 +824,10 @@
+@@ -639,6 +687,8 @@
+     while (nRetries-- > 0) {
+     }
+     ZVector3f bound[2];
++    int stationary = 0;
++    bool crossing = false;
+     bool boundSet = false;
+     bool boundBlocked[2] = { false, false };
+     for (int i = 0; i < hits; i++) {
+@@ -649,6 +699,11 @@
+             continue;
+         if (boid->m_eState == eInActive)
+             continue;
++        if (boid->m_eState == eFollowPath)
++            crossing = true;
++        if (boid->m_eState == eControlled && boid->m_fSpeed == 0.0f &&
++            boid->m_pActor && IsGeomType<ZActor>(boid->m_pActor))
++            ++stationary;
+         m_bSkipTargets = true;
+         ZVector3f vDelta = m_kPosition - boid->m_kPosition;
+         float fDistance = vDelta.Length();
+@@ -676,6 +731,16 @@
+                 if (v2dot(d1, d2) > 0.0f) {
+                     v2add(d1, d2);
+                     if (m_kPosition[0] * d1[0] + m_kPosition[2] * d1[1] < boid->m_kPosition[0] * d1[0] + boid->m_kPosition[2] * d1[1]) {
++                        // Both actors are walking to the same waypoint. A
++                        // detour or a crossing path is a separate decision.
++                        if (!m_bFollowSubTarget && !boid->m_bFollowSubTarget &&
++                            vIsEqual(m_Targets[0].m_vPos, boid->m_Targets[0].m_vPos) &&
++                            m_pActor && boid->m_pActor && !m_pActor->m_pBaseGeom->IsInDrawList() &&
++                            !boid->m_pActor->m_pBaseGeom->IsInDrawList() &&
++                            IsGeomType<ZActor>(m_pActor) && IsGeomType<ZActor>(boid->m_pActor)) {
++                            m_pathClock.queued = true;
++                            boid->m_pathClock.queued = true;
++                        }
+                         m_fSpeedMultiplier = 0.0f;
+                         return vAcceleration;
+                     }
+@@ -765,6 +830,13 @@
+             }
+         }
+     }
++    // Between two stationary actors a walker can alternate between
++    // opposite detours. Replanning on each partial stride changes
++    // which side wins as soon as the walker skips the next waypoint.
++    if (!crossing && stationary >= 2 && !m_Targets[0].m_bEndPoint &&
++        m_fMaxSpeed <= 5.0f * 30.0f && !m_pathClock.queued &&
++        m_pActor && IsGeomType<ZActor>(m_pActor) && m_pActor->m_pBaseGeom->IsInDrawList())
++        m_pathClock.passingGroup = true;
+     if (boundSet) {
+         bool bHitWall[2] = { false, false };
+         int b;
+@@ -812,7 +884,10 @@
              m_AvoidSide = 1;
          else if (boundBlocked[1])
              m_AvoidSide = -1;
@@ -77,7 +209,7 @@
              m_AvoidSide = -1;
          else
              m_AvoidSide = 1;
-@@ -877,6 +892,8 @@
+@@ -877,6 +952,8 @@
  // 0x0022c8a0: ZHumanBoid::LoadSave (364 bytes)
  void ZHumanBoid::LoadSave(ISerializerStream &stream, bool isSaving) {
      ZBoid::LoadSave(stream, isSaving);

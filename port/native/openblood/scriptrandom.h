@@ -27,6 +27,7 @@ enum ScriptRoll {
 
 void ResetScriptRandom(uint32_t seed);
 int ScriptRandomFor(uint32_t owner, ScriptRoll kind);
+float AimAnimationRoll(uint32_t owner, bool recoil);
 int ScriptRandom(ScriptRoll kind);
 inline float ScriptFRandFor(uint32_t owner, ScriptRoll kind)
 {

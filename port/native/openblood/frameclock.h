@@ -16,6 +16,20 @@ int GameplayBoundaryTicks();
 // attributed to the next interval by the previous frame.
 int GameplayStepStartTick();
 
+// Suspicion and recovery share a countdown. Each inspection applies the
+// duration of the gameplay step that expired it, as in the 30 Hz game.
+inline float AdvanceDisguiseInspection(float &remaining, int elapsedTicks)
+{
+    if (elapsedTicks <= 0)
+        return 0.0f;
+    const float seconds = elapsedTicks / 1024.0f;
+    remaining -= seconds;
+    if (remaining > 0.0f)
+        return 0.0f;
+    remaining = 0.1f;
+    return seconds / 0.1f;
+}
+
 // A newly activated body has no debt from earlier animation updates.
 // Keep the exact scaled timestamp of its last solve so grabbing or
 // releasing a body consumes the remainder of an interval exactly once.
@@ -86,16 +100,53 @@ struct PathClock {
     float pending;
     float step;
     bool grounded;
+    bool initialPath;
+    bool queued;
+    bool passingGroup;
+    float steeringLead;
+    float stopDistance;
 
-    PathClock() : pending(0.0f), step(0.0f), grounded(false) {}
+    PathClock() : pending(0.0f), step(0.0f), grounded(false), initialPath(false), passingGroup(false) { LeaveQueue(); }
 
-    void Advance(float dt, bool visible, bool tick, bool initializeInactive = false)
+    void LeaveQueue(bool keepLead = false)
     {
+        queued = false;
+        if (!keepLead)
+            steeringLead = 0.0f;
+        stopDistance = -1.0f;
+    }
+
+    void ChangeTarget(bool running = false)
+    {
+        // Taking control can republish the path immediately after grounding.
+        // A runner can also switch legs midway through a planned stop.
+        // Never charge the navigation point twice for that time.
+        LeaveQueue(initialPath || running);
+    }
+
+    // Measure the time between steering deadlines. At the end of an
+    // interval Advance has already put any excess in pending.
+    float SteeringStep(int boundaryTicks)
+    {
+        const float lead = boundaryTicks / 1024.0f;
+        const float elapsed = step + lead - steeringLead;
+        steeringLead = lead;
+        return elapsed;
+    }
+
+    void Advance(float dt, bool visible, bool tick, bool initializeInactive = false, float overrun = 0.0f)
+    {
+        // A render frame can straddle the end of an off-screen update.
+        // Save the part beyond the boundary for the next movement step.
+        // The boundary is in whole ticks and can round past the step.
+        const float carry = tick && overrun > 0.0f ? (overrun < dt ? overrun : dt) : 0.0f;
         // An inactive NPC still needs a first step to ground the tracker.
         // If a script then assigns a path, don't steer a second time in the
-        // same interval. Coming on screen resumes per-render movement.
-        if (grounded && !visible) {
+        // same interval. Even a camera change during startup must not
+        // clear the actor's initial speed before its first path update.
+        if (grounded) {
             step = 0.0f;
+            pending = carry;
             grounded = !tick;
             return;
         }
@@ -103,8 +154,8 @@ struct PathClock {
         pending += dt;
         step = 0.0f;
         if (visible || initializeInactive || tick) {
-            step = pending;
-            pending = 0.0f;
+            step = pending - carry;
+            pending = carry;
         }
     }
 };

@@ -39,6 +39,89 @@
                          }
                      }
                  }
+--- a/hitman3/background/doors.cpp
++++ b/hitman3/background/doors.cpp
+@@ -1,3 +1,4 @@
++#include "openblood/frameclock.h"
+ #include "engine/geomsextend/zfactoryproducer.h"
+ #include "hitman3/background/doors.h"
+ #include "engine/eventsbase/zshotactivate.h"
+@@ -1156,6 +1157,15 @@
+         } else {
+             flags.m_bHitmanOperator = false;
+         }
++        // A visible NPC requests the door at the start of its script
++        // interval. The door first moves in the following interval.
++        // Keep the remaining part of this one out of the opening time.
++        if (m_eDoorState == DSCLOSED && pOperator && IsGeomType<ZActor>(pOperator) &&
++            ScriptFrameTick() && GameplayBoundaryTicks() > 0) {
++            const float activation = (g_pSysInterface->FrameTime.secs + GameplayBoundaryTicks()) / 1024.0f;
++            if (m_fPauseEnd < activation)
++                m_fPauseEnd = activation;
++        }
+         Open(lDirection);
+         if (!m_pProtectors || !m_pProtectors->Count()) {
+             return true;
+@@ -1304,8 +1314,16 @@
+ void CDoorBase::FrameUpdate() {
+     if (g_pSysInterface->FrameTime < m_fPauseEnd)
+         return;
++    float step = g_pSysInterface->DeltaFrameTime;
++    if (m_eDoorState == DSOPENING && m_fPauseEnd > 0.0f) {
++        const float elapsed = float(g_pSysInterface->FrameTime) - m_fPauseEnd;
++        if (elapsed <= 0.0f)
++            return;
++        if (elapsed < step)
++            step = elapsed;
++    }
+     CheckForNearbyUserTimeouts();
+-    float fStep = g_pSysInterface->DeltaFrameTime * m_lOpenedDirection / m_fOpenTime;
++    float fStep = step * m_lOpenedDirection / m_fOpenTime;
+     float fPct = m_fPercentOpen;
+     float fPercentOpen = fPct;
+     switch (m_eDoorState) {
+--- a/hitman3/background/FormationController.cpp
++++ b/hitman3/background/FormationController.cpp
+@@ -6,6 +6,7 @@
+ #include "engine/zstdlib/zmath.h"
+ #include "engine/fysix/fysix_vector.h"
+ #include "engine/system/sysinterface.h"
++#include "openblood/frameclock.h"
+ #include "engine/globals/globals.h"
+ #include "engine/enginedata/enginedatabase.h"
+ #include "engine/pathfinder4/pf4interface.h"
+@@ -124,6 +125,10 @@
+ 
+ // 0x002f68f8: CFormationController::FrameUpdate (260 bytes)
+ void CFormationController::FrameUpdate() {
++    // StandFormation and StartToMove wake scripts. A new formation is
++    // activated on the next frame, which must be the next script pass.
++    if (!ScriptFrameTick())
++        return;
+     if (!m_bFormationInitialized) {
+         InitFormation();
+         UpdateFollowersPosition(true);
+@@ -293,6 +298,8 @@
+ 
+ // 0x002f7208: CFormationController::UpdateFollowersPosition (416 bytes)
+ void CFormationController::UpdateFollowersPosition(bool bForceUpdate) {
++    TIMETYPE now = g_pSysInterface->FrameTime;
++    now.secs += GameplayBoundaryTicks();
+     for (int32 i = 0; i < static_cast<int32>(m_Followers.Count()); i++) {
+         ZGEOM *pTarget = ZGEOM::RefToPtr(m_Followers[i].rActor);
+         bool bForceTmp = bForceUpdate;
+@@ -304,9 +311,9 @@
+                 bForceTmp = true;
+             }
+         }
+-        if (m_Followers[i].lastUpdateTime + 1 < g_pSysInterface->FrameTime || bForceTmp) {
++        if (m_Followers[i].lastUpdateTime + 1 < now || bForceTmp) {
+             UpdateFormation(&m_Followers[i]);
+-            m_Followers[i].lastUpdateTime = g_pSysInterface->FrameTime;
++            m_Followers[i].lastUpdateTime = now;
+             zmsg_updateposition message;
+             message.x = m_Followers[i].vNextPos[0];
+             message.y = m_Followers[i].vNextPos[1];
 --- a/hitman3/background/humanflow.cpp
 +++ b/hitman3/background/humanflow.cpp
 @@ -1915,7 +1915,7 @@
@@ -205,6 +288,32 @@
      if (iTimeStep <= flags2.bits.m_iTimeToNextElevatorUpdate && !bForce) {
          flags2.bits.m_iTimeToNextElevatorUpdate -= iTimeStep;
          return;
+@@ -5132,9 +5138,9 @@
+     case WT_REVOLVER: {
+         ZItemWeapon *pLWeapon = GetLHandWeapon();
+         if (pLWeapon && pLWeapon->GetWeaponTemplate()->GetWeaponType() == pWeapon->GetWeaponTemplate()->GetWeaponType())
+-            return GetAnimHeaderFromVariation(m_pAimRHandGuns);
+-        *pRecoil = GetAnimHeaderFromVariation(m_AnimHandles[eHandlePistolRecoil]);
+-        return GetAnimHeaderFromVariation(m_AnimHandles[eHandlePistolHold]);
++            return GetAimVariation(m_pAimRHandGuns, false);
++        *pRecoil = GetAimVariation(m_AnimHandles[eHandlePistolRecoil], true);
++        return GetAimVariation(m_AnimHandles[eHandlePistolHold], false);
+     }
+     case WT_SUBMACHINEGUN:
+     case WT_MACHINEGUN:
+@@ -5144,10 +5150,10 @@
+         ZHM3ItemTemplateWeapon *wt = static_cast<ZHM3ItemTemplateWeapon *>(pWeapon->GetWeaponTemplate());
+         ZAnimVariationHandle ah = wt->Get1stPersonRecoilId();
+         if (ah.IsValid())
+-            *pRecoil = GetAnimHeaderFromVariation(ah);
++            *pRecoil = GetAimVariation(ah, true);
+         ah = wt->Get1stPersonAimId();
+         if (ah.IsValid())
+-            return GetAnimHeaderFromVariation(ah);
++            return GetAimVariation(ah, false);
+         break;
+     }
+     case WT_ROCKETLAUNCHER:
 --- a/hitman3/characters/hm3actormovesets.cpp
 +++ b/hitman3/characters/hm3actormovesets.cpp
 @@ -317,6 +317,10 @@
@@ -251,7 +360,23 @@
      }
      float pauseForOpenSecondsBefore = 3.0f;
      float pauseForOpenDist = preferredSpeed * pauseForOpenSecondsBefore;
-@@ -540,7 +552,9 @@
+@@ -509,6 +521,15 @@
+         pActor->m_UseDoorInfo.bits.m_bOpenDoorAnimStarted = true;
+     }
+     if (canOpenDoors && doorController && remaining <= openDoorDist) {
++        // The script checks line of sight before movement. Opening the door
++        // between two of those checks also switches to the next path leg
++        // early, which can start braking partway through the approach.
++        // Keep moving by dt and commit both changes on the script pass.
++        // Forced handoffs, queued actors and grouped off-screen steps
++        // cannot wait for another visible movement update.
++        if (!bForce && !ScriptFrameTick() && pActor->m_pBaseGeom->IsInDrawList()
++            && !pActor->GetBoid()->IsMovementPausing())
++            return false;
+         SendDoorOpen(doorController, pActor->GetRef());
+     }
+     if (bForce || (remaining <= openDoorDist && remaining <= startAnimDist)) {
+@@ -540,7 +561,9 @@
  // 0x003856a0: Locomotion::ZUseDoor::FindDoorType (96 bytes)
  void Locomotion::ZUseDoor::FindDoorType(ZHM3Actor *pActor) {
      if (pActor->m_UseDoorInfo.m_CurrentDoorGeom) {
@@ -262,7 +387,7 @@
              pActor->m_UseDoorInfo.bits.m_bDoorIsDouble = false;
          } else {
              pActor->m_UseDoorInfo.bits.m_bDoorIsDouble = true;
-@@ -681,6 +695,8 @@
+@@ -681,6 +704,8 @@
  
  // 0x00385b60: Locomotion::ZUseDoor::CheckSetDoor (760 bytes)
  bool Locomotion::ZUseDoor::CheckSetDoor(ZActor *pActor, ZGEOM **pDoorGeom) {
@@ -271,6 +396,18 @@
      if (IsGeomType<ZGROUP>(*pDoorGeom) && (*pDoorGeom)->FindEvent("MultiDoor")) {
          return true;
      }
+@@ -742,6 +767,11 @@
+     ZHM3Actor *pActor = static_cast<ZHM3Actor *>(pEngineActor);
+     float fTargetDistance = pActor->m_pkBoid->Remaining();
+     if (bForce || fTargetDistance < 40.0f) {
++        // The elevator consumes requests on the script pass. Keep a
++        // visible actor walking until that pass. Forced transitions and
++        // grouped off-screen movement must submit their request now.
++        if (!bForce && !ScriptFrameTick() && pActor->m_pBaseGeom->IsInDrawList())
++            return false;
+         PrintActorState(pActor);
+         REF rClosestElevator = GetHM3GameData()->FindClosestElevator(pActor->GetRef(), 1.0e38f);
+         if (rClosestElevator) {
 --- a/hitman3/characters/zhitman3.cpp
 +++ b/hitman3/characters/zhitman3.cpp
 @@ -1,4 +1,5 @@
@@ -362,6 +499,20 @@
          IDraw::Instance().RemoveBaseGeom(m_pBaseGeom, true);
          SetSoundMappingMaterial(pNewClothes->m_FootwearMaterial);
          m_bBloodyDress = bDressIsBloody;
+@@ -6342,11 +6359,11 @@
+     ZHM3ItemTemplateWeapon *wt = static_cast<ZHM3ItemTemplateWeapon *>(pWeapon->GetWeaponTemplate());
+     ZAnimVariationHandle ah = wt->Get1stPersonRecoilId();
+     if (ah.IsValid()) {
+-        *pRecoil = GetAnimHeaderFromVariation(ah);
++        *pRecoil = GetAimVariation(ah, true);
+     }
+     ah = wt->Get1stPersonAimId();
+     if (ah.IsValid()) {
+-        return GetAnimHeaderFromVariation(ah);
++        return GetAimVariation(ah, false);
+     }
+     return ZLNKWHANDS::GetAimAnim(pRecoil, extraFlags);
+ }
 @@ -6362,7 +6379,7 @@
  }
  
@@ -1173,14 +1324,15 @@
  class ZHitmanActionBalconyJump : public ZHitmanAction {
 --- a/hitman3/background/elevator.cpp
 +++ b/hitman3/background/elevator.cpp
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,7 @@
  #include "engine/geomsextend/zfactoryproducer.h"
  #include "hitman3/background/elevator.h"
 +#include "openblood/elevatortiming.h"
++#include "openblood/frameclock.h"
  #include "hitman3/background/zelevatorbound.h"
  #include "engine/geomsbase/zparticleemitter.h"
  #include "engine/geomsbase/zlist.h"
-@@ -462,25 +463,22 @@
+@@ -462,25 +464,22 @@
          }
          GetBaseGeom()->GetPos(CurrentPos);
          float deltay = m_vDestination[1] - CurrentPos[1];
@@ -1213,7 +1365,7 @@
                  if (g_pGameData && GetHM3GameData()->GetHitman() && GetHM3GameData()->GetHitman()->IsInElevator()) {
                      SysInput::instance
                          ->GetNthDevicePtr(SysInput::eGAMECONTROL_TYPE, SysInput::instance->m_iActiveController)
-@@ -488,14 +486,7 @@
+@@ -488,18 +487,16 @@
                  }
                  m_bSlowDownBump = false;
              }
@@ -1229,6 +1381,43 @@
          GetBaseGeom()->SetPos(CurrentPos);
          break;
      }
+     case ES_ARRIVED:
++        // Opening the doors and then admitting waiting actors are
++        // separate script actions. Extra renders must not dispatch the
++        // next action early. Still publish this frame's delta below.
++        if (!ScriptFrameTick())
++            break;
+         if (m_rMovingSound) {
+             ZSoundObject *pSound = g_pEngineData->SRefToPtr(m_rMovingSound);
+             if (pSound) {
+@@ -514,6 +511,8 @@
+         }
+         break;
+     case ES_STOPPED:
++        if (!ScriptFrameTick())
++            break;
+         NotifyObservers(m_msgElevatorLocation);
+         NotifyButtons(m_msgElevatorStoped);
+         ElevatorStoppedAtFloor(m_rMoveToLocation);
+@@ -530,6 +529,10 @@
+         }
+         break;
+     case ES_WAITING: {
++        // Finish the door check at the end of the interval. Travel
++        // then begins with the next delta, even on a split update.
++        if (!PS2FrameTick())
++            break;
+         bool bStart = false;
+         if (m_eElevatorType == E_NORMAL) {
+             if (m_tWaitStart + m_fWaitTime < g_pSysInterface->FrameTime && !ActorsEnteringExitingElevator()) {
+@@ -944,6 +947,7 @@
+ // 0x002de550: CElevatorHouse::ElevatorStoppedAtFloor (304 bytes)
+ void CElevatorHouse::ElevatorStoppedAtFloor(REF rFloor) {
+     m_tWaitStart = g_pSysInterface->FrameTime;
++    m_tWaitStart.secs += GameplayBoundaryTicks();
+     m_fWaitTime = 2.0f;
+     if (rFloor) {
+         if (m_rPanel && m_eElevatorType == E_NORMAL) {
 --- a/hitman3/background/interestpoint.cpp
 +++ b/hitman3/background/interestpoint.cpp
 @@ -10,6 +10,7 @@

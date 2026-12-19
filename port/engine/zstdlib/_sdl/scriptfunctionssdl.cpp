@@ -6,6 +6,7 @@
 #include "engine/zstdlib/_sdl/scriptcallsdl.h"
 #include "engine/zstdlib/_sdl/scriptlevelsdl.h"
 #include "openblood/scriptlevel.h"
+#include "openblood/frameclock.h"
 #include "openblood/crt.h"
 #include "engine/eventsbase/_sdl/decalvisiblepcsdl.h"
 #include "engine/system/_sdl/settingssdl.h"
@@ -39,6 +40,15 @@ int ScriptRandomFor(uint32_t ref, ScriptRoll kind)
 {
     int roll = s_streams.Next(ref, kind);
     return roll < 0 ? g_pSysInterface->Rand(0, 0) : roll;
+}
+
+float AimAnimationRoll(uint32_t owner, bool recoil)
+{
+    // The scene counter advances on the final render of an interval.
+    // Earlier renders belong to that same upcoming boundary.
+    const unsigned interval = GameplaySceneFrame() + (PS2FrameTick() ? 0u : 1u);
+    const int roll = s_streams.AimRoll(owner, interval, recoil);
+    return (roll < 0 ? g_pSysInterface->Rand(0, 0) : roll) / 32768.0f;
 }
 
 // Synchronous messages run on the sender's script thread. A recipient can

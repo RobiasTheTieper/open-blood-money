@@ -779,3 +779,154 @@ The first unconscious pose now appeared at 10.100 s in all 24 runs. All nine sam
 M05, seed 47, at 30 and 120 fps on both data sets produced an alert at 2.067 s and a panic-room entry at 22.667 s. The front guard's maximum separation was 6.2 units. Separate trials at two seconds called `obm.ai.knock_out` and `obm.physics.ragdoll` on the witness. At twelve matched gameplay intervals over the next three seconds the maximum separations were 0.11 and 0.09 units respectively.
 
 A separate 16-second gunfire replay with Steam data and seed 47 still diverges. At 30 and 120 fps, M03 player health first differed in the sample at 9 s and ended at 66.49 and 62.50. The 12-second health traces already differed before the timer queue change. In M06 the delivery guard remained 51.9 units apart at 16 s. In M10 the fire alarm staff member caught up by 16 s, although the gap at 12 s grew from 76 to 99 units with the queue change. In M11 the tank guard was idle at 30 fps and moving at 120 fps at 12 s, a new difference with the queue change. Both were moving by the next sample, with a 12.8-unit gap at 16 s.
+
+### Opening patrols and timer removal
+
+Run the seed 47 M01 arrivals, M02 elevator ride and pier patrol, M04 formation, M08 stairs, M12 tourist queue and M03, M06, M10 and M11 gunfire checks on Steam and Xbox 360 data. In M03 the test records when each of the entrance sentry’s two running starts begins and ends. It allows up to two 30 Hz frames per transition. The CSV reports every actor over 12 seconds, or 22 seconds for the M02 patrol check. The check requires matching behaviour and a maximum position difference of five world units (about one walking step) for M04 targets 2 and 3 and the second bodyguard of target 3, the M10 fire alarm staff member, suitcase mover and civilian running up the stairs, the M11 tank and elevator guards, three M11 dance floor guests and the M06 delivery guard.
+
+```sh
+python3 tools/port/tests/mission_openings.py "$GAME" "$DATA" --check-patrols --fps 120
+python3 tools/port/tests/mission_openings.py "$GAME" "$DATA" --check-patrols --fps 44
+```
+
+In M11, removing the last expired timer already advanced the queue. A second advance skipped the next polling script. In M06 an inactive guard became visible after grounding and lost his starting speed on an extra update. In M10 a second avoidance decision during the first interval could send staff around a newly active neighbour. At 44 fps, spending the whole render step on one side of an interval boundary also changed the route. The path clock now carries the excess time forward.
+
+At 30 versus 120 fps with Steam data, the peak position gap through 12 seconds fell from 21.75 units to below 0.001 for the M11 guard and from 99.45 to below 0.001 for the M10 staff member. The M06 guard improved from 52.50 to 14.22 units, with the remaining gap growing after ten seconds. The same three actors showed the same final peak gaps with Xbox 360 data. On Steam data at 44 and 144 fps the M10 and M11 patrols stayed within 0.001 units of the 30 fps samples.
+
+The gunfire portion also reports differences outside the checked patrols. Comparing Steam runs immediately before and after carrying over excess time, the count of actors over 100 units apart at 44 fps fell from 15 to 4 in M06 and from 7 to 1 in M11. At 144 fps it fell from 14 to 3 and from 7 to 2 respectively. One M11 guest's peak gap increased from 184 to 294 units at 144 fps.
+
+M03 remains sensitive to movement and firing times. In a Steam trace with seed 47 the entrance guard requested the door at ticks 8772 and 8695 at 30 and 120 fps respectively. The first clear shot was at ticks 9181 and 9088. Of the first eight hits, one more struck the torso at 120 fps. The torso multiplier is four and the shoulder multiplier is two. Player health at 12 seconds was 122.33 and 118.33. Changing the door threshold alone did not align the shots. The four Steam seeds (47, 8, 23 and 153) retained their previous health differences. The number of actors with different behaviour increased from four to seven for seed 8 and decreased from five to four for seed 23. The three additional seed 8 differences each lasted one half-second sample and involved idle versus moving.
+
+### Formation activation in M04
+
+The formation controller first sent `StartToMove` to target 2 at tick 68 at 30 fps and tick 17 at 120 fps. The script issued its movement order at ticks 102 and 42, respectively. A guard took a different detour and finished early. The largest sampled position difference was 28.2 units. Running the controller with the script pass and using its boundary timestamp for follower updates brought the peak down to 0.01 units (rounded) over 12 seconds. All 47 actors matched in sampled behaviour and animation with seeds 47 and 23 on both Steam and Xbox 360 data. The strict comparison still detects floating-point position differences.
+
+```sh
+python3 tools/port/tests/mission_openings.py "$GAME" "$DATA" --mission M04 --check-patrols
+python3 tools/port/tests/mission_openings.py "$GAME" "$DATA" --mission M04 --seed 23
+```
+
+### Fast starts and damage timing in M03
+
+Use the MP7 replay to check the timing of return fire. The test samples player health on every render from the first shot at four seconds through twelve seconds. It requires the same number of health drops, no more than two 30 Hz frames of difference for each drop and agreement within 0.01 on each loss and final health. It does not check the body part hit. Health drops within a single render count as one event.
+
+```sh
+python3 tools/port/tests/mission_openings.py "$GAME" "$DATA" --mission M03 --check-patrols
+python3 tools/port/tests/mission_openings.py "$GAME" "$DATA" --check-damage
+```
+
+With Steam data and seed 47 the first guard could start his run animation at tick 3942 at 120 fps, before steering finished at 3959. Both rates now start at 3959. After this first change, final health agreed within 0.01, but the fifth and seventh hits had their damage amounts reversed. The sampled 30 fps traces for Steam seeds 8, 23 and 153 were unchanged, including positions, behaviour, animations and health.
+
+The second run interrupts a stopping animation. The first update requested a quick start, then lost that request while waiting for steering. At 30 fps the guard finished the start at frame 240. At 120 fps he finished at frame 988, seven 30 Hz frames late. Retaining the request moved the finish to frame 959 at 120 fps, within 8.4 ms of the reference. His nine-second position gap fell from 21.5 to 4.9 world units. On Xbox 360 data both starts and finishes matched exactly at 120 fps. At 44 fps the second start was still late on Xbox 360 data (frame 440 versus frame 257 at 30 fps).
+
+The per-hit check still failed after fixing the second start. At 12 seconds the Steam replay had 122.329 health at 30 fps and 126.335 at 120 fps. All eleven damage events were within two frames, but three amounts differed.
+
+The 12-second Steam health gap fell from 12 to 4 for seed 8 and from 53.1 to 48 for seed 23. It grew from 16 to 20.1 for seed 153. More tourists separated by over 100 units in seeds 47, 8 and 153. On Xbox 360 data with seed 47 the first sentry's peak position gap fell from 502.63 to 13.34 units. The first four damage events changed from 1.308 s late to 0.025 s early. At 120 fps he was still moving when he fired his fourth shot and fired a fifth shot in the burst. At 30 fps the fourth shot ended the burst. Final health was 158.005 at 30 fps and 154.008 at 120 fps.
+
+A separate Steam trace with seed 153 showed 372 pairs of hold and recoil animation rolls at 120 fps versus 93 at 30 fps. Reusing the rolls within a gameplay interval restored the tour guide's `Stand_Relaxed_Alt01` and `UB_Headset` pose at 7.5 seconds. The sentry can still sidestep in the opposite direction.
+
+### Room triggers during M11 startup
+
+In the Xbox 360 replay the entrance trigger sent its first message at tick 17, after the guests had initialized at tick 8. At 30 fps both happened at tick 34, with the trigger first. One guest picked a random mood and started walking twice at 120 fps. The extra script work delayed the bar and elevator guard's move order by one script pass, making him miss his first off-screen arrival check.
+
+Checking the timer against the scheduler's deadline restored the order. The guard changed from moving to idle at frame 10 at 30 fps and frame 40 at 120 fps, previously frame 100. The patrol test now compares his position and behaviour every half second for twelve seconds alongside the guard behind the tank.
+
+### Walking in a queue in M12
+
+Two East Wing tourists wait behind a third on the way to the same waypoint. The group is off screen at first. Once visible, the second tourist could choose a detour, cancel it and pick a different one within 17 ms. A brief wait later on the route could trigger a stopping animation before the other walkers had finished their steps.
+
+With seed 47, compare the first twelve seconds of the idle route at 30 and 120 fps. The test allows eight world units, roughly two steps at the tourists' walking speed of 118.52 units/s.
+
+```sh
+python3 tools/port/tests/mission_openings.py "$GAME" "$DATA" --check-patrols --mission M12 --fps 120
+```
+
+On Steam data, the peak sampled separation fell from 95.21 to 6.31 units for `CivilianTouristFemale_02` and from 31.14 to 7.76 for `CivilianTouristFemale_03`. Every 30 fps sample was unchanged. The Xbox 360 tourists had the same final peak gaps. On Xbox 360 data the West Wing guard `BodyguardSecretService_06` previously diverged by 23.81 units at 7.5 seconds. Advancing the first detour to its steering deadline reduced the peak to 0.002 units or less on both data sets. The check allows five units for the guard.
+
+This check is sensitive to uneven intervals. At 44 fps, carrying the time past the steering deadline into the next animation and movement step reduced the first tourist's gap from 73.11 to 19.20 units on Steam data. At 60 fps the gap fell from 79.84 to 8.28. Both still exceed the limit.
+
+### Walking stops and first arrivals in M01
+
+The arriving tourists share part of their route. The male tourist began his stopping clip with 62.98 units left at both rates. At 120 fps, the decision replaced the last three parts of a walking step with slower animation motion. He reached the endpoint late, changing which side the other tourist took to pass him. Recording the distance at the start of the step and making the decision after movement reduced her maximum separation from 54.42 to 5.09 units on Steam and from 16.59 to 6.20 on Xbox 360 data, before the ground-probe change.
+
+An off-screen hangar worker had only 4.47 units to walk on Xbox 360 data. His first update moved him for 8 ticks at 120 fps. After the remaining 26 ticks he was within the 0.5-unit arrival radius, but his next full animation update was still pending. Checking arrival at the end of that initial step removed the half-second delay. His peak gap fell from 49.59 units to less than 0.001. The patrol test checks this worker and both tourists for twelve seconds.
+
+Before the ground-probe change, in the same Xbox 360 replay, two cellar tourists finished waiting for animation on the same script pass. Their scripts resumed in opposite orders, even though the recorded random rolls matched. One tourist received a different destination, producing a 160-unit gap. Forcing all yielding scripts to sleep until the next pass changed other routes at 30 fps and was discarded.
+
+
+### Stair speed and door timing
+
+In M10 the first fleeing civilian in `NewlyArrivedOldLadies` slowed from 296 to 89 units/s on the stairs. Testing for ground contact every time a partial step crossed the 14-unit travel threshold put her on the stairs early and kept her there longer. Keeping the ordinary distance check at the movement deadline brought the peak gap across all 129 actors down from 28.83 to 1.48 units on Steam and from 28.63 to 1.40 on Xbox 360 data.
+
+A visible actor could also open a door and switch path segments between the script's line-of-sight checks. Matching the handoff to the script pass keeps the approach moving until the check. Forced handoffs, actors waiting on the door and off-screen updates retain their original handling.
+
+The seed 47 M06 delivery guard now stays within 1.08 units on both data sets over twelve seconds. The check covers the full window. The M01 cellar tourist also picked the same route at both rates in the latest Xbox 360 replay. The order of simultaneous script polls remains sensitive to other actors' work.
+
+Before the camera change below, all recorded 30 fps samples in the seed 47 Steam sweep (eleven idle and four gunfire replays) matched the runs before the changes to queues, stopping, arrival, ground contact and doors. These are twelve-second tests with half-second sampling. The M03 per-hit test still fails. On Steam the seventh and eighth damage events at 120 fps cost 8 and 2 health versus 4 and 8 at 30 fps, leaving 124.331 versus 122.329. On Xbox 360 data the fifth hit came early and the seventh did twice the damage, leaving 154.005 versus 158.005. Results depend on the seed. In Steam trials with seeds 8, 23 and 153, the absolute health differences were about 12, 56 and 12 respectively. The first two were larger than before the stair and door changes.
+
+### Stair movement at the edge of the camera in M08
+
+The sailor on the second deck moved in and out of view three times while walking downstairs. Leaving the camera view switched from 72 to 127 units/s mid-stride. Entering the view restarted the distance between ground probes even while he was on the same stair surface. That shifted the point where he picked up speed at the landing by six 30 Hz frames.
+
+Finishing the current stride at stair speed and reusing a nearby ground contact on re-entry reduced the peak position gap from 13.55 to 1.61 units on Steam data. The Xbox 360 replay also peaked at 1.61. Of the 15 Steam replays, only M08 changed at 30 fps, with a maximum shift of 2.20 units and no sampled change to behaviour or clips.
+
+### Boarding the M02 elevator
+
+The pier guest could ask for the elevator between script passes, then pass through the stopped and arrived states in two renders. At 120 fps this started boarding about 150 ms early. The visible approach now runs up to the script decision. The car still moves and the doors animate on elapsed time.
+
+After leaving the camera view the same guest kept walking but sometimes got another half-second of already consumed movement on a single update. This happened at both rates. Custom locomotion now uses the same elapsed step for off-screen animation and movement. The patrol test runs M02 for 22 seconds and checks horizontal distance between rates, distance walked during each half-second of boarding at each rate, and vertical distance during departure. The car moves at 300 units/s, so two 30 Hz frames allow 20 vertical units. The measured peak separation was 10.31 units with both sets of data.
+
+The longer Steam replay exposed a different issue. The pier guard chose a different detour past two guests, reaching 74.58 units of separation at 14 seconds.
+
+### M11 guests on the dance floor
+
+The Xbox 360 opening exposed a second problem with the first off-screen step. A guest already had a path at startup. At 120 fps, steering advanced his navigation point through tick 34 at tick 8. When locomotion took control it set the same destination again, clearing the record of those 26 ticks. The actor walked for the right amount of time, but the point used to predict collisions advanced for an extra 26 ticks. A guest crossing his path picked a different detour at tick 136.
+
+Preserving that time through the initial path assignment reduced the maximum separation in the 12-second Xbox 360 gunfire replay from 101.21 to 2.03 units. The regression checks both crossing walkers and the guest with the largest previous separation. The engine test also covers two consecutive target assignments before the first movement deadline.
+
+### Passing stationary guests in M02
+
+The guard repeatedly chose between opposite detours around two stationary guests. Reconsidering the detour on each partial stride changed which direction he took when skipping an intermediate waypoint. The navigation point now considers the two guests together over the steering interval. Walking and collision response still use the elapsed movement step.
+
+The largest horizontal separation during 22 seconds fell to 4.37 units on Steam data and stayed below 0.43 on Xbox 360 data. The guard steps down from −3940 to −4000 near the edge of the camera view. The patrol test times this transition on every render between 12 and 15 seconds. On Steam it happened at frame 391 at 30 fps and 1560 at 120 fps. On Xbox 360 it happened at 433 and 1728. Both differ by one 30 Hz frame. The raw three-dimensional peak in the Steam CSV still includes the 60-unit height difference at 13 seconds.
+
+### M03 gunfire and arrival at the doorway
+
+The seed 47 sentry enters and leaves both running starts within one 120 Hz frame on Steam data and on the same elapsed ticks on Xbox 360 data. His later firing decisions still differ. The measurements below use the 1024 Hz game clock and the same five player shots.
+
+On Xbox 360 data, at tick 10308 the sentry had 0.34 units left at 30 fps and 1.17 at 120 fps. Only the first value satisfied the 0.5-unit arrival test. At the next script pass the first sentry switched to stationary fire. The other fired once more while moving, with a different accuracy setting, then began stationary fire. This explains the fifth hit at frame 1221 instead of around 1284 at 120 fps.
+
+On Steam data the door started moving at tick 8806 at 30 fps and 8755 at 120 fps. The first clear line to the player was at 9181 versus 9122. Delaying the first partial movement until after the door request's script interval removed one 30 Hz frame of lead, but did not make individual hits agree.
+
+The outgoing stride speed now applies to the last interval of a running start with a moving exit. The Xbox 360 sentry reached 0.49 units at tick 10308. On Steam data, planning the final approach to the steering deadline changed which turn animation played after the sentry rounded a corner. The last two shots were 60 ticks early, down from 94. A closed door requested by an NPC also waits for the end of the script interval before it moves.
+
+The M03 patrol check compares all `actor_fired` timestamps by shooter, including misses. The seed 47 replays measured the following over 12 seconds.
+
+| Data | Shots at both rates | Largest difference at 120 fps | Health at 30 fps | Health at 120 fps |
+| --- | ---: | ---: | ---: | ---: |
+| Steam | 14 | 60 ticks (58.6 ms) | 122.329 | 124.331 |
+| Xbox 360 | 7 | 26 ticks (25.4 ms) | 158.005 | 154.005 |
+
+The strict `--check-damage` test still fails. On Xbox 360 the fourth hit dealt 4 at 30 fps and 8 at 120 fps. The bullet hit the surface of the torso box. When damage looked up the body part again from the point, rounding put the point just outside the box at 30 fps and the nearest bone belonged to an arm. Using the original trace's bone changed 30 fps damage in both data sets. The build retains the original point lookup.
+
+The guard timing result is specific to seed 47 at 120 fps. At 44 fps the Steam guards fired 24 shots and the Xbox 360 guard started his second run late. On Steam seed 153 at 30 fps the guard's line of sight at tick 7543 hit the tour guide. At 120 fps it reached the doorway behind him at tick 7517. The guard then stepped in the opposite direction. Delaying all running stop clips reduced the tour guide's position difference from five units to half a unit but still missed the guide and lost all seven Xbox 360 shots in seed 47. That experiment was discarded.
+
+Comparing the builds immediately before and after the doorway and running changes at 30 fps, all 25 half-second snapshots matched for all 79 actors and the player on Steam seeds 8, 23, 47 and 153 and Xbox 360 seed 47.
+
+### Disguise inspection after resuming M03
+
+Run the Professional route with either data set.
+
+```sh
+python3 tools/port/tests/mission_openings.py "$GAME" "$DATA" --check-disguise
+```
+
+The test pauses, resumes, changes into a bodyguard disguise and runs toward the lobby. It records each observer, mission timestamp and positive loss of disguise quality through the suspicion hook. It compares all timestamps within two 30 Hz frames and total loss within 3% to allow small differences in viewing distance. The clock test separately verifies the exact countdown and multiplier over a minute.
+
+The inspection timer used to count down every render, then charge only the delta of the render that expired it. On the original 120 fps replay the tour guide accumulated 0.0022265 loss across 22 checks. The 30 fps replay accumulated 0.0063644 across 17. Recovery used the same multiplier.
+
+Two other differences affected the test. The Lua walker could briefly select an intermediate corner skipped at 30 fps. This moved the stopping point along the wall by 7.75 units. Choosing the next leg on the steering pass reduced the gap to 0.19. Also, a camera update after resume restarted the tour guide's ground probe at tick 2568 instead of 2594. He switched to the stair surface at 4198 instead of 4232. That changed when he left the visibility cell and gave him one more inspection. A partial stride now reuses the nearby ground contact.
+
+Both Steam and Xbox 360 data produced 17 checks at each rate. The first and last occurred at ticks 8465 and 10513 at 30 fps and 8439 and 10487 at 120 fps. Total loss at 120 fps was 0.0063142, about 0.8% below the reference. This check covers the guard's inspection. Other tourists still take different paths and the separate gunfire damage test still fails.
+
+An experiment with a separate random stream for standing poses changed the Xbox 360 guard's second running start at 30 fps from frame 257 to 300. That change was discarded. Head angles can affect which actors use the five line checks available in a visibility pass.

@@ -17,6 +17,21 @@ inline float FrameBlend(float weight, float frames)
     return 1.0f - FrameDecay(1.0f - weight, frames);
 }
 
+// A recoil animation plays at 25 frames/s. Without one the original
+// update removed 80% of the kick in 1/30 s. Use scaled game time so
+// short steps compose and slow motion affects both weapons equally.
+inline float AdvanceRecoil(float remaining, int clipFrames, float seconds)
+{
+    if (seconds <= 0.0f)
+        return remaining;
+    if (clipFrames > 1) {
+        const float next = remaining - seconds * 25.0f / (clipFrames - 1);
+        return next > 0.0f ? next : 0.0f;
+    }
+    const float next = remaining * FrameDecay(0.2f, seconds * 30.0f);
+    return next < 0.1f ? 0.0f : next;
+}
+
 // Mean strength of a decaying effect over a step, normalized so one
 // reference frame applies the full starting value. Integrating two
 // shorter steps gives the same total as integrating their sum.

@@ -52,14 +52,14 @@ def hedge_burst(fps):
 
 
 @contextmanager
-def mission_session(executable, data, directory, fps, seed, mission, *, audio):
+def mission_session(executable, data, directory, fps, seed, mission, *, audio, difficulty=0):
     config = {"schema_version": 1, "game": {"version": "pc", "fast_loads": True},
               "launcher": {"defaults_chosen": True, "loadout_slot": 1,
                            "loadouts": ["v2,2,5,0,0,0,0,0,0,0", "", "", "", ""]}}
     (directory / "obm.config.json").write_text(json.dumps(config))
     args = [executable, "--play", "--skip-intros", "--mission", mission, "--no-movies",
             "--window-mode", "windowed", "--width", "512", "--height", "288",
-            "--user-dir", directory, "--pc-install", data, "--difficulty", "0",
+            "--user-dir", directory, "--pc-install", data, "--difficulty", str(difficulty),
             "--fps", str(fps), "--debug-server", "0", "--deterministic"]
     if mission == "M00":
         index = args.index("--mission")
