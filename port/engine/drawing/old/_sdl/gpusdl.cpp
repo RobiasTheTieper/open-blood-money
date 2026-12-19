@@ -1257,17 +1257,19 @@ void GpuSubmitScene(SGpuSDL *pGpu)
     pGpu->bSceneSubmitted = true;
 }
 
-void GpuEndFrame(SGpuSDL *pGpu)
+SGpuPresentSDL GpuComposeFrame(SGpuSDL *pGpu)
 {
     SDL_assert(SDL_IsMainThread());
     if (pGpu->pCommands)
         GpuSubmitScene(pGpu);
+    pGpu->bPresented = false;
+    pGpu->lAcquireWaitNS = 0;
     if (!pGpu->bSceneSubmitted)
-        return;
+        return {};
     pGpu->bSceneSubmitted = false;
     pGpu->pCommands = SDL_AcquireGPUCommandBuffer(pGpu->pDevice);
     if (!pGpu->pCommands)
-        return;
+        return {};
     const bool bCapture = CaptureDue(pGpu);
     if (bCapture)
         EnhanceResolveFxaa(pGpu, false);
@@ -1278,18 +1280,23 @@ void GpuEndFrame(SGpuSDL *pGpu)
         LauncherSettingsRender(pGpu->pCommands, pComposed);
     }
     SDL_GPUTexture *pSwapchain = 0;
-    pGpu->bPresented = false;
-    pGpu->lAcquireWaitNS = 0;
     if (pGpu->bSwapchain)
         pSwapchain = Composite(pGpu, pComposed);
     if (!pComposed) {
         DebugUiRender(pGpu->pCommands, pSwapchain);
         LauncherSettingsRender(pGpu->pCommands, pSwapchain);
     }
-    if (bCapture && pComposed) {
+    return { bCapture, pComposed };
+}
+
+void GpuEndFrame(SGpuSDL *pGpu, SGpuPresentSDL present)
+{
+    if (!pGpu->pCommands)
+        return;
+    if (present.overlay) {
         const bool bBgra = pGpu->SwapchainFormat == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM || pGpu->SwapchainFormat == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB;
-        Capture(pGpu, pComposed, s_lOverlayWidth, s_lOverlayHeight, bBgra);
-    } else if (bCapture)
+        Capture(pGpu, present.overlay, s_lOverlayWidth, s_lOverlayHeight, bBgra);
+    } else if (present.capture)
         Capture(pGpu, pGpu->pColorTarget, s_View.lWidth, s_View.lHeight, false);
     else {
         const uint64 lSubmitStart = SDL_GetPerformanceCounter();

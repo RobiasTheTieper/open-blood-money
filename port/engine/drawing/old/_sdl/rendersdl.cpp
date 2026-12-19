@@ -276,7 +276,8 @@ void ZRenderSDL::Present()
     if (!m_bGpu)
         return;
     RenderScene();
-    GpuEndFrame(&m_Gpu);
+    const SGpuPresentSDL present = GpuComposeFrame(&m_Gpu);
+    GpuEndFrame(&m_Gpu, present);
 }
 
 static double RenderMilliseconds()
@@ -293,12 +294,8 @@ void ZRenderSDL::Flip()
     DebugUiBeginFrame();
     LauncherSettingsBeginFrame();
     DebugStatsAddOverlay(static_cast<float>(RenderMilliseconds() - dStart));
-    // The frame limiter waits for the frame's slot after the picture is
-    // recorded and submitted and before the present, not after it: the frames
-    // then reach the swapchain one slot apart whatever the update and the
-    // recording cost, and a slower one (a texture decoded on first sight, a
-    // burst of new meshes, a script burst) uses the frame's idle time instead
-    // of delaying its present.
+    // Waiting for a drawable after the timer can miss the slot and
+    // cause a burst of catch-up frames. Let both waits share the budget.
     const uint64 lSceneStart = SDL_GetTicksNS();
     dStart = RenderMilliseconds();
     if (m_bGpu)
@@ -308,11 +305,12 @@ void ZRenderSDL::Flip()
     dStart = RenderMilliseconds();
     const uint64 lWaitStart = SDL_GetTicksNS();
     WaitForNextFrame();
+    const SGpuPresentSDL present = m_bGpu ? GpuComposeFrame(&m_Gpu) : SGpuPresentSDL{};
     DebugStatsAddWait(static_cast<float>(RenderMilliseconds() - dStart));
     dStart = RenderMilliseconds();
     const uint64 lPresentStart = SDL_GetTicksNS();
     if (m_bGpu)
-        GpuEndFrame(&m_Gpu);
+        GpuEndFrame(&m_Gpu, present);
     const uint64 lPresentEnd = SDL_GetTicksNS();
     const int32 lSlowPresentMs = TraceLevelSDL(TRACE_SLOW_PRESENT);
     if (lSlowPresentMs > 0 &&
@@ -330,11 +328,11 @@ void ZRenderSDL::Flip()
     }
     DebugStatsAddRender(fSceneMs + static_cast<float>(RenderMilliseconds() - dStart));
     // The frame's own work: from the end of the last Present to this frame's
-    // wait, and this Present less its wait for a drawable.
+    // wait, less the wait for a drawable, plus this submission.
     static uint64 s_lLastPresentEnd;
     uint64 lWorkNS = 0;
     if (s_lLastPresentEnd && lWaitStart > s_lLastPresentEnd)
-        lWorkNS = lWaitStart - s_lLastPresentEnd + (lPresentEnd - lPresentStart) - SDL_min(m_Gpu.lAcquireWaitNS, lPresentEnd - lPresentStart);
+        lWorkNS = lWaitStart - s_lLastPresentEnd + (lPresentEnd - lPresentStart) - SDL_min(m_Gpu.lAcquireWaitNS, lWaitStart - s_lLastPresentEnd);
     s_lLastPresentEnd = lPresentEnd;
     if (m_bGpu)
         FramePacingFrame(m_Gpu.pWindow, FrameRateSDL(), lWorkNS);

@@ -127,14 +127,16 @@ SDL_GPUTexture *GpuReflectDepthTarget(SGpuSDL *pGpu);
 void GpuClose(SGpuSDL *pGpu);
 // A frame is drawn in two command buffers. GpuBeginFrame's holds the picture:
 // the uploads, the passes and the draws, submitted by GpuSubmitScene. Then
-// GpuEndFrame's takes a drawable, copies the picture to it, draws the overlay
-// and presents. Between the two the frame limiter waits for the frame's slot,
-// so the time the picture takes to record (a burst of new meshes and
-// textures) never delays its present: only the short second buffer follows
-// the wait.
+// GpuComposeFrame acquires the drawable and records the overlay before
+// the limiter waits. Only submission remains at the presentation deadline.
+struct SGpuPresentSDL {
+    bool capture;
+    SDL_GPUTexture *overlay;
+};
 SDL_GPUCommandBuffer *GpuBeginFrame(SGpuSDL *pGpu);
 void GpuSubmitScene(SGpuSDL *pGpu);
-void GpuEndFrame(SGpuSDL *pGpu);
+SGpuPresentSDL GpuComposeFrame(SGpuSDL *pGpu);
+void GpuEndFrame(SGpuSDL *pGpu, SGpuPresentSDL present);
 bool GpuWritePNG(const char *pszPath, const uint8 *pPixels, uint32 lWidth, uint32 lHeight, bool bKeepAlpha = false);
 uint8 *GpuReadPicture(SGpuSDL *pGpu, uint32 *pWidth, uint32 *pHeight);
 bool GpuSavePicture(SGpuSDL *pGpu, const char *pszPath);
