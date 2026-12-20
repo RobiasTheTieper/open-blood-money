@@ -14,6 +14,8 @@ Download the package for your system from [GitHub Releases](https://github.com/R
 | Android | `openbloodmoney-VERSION-android-arm64.apk` | Android 11 or later, arm64 |
 | iOS | `openbloodmoney-VERSION-ios-arm64-unsigned.ipa` | iOS 16 or later, arm64 |
 
+If an older Android build reports “No graphics device with Vulkan support was found” on a Mali GPU, update to v0.1.17 or later. This resolved the [startup error on the Moto G35 5G](https://github.com/RobiasTheTieper/open-blood-money/issues/26).
+
 ## Step 1: Install
 
 - **Windows**: extract the zip anywhere and start `openbloodmoney.exe`.
