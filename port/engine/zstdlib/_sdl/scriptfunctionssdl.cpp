@@ -151,6 +151,10 @@ void ScriptResetHostHandles()
 {
     memset(s_aHostHandles, 0, sizeof(s_aHostHandles));
     s_lHostHandleCount = 0;
+    // Runtime message IDs are reassigned on scene changes. For example, M05's
+    // ProjectileHit can become the left-hand inventory command in M00.
+    memset(s_aMessageLayoutResolved, 0, 0x800 * sizeof(s_aMessageLayoutResolved[0]));
+    memset(s_apMessageLayouts, 0, 0x800 * sizeof(s_apMessageLayouts[0]));
 }
 
 static const SScriptMessageLayout *FindScriptMessageLayout(ZMSG msg)
@@ -170,7 +174,8 @@ static const SScriptMessageLayout *FindScriptMessageLayout(ZMSG msg)
         for (int i = 0; i < *s_aTables[lTable].m_pCount; i++) {
             const SScriptMessageLayout *pLayout = &s_aTables[lTable].m_pLayouts[i];
             uint32 lMsg = pLayout->m_lMsg ? pLayout->m_lMsg : ScriptEngine::GetRegisterZMessageID(pLayout->m_pName);
-            if (lMsg == msg || (pName && !strcmp(pName, pLayout->m_pName))) {
+            // Only the script table (0x800 and above) has stable numeric IDs.
+            if (msg < 0x800 ? (pName && !strcmp(pName, pLayout->m_pName)) : lMsg == msg) {
                 s_apMessageLayouts[msg] = pLayout;
                 return pLayout;
             }
