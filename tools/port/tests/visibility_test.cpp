@@ -3,6 +3,7 @@
 #include "engine/drawing/old/_ps2/zoldviewps2.h"
 #include "engine/drawing/old/_ps2/spherechecks.h"
 #include "engine/drawing/old/zoldviewentry.h"
+#include "engine/drawing/old/waterreflection.h"
 #include "engine/zstdlib/zbasegeom.h"
 #include "engine/zstdlib/zcameraspace.h"
 #include "openblood/crt.h"
@@ -496,7 +497,31 @@ static void TestPortalClipping() {
     CheckFloat(result.pl4.x, -1, "edge inherits the incoming clipping plane");
 }
 
+static void TestWaterReflections() {
+    ZPrimInstViewEntry objects[3];
+    ZSortEntry left[3], right[3];
+    for (uint32 i = 0; i < 3; ++i) {
+        left[i].Set(6, 12, 4, 0, 1, 0);
+        right[i].Set(6, 12, 4, 0, 2, 0);
+        left[i].m_pPrimInstViewEntry = &objects[i];
+        right[i].m_pPrimInstViewEntry = &objects[(i + 1) % 3];
+    }
+    CheckValue(SameWaterReflectionEntries(left, right, 3), true, "opaque ties in different mirror groups");
+    right[2].m_pPrimInstViewEntry = &objects[1];
+    CheckValue(SameWaterReflectionEntries(left, right, 3), false, "duplicate cannot replace missing object");
+    right[2].m_pPrimInstViewEntry = &objects[0];
+    right[2].Set(6, 13, 4, 0, 2, 0);
+    CheckValue(SameWaterReflectionEntries(left, right, 3), false, "different reflected texture");
+    for (uint32 i = 0; i < 3; ++i) {
+        left[i].Set(0, 12, 15, 0, 1, 0);
+        right[i].Set(0, 12, 15, 0, 2, 0);
+    }
+    CheckValue(SameWaterReflectionEntries(left, right, 3), false, "blended order differs");
+    CheckValue(SameWaterReflectionEntries(left, left, 3), true, "same blended order");
+}
+
 int main() {
+    TestWaterReflections();
     TestPortalClipping();
     TestCameraPlanes();
     TestNegativeZero();

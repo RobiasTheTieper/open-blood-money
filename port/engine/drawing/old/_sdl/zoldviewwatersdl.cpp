@@ -9,6 +9,7 @@
 #include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/system/_sdl/pcdata/pcwater.h"
 #include "engine/drawing/old/zdrawidlist.h"
+#include "engine/drawing/old/waterreflection.h"
 #include "engine/system/sysinterface.h"
 #include "engine/geomsbase/zstdobj.h"
 #include "engine/system/_sdl/portoverride.h"
@@ -887,13 +888,7 @@ static bool CanReuseReflection(const SWaterGroupSDL &a, const SWaterGroupSDL &b,
     const float maxHeightDifference = 5.0f;
     if (plane[1] != -1.0f || other[1] != -1.0f || SDL_fabsf(plane[3] - other[3]) > maxHeightDifference)
         return false;
-    for (uint32 i = 0; i < a.lNrEntries; ++i) {
-        const ZSortEntry &left = a.pEntries[i];
-        const ZSortEntry &right = b.pEntries[i];
-        if (left.m_pPrimInstViewEntry != right.m_pPrimInstViewEntry || left.MaterialType() != right.MaterialType() || left.Layer() != right.Layer())
-            return false;
-    }
-    return true;
+    return SameWaterReflectionEntries(a.pEntries, b.pEntries, a.lNrEntries);
 }
 
 uint32 ZOldViewSDL::DrawWaterPc(const ZSortEntry *pDrawEntries, uint32 lNrWater)
