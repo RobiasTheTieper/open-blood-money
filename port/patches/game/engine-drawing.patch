@@ -44,6 +44,20 @@
  
  class ZOldViewPS2 : public ZOldViewBase {
  public:
+--- a/engine/drawing/old/zdrawsortlist.cpp
++++ b/engine/drawing/old/zdrawsortlist.cpp
+@@ -1,3 +1,4 @@
+ #include "engine/drawing/old/zdrawsortlist.h"
++#include "engine/drawing/old/drawsort.h"
+ #include "engine/drawing/old/zoldviewbase.h"
+ #include "openblood/crt.h"
+@@ -71,5 +72,5 @@
+     lNrEnterEntries = pWriteEntries - pEnterEntries;
+     if (lNrEnterEntries) {
+-        qsort(pEnterEntries, lNrEnterEntries, sizeof(ZSortEntry), CompareEnters);
++        SortDrawEntries(pEnterEntries, lNrEnterEntries, pDrawEntriesStart + m_lNrDrawEntries);
+         pCurrentEnterEntries = pEnterEntries + lNrEnterEntries - 1;
+         pDrawEntry = pDrawEntriesStart + m_lNrDrawEntries - 1;
 --- a/engine/drawing/old/zolddrawbase.cpp
 +++ b/engine/drawing/old/zolddrawbase.cpp
 @@ -1,5 +1,6 @@

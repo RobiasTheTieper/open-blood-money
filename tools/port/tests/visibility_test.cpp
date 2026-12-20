@@ -3,6 +3,7 @@
 #include "engine/drawing/old/_ps2/zoldviewps2.h"
 #include "engine/drawing/old/_ps2/spherechecks.h"
 #include "engine/drawing/old/zoldviewentry.h"
+#include "engine/drawing/old/drawsort.h"
 #include "engine/drawing/old/waterreflection.h"
 #include "engine/zstdlib/zbasegeom.h"
 #include "engine/zstdlib/zcameraspace.h"
@@ -497,6 +498,28 @@ static void TestPortalClipping() {
     CheckFloat(result.pl4.x, -1, "edge inherits the incoming clipping plane");
 }
 
+static void TestDrawOrder(uint32 count) {
+    ZPrimInstViewEntry objects[128];
+    ZSortEntry entries[128], scratch[128];
+    for (uint32 i = 0; i < count; ++i) {
+        entries[i].Set(0, i % 3, 19, 0, 2, 0);
+        entries[i].m_pPrimInstViewEntry = &objects[i];
+    }
+    SortDrawEntries(entries, count, scratch);
+    uint32 next = 0;
+    for (uint32 texture = 0; texture < 3; ++texture) {
+        for (uint32 i = texture; i < count; i += 3) {
+            CheckValue(entries[next].m_pPrimInstViewEntry == &objects[i], true, "blended ties retain insertion order");
+            ++next;
+        }
+    }
+    for (uint32 i = 0; i < count; ++i)
+        entries[i].m_lValue = (count - i) * 2654435761u;
+    SortDrawEntries(entries, count, scratch);
+    for (uint32 i = 1; i < count; ++i)
+        CheckValue(entries[i - 1].m_lValue < entries[i].m_lValue, true, "all draw key bits sorted");
+}
+
 static void TestWaterReflections() {
     ZPrimInstViewEntry objects[3];
     ZSortEntry left[3], right[3];
@@ -521,6 +544,11 @@ static void TestWaterReflections() {
 }
 
 int main() {
+    TestDrawOrder(0);
+    TestDrawOrder(1);
+    TestDrawOrder(31);
+    TestDrawOrder(32);
+    TestDrawOrder(128);
     TestWaterReflections();
     TestPortalClipping();
     TestCameraPlanes();
