@@ -18,7 +18,7 @@ COUNTS = ('samplers', 'storage_textures', 'storage_buffers', 'uniform_buffers')
 
 
 def compile_stage(dxc, source, entry, profile, output, defines=()):
-    command = [str(dxc), '-spirv', '-T', profile, '-E', entry, '-fspv-target-env=vulkan1.1',
+    command = [str(dxc), '-spirv', '-T', profile, '-E', entry, '-fspv-target-env=vulkan1.0',
                '-O3', *(f'-D{define}' for define in defines), '-Fo', str(output), str(source)]
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode != 0:

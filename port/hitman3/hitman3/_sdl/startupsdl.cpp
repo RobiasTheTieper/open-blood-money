@@ -434,6 +434,8 @@ int OpenBloodMain(int argc, char **argv)
             EndGameSession();
         } else {
             ModRuntimeShutdown();
+            if (g_pSysInterface && g_pSysInterface->WindowFirst && g_pSysInterface->WindowFirst->m_pRenderDraw)
+                g_pSysInterface->WindowFirst->Close();
             RenderShutdownSDL();
         }
 #endif
