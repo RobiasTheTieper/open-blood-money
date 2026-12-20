@@ -19,6 +19,7 @@
 #include "engine/drawing/old/ztexturebase.h"
 #include "engine/drawing/zprimcontrolbase.h"
 #include "engine/drawing/watermanager.h"
+#include "engine/drawing/watersurface.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/geomsbase/zroom.h"
 #include "engine/zstdlib/zbasegeom.h"
@@ -105,8 +106,35 @@ static bool WaterTrace()
     return TraceLevelSDL(TRACE_WATER) != 0;
 }
 
+static SWaterSurface s_SceneWater[WATER_MAX_PATCHES];
+static uint32 s_lNrSceneWater;
+static uint32 s_lWaterGeneration = 0xffffffff;
+
+bool ZWaterManager::CrossesSurface(const float *start, const float *end) const
+{
+    if (s_lWaterGeneration == MeshCacheGeneration()) {
+        for (uint32 i = 0; i < s_lNrSceneWater; ++i) {
+            if (CrossesWaterSurface(s_SceneWater[i], start, end))
+                return true;
+        }
+    }
+    for (int i = 0; i < m_iNumPatches; ++i) {
+        const SWaterPatchInst &patch = *m_pPatches[i];
+        SWaterSurface water = { patch.fXPos, patch.fYPos, patch.fZPos, patch.iXsegs * patch.fSegSizeX, patch.iZsegs * patch.fSegSizeZ };
+        if (CrossesWaterSurface(water, start, end))
+            return true;
+    }
+    return false;
+}
+
+static const SWaterPatchPrimSDL *WaterSource(const SPrims *prim)
+{
+    return static_cast<const SWaterPatchPrimSDL *>(static_cast<const void *>(ResolvePrim(static_cast<const SPrimDrawSetup *>(prim)->lTempHeader)));
+}
+
 static int32 WaterCountPatchesInChains()
 {
+    s_lNrSceneWater = 0;
     int32 lCount = 0;
     if (!g_pEngineData || !g_pEngineData->m_pRoot)
         return 0;
@@ -121,10 +149,15 @@ static int32 WaterCountPatchesInChains()
                 break;
             if (pChain->lType == WATER_PRIM_TYPE) {
                 lCount++;
+                float m0[9], p0[3];
+                pBaseGeom->GetRootTM(m0, p0);
+                const SWaterPatchPrimSDL *source = WaterSource(pChain);
+                if (source && s_lNrSceneWater < WATER_MAX_PATCHES) {
+                    const SPrimHeaderStripWaterPatch &header = source->Header;
+                    s_SceneWater[s_lNrSceneWater++] = { p0[0] + header.m_vPos[0], p0[1], p0[2] + header.m_vPos[2],
+                        header.m_fXSize * vlen(m0 + 6), header.m_fZSize * vlen(m0) };
+                }
                 if (bTrace) {
-                    float m0[9];
-                    float p0[3];
-                    pBaseGeom->GetRootTM(m0, p0);
                     SDL_Log("water: geom %s at %.0f %.0f %.0f has a water patch%s", pBaseGeom->Name(), p0[0], p0[1], p0[2],
                         lHandle == pBaseGeom->GetPrimHandle() ? "" : " inside its chain");
                 }
@@ -138,8 +171,7 @@ static int32 WaterCountPatchesInChains()
 void WaterEnsureManager()
 {
     static ZWaterManager *s_pCheckedManager;
-    static uint32 s_lCheckedGeneration = 0xffffffff;
-    if (g_pWaterManager == s_pCheckedManager && MeshCacheGeneration() == s_lCheckedGeneration)
+    if (g_pWaterManager == s_pCheckedManager && MeshCacheGeneration() == s_lWaterGeneration)
         return;
     int32 lNeeded = WaterCountPatchesInChains();
     int32 lHave = g_pWaterManager ? g_pWaterManager->*OBM_PRIVATE(WaterManagerTotalPatches) : 0;
@@ -148,7 +180,7 @@ void WaterEnsureManager()
         g_pWaterManager = new ZWaterManager(lNeeded);
     }
     s_pCheckedManager = g_pWaterManager;
-    s_lCheckedGeneration = MeshCacheGeneration();
+    s_lWaterGeneration = MeshCacheGeneration();
 }
 
 static const SPcWaterExtension *WaterPcExtension(const SWaterPatchPrimSDL *pSource)
@@ -167,8 +199,7 @@ bool WaterPatchCreate(ZPrimInstDrawEntry *pPrimInstDrawEntry, ZGeomDrawEntry *pG
     WaterLinksValidate();
     if (!g_pWaterManager || s_lNrWaterLinks == WATER_MAX_PATCHES)
         return false;
-    const SWaterPatchPrimSDL *pSource =
-        static_cast<const SWaterPatchPrimSDL *>(static_cast<const void *>(ResolvePrim(static_cast<const SPrimDrawSetup *>(pPrim)->lTempHeader)));
+    const SWaterPatchPrimSDL *pSource = WaterSource(pPrim);
     if (!pSource)
         return false;
     SWaterPatchInst *pPatch = g_pWaterManager->AllocWaterPatch(pPrimInstDrawEntry);

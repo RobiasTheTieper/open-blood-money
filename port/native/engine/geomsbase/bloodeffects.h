@@ -10,6 +10,31 @@ uint32 BloodSplatterLimit();
 static const float BoneMarkDepth = 10.0f;
 static const float BloodSplatterDepth = 2.0f;
 
+inline void TransformBoneMark(float *point, float *direction, const float *bone, const float *position, const float *shot)
+{
+    for (int i = 0; i < 3; ++i) {
+        point[i] = bone[i] * position[0] + bone[i + 3] * position[1] + bone[i + 6] * position[2] + bone[i + 9];
+        direction[i] = bone[i] * shot[0] + bone[i + 3] * shot[1] + bone[i + 6] * shot[2];
+    }
+}
+
+inline bool ProjectBoneMark(float *center, const float *hit, const float *shot, const float *vertex, const float *normal)
+{
+    float facing = 0.0f;
+    float distance = 0.0f;
+    float lengthSquared = 0.0f;
+    for (int i = 0; i < 3; ++i) {
+        facing += normal[i] * shot[i];
+        distance += normal[i] * (vertex[i] - hit[i]);
+        lengthSquared += normal[i] * normal[i];
+    }
+    if (facing > 0.0f || lengthSquared == 0.0f || distance * distance > BoneMarkDepth * BoneMarkDepth * lengthSquared)
+        return false;
+    for (int i = 0; i < 3; ++i)
+        center[i] = hit[i] + normal[i] * (distance / lengthSquared);
+    return true;
+}
+
 inline bool BloodProjectionOnSurface(const float *hit, const float *center, float tolerance)
 {
     const float x = center[0] - hit[0];

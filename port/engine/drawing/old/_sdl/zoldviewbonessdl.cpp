@@ -834,17 +834,12 @@ static void DrawBoneMarks(SDrawListSDL *list, const SBoneDrawSDL &draw, uint32 f
         const float *bone = draw.pBones + index * BONE_MATRIX_FLOATS;
         SDecalWorkIn setup = {};
         setup.fRadiusX = setup.fRadiusY = mark->m_fRadius;
-        vmmul(setup.vColiPoint, mark->m_vPosition, bone);
-        vadd(setup.vColiPoint, bone + 9);
-        vmmul(setup.vColiVect, mark->m_vDirection, bone);
-        vnorm(setup.vShootDir, setup.vColiVect);
+        TransformBoneMark(setup.vColiPoint, setup.vShootDir, bone, mark->m_vPosition, mark->m_vDirection);
         setup.vGlobalUp[1] = 1;
         ZDecalMark projection = {};
         projection.m_lControl = DECALMARK_Bone;
         projection.m_fRotation = mark->m_fRandomAngle;
-        float reach[3];
-        for (int axis = 0; axis < 3; ++axis)
-            reach[axis] = mark->m_fRadius + BoneMarkDepth * SDL_fabsf(setup.vShootDir[axis]);
+        const float reach = mark->m_fRadius + BoneMarkDepth;
         SDecalWorkOut output = {};
         float positions[32 * 9], uv[32 * 6], normals[32 * 9];
         output.pTriangleVertices = positions;
@@ -858,8 +853,8 @@ static void DrawBoneMarks(SDrawListSDL *list, const SBoneDrawSDL &draw, uint32 f
             const float *c = vertices[indices[i + 2]].Position;
             bool nearby = true;
             for (int axis = 0; axis < 3; ++axis) {
-                float low = SDL_min(a[axis], SDL_min(b[axis], c[axis])) - reach[axis];
-                float high = SDL_max(a[axis], SDL_max(b[axis], c[axis])) + reach[axis];
+                float low = SDL_min(a[axis], SDL_min(b[axis], c[axis])) - reach;
+                float high = SDL_max(a[axis], SDL_max(b[axis], c[axis])) + reach;
                 if (setup.vColiPoint[axis] < low || setup.vColiPoint[axis] > high) {
                     nearby = false;
                     break;

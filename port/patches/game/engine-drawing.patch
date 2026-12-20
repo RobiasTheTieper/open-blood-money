@@ -135,18 +135,26 @@
          for (uint32 b = 0; b != pDecalMark->m_lNumEntries; b++) {
              ZBaseGeom *pBaseGeom = ZBaseGeom::RefToPtr(pDecalMark->m_Entries[b].m_rBaseGeom);
              if (!pBaseGeom) {
-@@ -236,6 +248,10 @@
-     if (ZDot(vFaceNorm, pIn->vShootDir) > -0.2f)
-         return;
-     ClipLinePlane(vMarkCen, pOut->FaceVerts, vFaceNorm, pIn->vColiPoint, pIn->vColiVect);
-+    if ((pDecalMark->m_lControl & DECALMARK_Blood) && !BloodProjectionOnSurface(pIn->vColiPoint, vMarkCen, BloodSplatterDepth))
-+        return;
-+    if ((pDecalMark->m_lControl & DECALMARK_Bone) && !BloodProjectionOnSurface(pIn->vColiPoint, vMarkCen, BoneMarkDepth))
-+        return;
+@@ -234,8 +246,15 @@
+     vcross(vFaceNorm, v1, v0);
+     vnorm(vFaceNorm);
+-    if (ZDot(vFaceNorm, pIn->vShootDir) > -0.2f)
+-        return;
+-    ClipLinePlane(vMarkCen, pOut->FaceVerts, vFaceNorm, pIn->vColiPoint, pIn->vColiVect);
++    if (pDecalMark->m_lControl & DECALMARK_Bone) {
++        if (!ProjectBoneMark(vMarkCen, pIn->vColiPoint, pIn->vShootDir, pOut->FaceVerts, vFaceNorm))
++            return;
++    } else {
++        if (ZDot(vFaceNorm, pIn->vShootDir) > -0.2f)
++            return;
++        ClipLinePlane(vMarkCen, pOut->FaceVerts, vFaceNorm, pIn->vColiPoint, pIn->vColiVect);
++        if ((pDecalMark->m_lControl & DECALMARK_Blood) && !BloodProjectionOnSurface(pIn->vColiPoint, vMarkCen, BloodSplatterDepth))
++            return;
++    }
      vneg(vFaceNorm);
      if (ZAbs(ZDot(vFaceNorm, pIn->vGlobalUp)) > 0.9f)
          createmat(mMarkCoordSys, vFaceNorm, 0);
-@@ -371,6 +387,7 @@
+@@ -371,6 +390,7 @@
              uint32 lSubPrim = ZCollisionBase::s_pCollisionBase->GetPrimFromStripUniqueId(&pRawStrips->m_HitCache);
              const SPrimStrips *pSubPrim = static_cast<const SPrimStrips *>(ResolvePrim(lSubPrim));
              if ((pSubPrim->lType != PRIMTYPE_STRIPS && pSubPrim->lType != PRIMTYPE_STRIPS_DOT3)
@@ -154,7 +162,7 @@
                  || ((pSubPrim->lColiBits & COLIMASK_Background) && (pSubPrim->lDrawMode & 0x400000))) {
                  lNrStrips--;
                  pRawStrips = pRawStrips->Next();
-@@ -554,4 +571,4 @@
+@@ -554,4 +574,4 @@
  template ZDecalMark *znew_placement<ZDecalMark>(void *pMemory);
  
  // 0x00459ac8: ZFixedArray<ZDecalMark, 128>::Reset (56 bytes)
@@ -336,30 +344,7 @@
      ZBonesDecal *m_BoneDecalsLookup[256]; // 0x008
 --- a/engine/drawing/watermanager.cpp
 +++ b/engine/drawing/watermanager.cpp
-@@ -117,6 +117,22 @@
-     return 0;
- }
- 
-+bool ZWaterManager::CrossesSurface(const float *start, const float *end) const {
-+    for (int i = 0; i < m_iNumPatches; ++i) {
-+        const SWaterPatchInst &patch = *m_pPatches[i];
-+        float height = patch.fYPos;
-+        if ((start[1] < height && end[1] < height) || (start[1] > height && end[1] > height))
-+            continue;
-+        float dy = end[1] - start[1];
-+        float t = dy != 0.0f ? (height - start[1]) / dy : 1.0f;
-+        float x = start[0] + t * (end[0] - start[0]);
-+        float z = start[2] + t * (end[2] - start[2]);
-+        if (x >= patch.fXPos && x <= patch.fXPos + patch.iXsegs * patch.fSegSizeX && z >= patch.fZPos && z <= patch.fZPos + patch.iZsegs * patch.fSegSizeZ)
-+            return true;
-+    }
-+    return false;
-+}
-+
- // 0x0013ef88: ZWaterManager::AddDefaultRipple (104 bytes)
- void ZWaterManager::AddDefaultRipple(float fCx, float fCy, float fCz, uint32 lGroupID, bool bSlomo) {
-     float fAmplitude = bSlomo ? g_wfAmplitude1 : g_wfAmplitude2;
-@@ -172,23 +188,6 @@
+@@ -172,23 +172,6 @@
          p->pSineWaves[1].fR = p->pSineWavesSpeed[1] * p->pSineWavesFreq[1] * fTime;
          p->pSineWaves[2].fR = p->pSineWavesSpeed[2] * p->pSineWavesFreq[2] * fTime;
          p->pSineWaves[3].fR = p->pSineWavesSpeed[3] * p->pSineWavesFreq[3] * fTime;

@@ -5,6 +5,7 @@
 
 #include "hitman3/hitman3/_sdl/reprisalrulessdl.h"
 #include "hitman3/characters/characterstate.h"
+#include "engine/drawing/watersurface.h"
 #include "engine/geomsbase/bloodeffects.h"
 #include "engine/geomsbase/bloodlimit.h"
 #include <SDL3/SDL.h>
@@ -174,6 +175,42 @@ static void TestCharacterState() {
     }
 }
 
+static void TestWaterSurface() {
+    const SWaterSurface sea = { -1580, -496, 357, 15000, 15000 };
+    const float above[] = { 3970, -316, 507 };
+    const float seabed[] = { 3970, -735, 507 };
+    const float dock[] = { 3970, -397, 507 };
+    const float shore[] = { 3970, -496, 357 };
+    const float outside[] = { 3970, -500, 300 };
+    const float beyond[] = { 3970, -735, 300 };
+    CHECK(CrossesWaterSurface(sea, above, seabed));
+    CHECK(CrossesWaterSurface(sea, seabed, above));
+    CHECK(!CrossesWaterSurface(sea, above, dock));
+    CHECK(CrossesWaterSurface(sea, above, shore));
+    CHECK(!CrossesWaterSurface(sea, above, outside));
+    CHECK(CrossesWaterSurface(sea, above, beyond));
+    CHECK(!CrossesWaterSurface(sea, outside, seabed));
+}
+
+static void TestBoneMarks() {
+    const float bone[] = { 0, 0, -1, 0, 1, 0, 1, 0, 0, 10, 20, 30 };
+    const float point[] = { 2, 3, 5 };
+    const float direction[] = { 1, -0.01f, 0 };
+    float hit[3], shot[3], center[3];
+    TransformBoneMark(hit, shot, bone, point, direction);
+    CHECK(hit[0] == 15 && hit[1] == 23 && hit[2] == 28);
+    CHECK(shot[0] == 0 && shot[1] == -0.01f && shot[2] == -1);
+    const float cloth[] = { 12, 21, 28 };
+    const float front[] = { 0, 1, 0 };
+    const float back[] = { 0, -1, 0 };
+    const float empty[] = { 0, 0, 0 };
+    CHECK(ProjectBoneMark(center, hit, shot, cloth, front));
+    CHECK(center[0] == hit[0] && center[1] == cloth[1] && center[2] == hit[2]);
+    CHECK(!ProjectBoneMark(center, hit, shot, cloth, back));
+    CHECK(!ProjectBoneMark(center, hit, shot, cloth, empty));
+    CHECK(!ProjectBoneMark(center, hit, shot, point, front));
+}
+
 static void TestBloodEffects() {
     const float dock[] = { -1000.0f, -4000.0f, -2900.0f };
     const float railing[] = { -1000.0f, -3935.969f, -2900.0f };
@@ -207,6 +244,8 @@ int main(int, char **) {
     TestAmmoWarning();
     TestBloodSplatLimit();
     TestCharacterState();
+    TestWaterSurface();
+    TestBoneMarks();
     TestBloodEffects();
     SDL_Log("reprisal rules: %d checks, %d failures", static_cast<int>(s_lChecks), static_cast<int>(s_lFailures));
     return s_lFailures ? 1 : 0;
