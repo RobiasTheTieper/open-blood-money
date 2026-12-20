@@ -138,7 +138,7 @@ static const struct {
 static const char *s_WindowModes[WINDOW_MODE_COUNT] = { "windowed", "borderless", "fullscreen" };
 static const char *s_GraphicsApis[GRAPHICS_API_COUNT] = { "auto", "vulkan", "direct3d12" };
 static const char *s_Aspects[ASPECT_COUNT] = { "original", "stretch", "widescreen" };
-static const char *s_AntiAliasing[ANTI_ALIASING_COUNT] = { "off", "fxaa", "ssaa", "msaa" };
+static const char *s_AntiAliasing[ANTI_ALIASING_COUNT] = { "off", "fxaa", "ssaa", "msaa2", "msaa", "msaa8" };
 static const char *s_ButtonIcons[BUTTON_ICONS_COUNT] = { "auto", "playstation", "xbox" };
 static const char *s_LauncherThemes[LAUNCHER_THEME_COUNT] = { "auto", "light", "dark" };
 static const char *s_TouchControls[TOUCH_CONTROLS_COUNT] = { "auto", "on", "off" };
@@ -350,6 +350,23 @@ int32 SettingsParseRenderScale(const char *pszValue)
 bool SettingsIsDefaultKey(int32 action, SDL_Scancode key)
 {
     return s_Actions[action].DefaultKeys[0] == key || s_Actions[action].DefaultKeys[1] == key;
+}
+
+SDL_Scancode SettingsBindingKey(const SDL_Event &event)
+{
+    if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat)
+        return event.key.scancode;
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+        switch (event.button.button) {
+        case SDL_BUTTON_MIDDLE:
+            return KEY_MOUSE_MIDDLE;
+        case SDL_BUTTON_X1:
+            return KEY_MOUSE_X1;
+        case SDL_BUTTON_X2:
+            return KEY_MOUSE_X2;
+        }
+    }
+    return SDL_SCANCODE_UNKNOWN;
 }
 
 bool SettingsActionMatchesKey(int32 lAction, SDL_Scancode Key)
@@ -711,6 +728,9 @@ bool SettingsDetectPcInstall()
 
 void SettingsDefaults(SSettingsSDL *pSettings)
 {
+    SDL_SetScancodeName(KEY_MOUSE_MIDDLE, "Mouse 3");
+    SDL_SetScancodeName(KEY_MOUSE_X1, "Mouse 4");
+    SDL_SetScancodeName(KEY_MOUSE_X2, "Mouse 5");
     SDL_zerop(pSettings);
     pSettings->lVersion = GAME_VERSION_PC;
     pSettings->lWindowMode = DISPLAY_FULLSCREEN_ONLY ? WINDOW_MODE_BORDERLESS : WINDOW_MODE_WINDOWED;
@@ -746,7 +766,7 @@ void SettingsDefaults(SSettingsSDL *pSettings)
     pSettings->lReverb = REVERB_OFF;
     for (int32 i = 0; i != AUDIO_VOLUME_COUNT; i++)
         *SettingsVolume(pSettings, i) = AUDIO_VOLUME_MAX;
-    pSettings->bSubtitles = false;
+    pSettings->bSubtitles = true;
     SettingsApplyVersion(pSettings);
     pSettings->lLastMission = 1;
     SettingsDefaultControls(pSettings);

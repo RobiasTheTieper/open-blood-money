@@ -16,22 +16,53 @@ enum EMeshStateSDL {
     MESH_STATE_FAILED = 2
 };
 
+// Direct3D 12 creates a committed resource for each SDL buffer. A new
+// view can bring hundreds of small meshes into the same frame. Pack their
+// first allocations into scene-owned pages and bind by base vertex/index.
+struct SMeshBufferSDL {
+    SDL_GPUBuffer *buffer;
+    uint32 capacity; // Bytes reserved for this mesh.
+    uint32 first; // Element offset for the draw, not a byte offset.
+    bool shared;
+
+    void retire(SDL_GPUDevice *device) const;
+};
+
+struct SMeshBufferPoolSDL {
+    SMeshBufferPoolSDL(SDL_GPUBufferUsageFlags flags, uint32 elementSize)
+        : usage(flags), stride(elementSize) {}
+
+    bool upload(SDrawListSDL *list, SMeshBufferSDL &slot, const void *data, uint32 bytes, bool drawn);
+    void clear(SDL_GPUDevice *device);
+
+private:
+    bool findSpace(SDL_GPUDevice *device, uint32 bytes, SMeshBufferSDL &out);
+
+    SDL_GPUBufferUsageFlags usage;
+    uint32 stride;
+    // Bounded per scene. Oversize meshes and overflow use dedicated buffers.
+    SDL_GPUBuffer *pages[32] = {};
+    uint32 count = 0;
+    uint32 used = 0;
+};
+
 struct SMeshSDL {
     const SPrims *pPrim;
     uint8 lState;
     uint32 lLastDrawFrame;
-    uint32 lVertexBytes;
-    uint32 lIndexBytes;
-    SDL_GPUBuffer *pVertexBuffer;
-    SDL_GPUBuffer *pIndexBuffer;
+    SMeshBufferSDL vertices;
+    SMeshBufferSDL indices;
     SPrimDecodeSubMesh *pSubMeshes;
     uint32 lNrSubMeshes;
+
+    bool upload(SDrawListSDL *list, const SDrawVertexSDL *vertexData, uint32 vertexCount, const uint16 *indexData, uint32 indexCount);
 };
 
 struct SBufferUploadSDL {
     SDL_GPUBuffer *pBuffer;
     uint32 lOffset;
     uint32 lSize;
+    uint32 destination; // Byte offset within the GPU buffer.
     bool bCycle;
 };
 
@@ -50,9 +81,6 @@ struct SBufferUploadsSDL {
 
 const SMeshSDL *MeshForDraw(SDrawListSDL *pList, const SPrims *pPrim);
 bool MeshQueueUpload(SDrawListSDL *pList, SDL_GPUBufferUsageFlags Usage, const void *pData, uint32 lSize, SDL_GPUBuffer **ppBuffer);
-bool MeshQueueUpdate(SDrawListSDL *pList, SDL_GPUBuffer *pBuffer, const void *pData, uint32 lSize, bool bCycle);
-bool MeshUploadData(SDrawListSDL *pList, SDL_GPUBufferUsageFlags Usage, const void *pData, uint32 lSize,
-    SDL_GPUBuffer **ppBuffer, uint32 *plCapacity, bool bDrawnThisFrame);
 void MeshChanged(const SPrims *pPrim);
 void MeshReleaseRetired(SDL_GPUDevice *pDevice, SBufferUploadsSDL *pUploads);
 // A cache's buffer goes when the draw list no longer needs it: a draw recorded

@@ -19,13 +19,32 @@
 
 static const ZCAMERA *s_pHudCamera;
 
+bool PortAutoHudLayout()
+{
+    return !DISPLAY_FULLSCREEN_ONLY && Settings().bPcHudSize && Settings().lUiScale == UI_SCALE_AUTO;
+}
+
+// Fit the 640 x 360 interface inside the available picture. Keep the
+// renderer's blur and credits independent of this HUD and menu transform.
+static bool InterfaceArea(float *left, float *width, float *pixelsW, float *pixelsH)
+{
+    if (!GpuHudArea(left, width, pixelsW, pixelsH) || *pixelsW <= 0.0f || *pixelsH <= 0.0f)
+        return false;
+    if (PortAutoHudLayout()) {
+        const float scale = SDL_max(640.0f / *pixelsW, 360.0f / *pixelsH);
+        *pixelsW *= scale;
+        *pixelsH *= scale;
+    }
+    return true;
+}
+
 // The HUD area: its left edge in logical pixels, its width in logical pixels and
 // its size in window pixels.
 static bool HudArea(float *pfLeft, float *pfWidth, float *pfPixelsW, float *pfPixelsH)
 {
     if (!Settings().bPcHudSize)
         return false;
-    if (!GpuHudArea(pfLeft, pfWidth, pfPixelsW, pfPixelsH) || *pfPixelsW <= 0.0f || *pfPixelsH <= 0.0f)
+    if (!InterfaceArea(pfLeft, pfWidth, pfPixelsW, pfPixelsH))
         return false;
     const SDL_FPoint safe = GpuSafeUiScale();
     const float width = safe.x < 1.0f ? SDL_min(*pfWidth, GpuView().fWidth * safe.x) : *pfWidth;
@@ -205,7 +224,7 @@ bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfSca
         return false;
     float fLeft, fWidth, fPixelsW, fPixelsH;
     float fScaleX = 1.0f, fScaleY = 1.0f;
-    if (!items && !phone && Settings().bPcHudSize && GpuHudArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH) && fPixelsW > 0 && fPixelsH > 0) {
+    if (!items && !phone && Settings().bPcHudSize && InterfaceArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH)) {
         fScaleX = SDL_min(fWidth / fPixelsW, 1.0f);
         fScaleY = SDL_min(static_cast<float>(g_pSysInterface->m_lResolution[1]) / fPixelsH, 1.0f);
     }

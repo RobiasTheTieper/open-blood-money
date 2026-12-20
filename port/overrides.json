@@ -388,7 +388,7 @@
       "ZOSD::InitElementPositions": {
         "port": "port/hitman3/gui/_sdl/hudlayoutoverridesdl.cpp",
         "source_hash": "0d7d4ca9f2d7124e",
-        "port_hash": "ebc481e60f80891b"
+        "port_hash": "053c1dec3b339ecd"
       },
       "ZOSD::ActionGetItem": {
         "port": "port/hitman3/gui/_sdl/hudlayoutoverridesdl.cpp",
@@ -442,7 +442,7 @@
       "ZHM3LevelControlM00::GetLocalisedText": {
         "port": "port/hitman3/levelcontrol/_sdl/levelcontrolm00overridesdl.cpp",
         "source_hash": "14516a01b234fadb",
-        "port_hash": "aba3b7ee43615671"
+        "port_hash": "fc8f78520b45fa22"
       },
       "ZHM3LevelControlM00::CaseFirstBriefing": {
         "port": "port/hitman3/gui/_sdl/pctuningguioverridesdl.cpp",

@@ -6,7 +6,7 @@ float4 VSFull(uint id : SV_VertexID) : SV_Position
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
 Texture2D<float4> Color : register(t0, space2);
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
-Texture2DMS<float, 4> Depth : register(t0, space2);
+Texture2DMS<float> Depth : register(t0, space2);
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
 SamplerState PointSampler : register(s0, space2);
 
@@ -18,6 +18,10 @@ float4 PSColor(float4 position : SV_Position) : SV_Target0
 float PSDepth(float4 position : SV_Position) : SV_Depth
 {
     int2 pixel = int2(position.xy);
-    return max(max(Depth.Load(pixel, 0), Depth.Load(pixel, 1)),
-               max(Depth.Load(pixel, 2), Depth.Load(pixel, 3)));
+    uint width, height, samples;
+    Depth.GetDimensions(width, height, samples);
+    float depth = Depth.Load(pixel, 0);
+    for (uint i = 1; i < samples; ++i)
+        depth = max(depth, Depth.Load(pixel, i));
+    return depth;
 }

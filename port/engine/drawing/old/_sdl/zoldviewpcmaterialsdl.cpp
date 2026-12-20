@@ -105,6 +105,9 @@ static const float PCMAT_PARALLAX_UV_SCALE = 4.0f / -12851.0f;
 // multiplies v4ReflectionColor by it).
 static const float PCMAT_BONES_REFLECTION_SCALE = 1.0f;
 
+static SMeshBufferPoolSDL s_vertices(SDL_GPU_BUFFERUSAGE_VERTEX, sizeof(SDrawPcMaterialVertexSDL));
+static SMeshBufferPoolSDL s_indices(SDL_GPU_BUFFERUSAGE_INDEX, sizeof(uint16));
+
 struct SPcMatPrimSDL {
     const SPrims *pPrim;
     bool bReady;
@@ -118,8 +121,7 @@ struct SPcMatPrimSDL {
     SPrimDecodeSubMesh *pSubMeshes;
     uint32 lNrSubMeshes;
     uint32 lNrVertices;
-    SDL_GPUBuffer *pIndexBuffer;
-    uint32 lIndexBytes;
+    SMeshBufferSDL indices;
 };
 
 struct SPcMatInstanceSDL {
@@ -127,8 +129,8 @@ struct SPcMatInstanceSDL {
     const SPrims *pPrim;
     uint32 lHash;
     uint32 lPrimVersion;
-    SDL_GPUBuffer *pVertexBuffer;
-    uint32 lVertexBytes;
+    uint32 lLastDrawFrame;
+    SMeshBufferSDL vertices;
 };
 
 struct SPcMatCubeSDL {
@@ -184,13 +186,13 @@ static void ReleaseAll()
             continue;
         SDL_free(pPrim->pVertices);
         SDL_free(pPrim->pSubMeshes);
-        if (pPrim->pIndexBuffer && pDevice)
-            MeshRetireBuffer(pDevice, pPrim->pIndexBuffer);
+        pPrim->indices.retire(pDevice);
     }
     for (uint32 i = 0; i != s_lInstanceCapacity; i++) {
-        if (s_pInstances[i].pVertexBuffer && pDevice)
-            MeshRetireBuffer(pDevice, s_pInstances[i].pVertexBuffer);
+        s_pInstances[i].vertices.retire(pDevice);
     }
+    s_vertices.clear(pDevice);
+    s_indices.clear(pDevice);
     for (uint32 i = 0; i != s_lNrCubes; i++) {
         if (s_aCubes[i].pTexture && pDevice)
             SDL_ReleaseGPUTexture(pDevice, s_aCubes[i].pTexture);
@@ -261,7 +263,7 @@ static SPcMatPrimSDL *PrimSlot(const SPrims *pPrim)
 
 // Decodes pOut's prim, again when it is stale: the index buffer is updated in
 // place, or replaced when a draw of this frame already reads it
-// (MeshUploadData).
+// (SMeshBufferPoolSDL::upload).
 static bool DecodePrim(SDrawListSDL *pList, SPcMatPrimSDL *pOut)
 {
     const SPrimStripsPS2 *pStrips = reinterpret_cast<const SPrimStripsPS2 *>(pOut->pPrim);
@@ -271,8 +273,7 @@ static bool DecodePrim(SDrawListSDL *pList, SPcMatPrimSDL *pOut)
     SPrimDecodeMesh Decoded;
     bool bDecoded = PrimDecodeStripsAlloc(pStrips, &Sizes, &Decoded);
     if (bDecoded)
-        bDecoded = MeshUploadData(pList, SDL_GPU_BUFFERUSAGE_INDEX, Decoded.pIndices, Decoded.Used.lNrIndices * sizeof(uint16), &pOut->pIndexBuffer,
-            &pOut->lIndexBytes, pOut->lLastDrawFrame == pList->pGpu->lFrame);
+        bDecoded = s_indices.upload(pList, pOut->indices, Decoded.pIndices, Decoded.Used.lNrIndices * sizeof(uint16), pOut->lLastDrawFrame == pList->pGpu->lFrame);
     SDL_free(Decoded.pIndices);
     if (!bDecoded) {
         SDL_free(Decoded.pSubMeshes);
@@ -382,7 +383,7 @@ static bool TraceInstances()
     return TraceLevelSDL(TRACE_PCMATERIAL) >= 2;
 }
 
-static SDL_GPUBuffer *InstanceBuffer(SDrawListSDL *pList, const ZPrimInstDrawEntry *pInstance, const SPcMatPrimSDL *pPrim,
+static const SMeshBufferSDL *InstanceBuffer(SDrawListSDL *pList, const ZPrimInstDrawEntry *pInstance, const SPcMatPrimSDL *pPrim,
     const SLightSetSDL *pSet, const ZMatrix *pObjectToRoot, const char *pszGeom, uint32 lFlags)
 {
     if (!PtrTableReserveSDL(&s_pInstances, &s_lInstanceCapacity, s_lInstanceCount, PCMAT_CACHE_INITIAL, &SPcMatInstanceSDL::pInstance))
@@ -392,9 +393,11 @@ static SDL_GPUBuffer *InstanceBuffer(SDrawListSDL *pList, const ZPrimInstDrawEnt
         pSlot->pInstance = pInstance;
         s_lInstanceCount++;
     }
+    const bool drawn = pSlot->lLastDrawFrame == pList->pGpu->lFrame;
+    pSlot->lLastDrawFrame = pList->pGpu->lFrame;
     const uint32 lHash = HashLighting(pSet, pObjectToRoot);
-    if (pSlot->pPrim == pPrim->pPrim && pSlot->lHash == lHash && pSlot->lPrimVersion == pPrim->lVersion && pSlot->pVertexBuffer)
-        return pSlot->pVertexBuffer;
+    if (pSlot->pPrim == pPrim->pPrim && pSlot->lHash == lHash && pSlot->lPrimVersion == pPrim->lVersion && pSlot->vertices.buffer)
+        return &pSlot->vertices;
     // OPENBLOOD_TRACE_PCMATERIAL=2: each instance as it is first lit.
     if (TraceInstances() && pSlot->pPrim != pPrim->pPrim)
         SDL_Log("pc material: %s at %.0f %.0f %.0f: flags 0x%x (technique in the top byte), %u vertices, %u lights%s", pszGeom ? pszGeom : "?", pObjectToRoot->p0[0],
@@ -408,7 +411,7 @@ static SDL_GPUBuffer *InstanceBuffer(SDrawListSDL *pList, const ZPrimInstDrawEnt
     SDrawPcMaterialVertexSDL *pVertices =
         static_cast<SDrawPcMaterialVertexSDL *>(SDL_malloc(pPrim->lNrVertices * sizeof(SDrawPcMaterialVertexSDL)));
     if (!pVertices)
-        return pSlot->pVertexBuffer;
+        return nullptr;
     for (uint32 v = 0; v != pPrim->lNrVertices; v++) {
         const SPrimDecodeVertex *pIn = &pPrim->pVertices[v];
         SDrawPcMaterialVertexSDL *pOut = &pVertices[v];
@@ -445,28 +448,18 @@ static SDL_GPUBuffer *InstanceBuffer(SDrawListSDL *pList, const ZPrimInstDrawEnt
         pOut->LightColor[3] = 0xff;
     }
     const uint32 lBytes = pPrim->lNrVertices * sizeof(SDrawPcMaterialVertexSDL);
-    // A prim decoded again may have more vertices than the buffer holds.
-    if (pSlot->pPrim == pPrim->pPrim && pSlot->pVertexBuffer && lBytes <= pSlot->lVertexBytes) {
-        if (MeshQueueUpdate(pList, pSlot->pVertexBuffer, pVertices, lBytes, true)) {
-            pSlot->lHash = lHash;
-            pSlot->lPrimVersion = pPrim->lVersion;
-            s_lFrameRebuilds++;
-        }
-    } else {
-        SDL_GPUBuffer *pBuffer = 0;
-        if (MeshQueueUpload(pList, SDL_GPU_BUFFERUSAGE_VERTEX, pVertices, lBytes, &pBuffer)) {
-            // An earlier draw this frame may bind the old buffer.
-            MeshRetireBuffer(pList->pGpu->pDevice, pSlot->pVertexBuffer);
-            pSlot->pVertexBuffer = pBuffer;
-            pSlot->lVertexBytes = lBytes;
-            pSlot->pPrim = pPrim->pPrim;
-            pSlot->lHash = lHash;
-            pSlot->lPrimVersion = pPrim->lVersion;
-            s_lFrameRebuilds++;
-        }
+    // Draw entries are recycled when geometry comes into view. Reuse
+    // their storage across frames, even if the prim has changed. Earlier
+    // draws in this list still need their original vertices.
+    const bool uploaded = s_vertices.upload(pList, pSlot->vertices, pVertices, lBytes, drawn);
+    if (uploaded) {
+        pSlot->pPrim = pPrim->pPrim;
+        pSlot->lHash = lHash;
+        pSlot->lPrimVersion = pPrim->lVersion;
+        s_lFrameRebuilds++;
     }
     SDL_free(pVertices);
-    return pSlot->pVertexBuffer;
+    return uploaded ? &pSlot->vertices : nullptr;
 }
 
 // ---------------------------------------------------------------------------
@@ -857,9 +850,9 @@ static bool DrawPcMaterialEntry(ZOldViewSDL *pView, const ZSortEntry *pEntry, ui
     static const char *s_pszHideGeom = SDL_getenv("OPENBLOOD_HIDE_GEOM");
     if (s_pszHideGeom && pGeomDraw->m_pBaseGeom && pGeomDraw->m_pBaseGeom->Name() && SDL_strstr(pGeomDraw->m_pBaseGeom->Name(), s_pszHideGeom))
         return true;
-    SDL_GPUBuffer *pVertexBuffer = InstanceBuffer(pList, pPrimInstDraw, pMesh, pSet, pObjectToRoot,
+    const SMeshBufferSDL *vertices = InstanceBuffer(pList, pPrimInstDraw, pMesh, pSet, pObjectToRoot,
         pGeomDraw->m_pBaseGeom ? pGeomDraw->m_pBaseGeom->Name() : 0, pExt->lFlags | (static_cast<uint32>(pExt->lTechnique) << 24));
-    if (!pVertexBuffer) {
+    if (!vertices || !vertices->buffer) {
         DrawTraceReason("pc material: no vertex buffer");
         return true;
     }
@@ -953,14 +946,16 @@ static bool DrawPcMaterialEntry(ZOldViewSDL *pView, const ZSortEntry *pEntry, ui
         const SPrimDecodeSubMesh *pSubMesh = &pMesh->pSubMeshes[i];
         if (pSubMesh->lFlags & PRIMDECODE_HIDDEN || !pSubMesh->lNrIndices)
             continue;
+        const uint32 firstIndex = pMesh->indices.first + pSubMesh->lFirstIndex;
+        const uint32 firstVertex = vertices->first + pSubMesh->lFirstVertex;
         // A full list adds no call, and the textures would go to the last one.
-        if (!DrawListAddMesh(pList, &State, pDiffuse, lDiffuseSampler, lUniforms, lFixAlpha, pVertexBuffer, pMesh->pIndexBuffer, true,
-                pSubMesh->lFirstIndex, pSubMesh->lNrIndices, pSubMesh->lFirstVertex))
+        if (!DrawListAddMesh(pList, &State, pDiffuse, lDiffuseSampler, lUniforms, lFixAlpha, vertices->buffer, pMesh->indices.buffer, true,
+                firstIndex, pSubMesh->lNrIndices, firstVertex))
             break;
         // A fake shadow quad under the object is not part of it.
         if (lMode == PCMAT_DRAW_NORMAL && !pGeomViewEntry->IsLocal() && !DrawStateOnlyDarkens(&State))
-            HighlightRecordMesh(pList, pGeomDraw->m_pBaseGeom, Vertex.ObjectToClip, pSubMesh->lFirstIndex, pSubMesh->lNrIndices,
-                pSubMesh->lFirstVertex, pCamera->m_RootToClip, pVertexBuffer, pMesh->pIndexBuffer, true, pPrimBase);
+            HighlightRecordMesh(pList, pGeomDraw->m_pBaseGeom, Vertex.ObjectToClip, firstIndex, pSubMesh->lNrIndices,
+                firstVertex, pCamera->m_RootToClip, vertices->buffer, pMesh->indices.buffer, true, pPrimBase);
         DrawListSetExtraTextures(pList, PCMAT_EXTRA_TEXTURES, apExtra, alSamplers);
         if (bProjected) {
             SStaticProjectionMeshSDL Projected;
@@ -968,11 +963,11 @@ static bool DrawPcMaterialEntry(ZOldViewSDL *pView, const ZSortEntry *pEntry, ui
             Projected.pObjectToClip = Vertex.ObjectToClip;
             Projected.pObjectToRoot44 = ObjectToRoot;
             Projected.lVertices = STATIC_PROJECTION_PC_MATERIAL;
-            Projected.pVertexBuffer = pVertexBuffer;
-            Projected.pIndexBuffer = pMesh->pIndexBuffer;
-            Projected.lFirstIndex = pSubMesh->lFirstIndex;
+            Projected.pVertexBuffer = vertices->buffer;
+            Projected.pIndexBuffer = pMesh->indices.buffer;
+            Projected.lFirstIndex = firstIndex;
             Projected.lCount = pSubMesh->lNrIndices;
-            Projected.lFirstVertex = pSubMesh->lFirstVertex;
+            Projected.lFirstVertex = firstVertex;
             StaticProjectionRecordMesh(pList, pGeomDraw, pGeomDraw->Owner(), &Projected, pCamera->m_RootToClip, aViewport, pCamera->m_fFogScale,
                 pCamera->m_fFogAdd);
         }

@@ -186,6 +186,20 @@ static bool KeyAllowedDuringMenuTextInput(SDL_Scancode Key)
         Key == SDL_SCANCODE_LEFT || Key == SDL_SCANCODE_RIGHT;
 }
 
+static bool MouseBindingHeld(SDL_Scancode key)
+{
+    if (key < KEY_MOUSE_MIDDLE || key > KEY_MOUSE_X2)
+        return false;
+    static constexpr int buttonsByKey[] = { SDL_BUTTON_MIDDLE, SDL_BUTTON_X1, SDL_BUTTON_X2 };
+    const int button = buttonsByKey[key - KEY_MOUSE_MIDDLE];
+    if (s_bKbmTakesInputs && KbmBoundAction(KBM_BIND_MOUSE + button) >= 0)
+        return false;
+    SDL_MouseButtonFlags buttons = InputScriptMouseButtons();
+    if (SDL_GetKeyboardFocus() && !DebugUiIsOpen())
+        buttons |= SDL_GetMouseState(0, 0);
+    return (buttons & SDL_BUTTON_MASK(button)) != 0;
+}
+
 // The bindings come from the launcher's settings (obm.config.json).
 static void ReadKeyboard(bool *pbButtons, bool *gameplayButtons, float *pfAxes)
 {
@@ -200,7 +214,7 @@ static void ReadKeyboard(bool *pbButtons, bool *gameplayButtons, float *pfAxes)
         bool useForGameplayPad = false;
         for (int32 k = 0; k != SETTINGS_KEYS_PER_ACTION; k++) {
             SDL_Scancode Key = Bindings.aKeys[i][k];
-            if (Key != SDL_SCANCODE_UNKNOWN && pbKeys[Key] && (!bTextInput || KeyAllowedDuringMenuTextInput(Key)) && !KbmKeyTaken(Key, true)) {
+            if (Key != SDL_SCANCODE_UNKNOWN && (pbKeys[Key] || MouseBindingHeld(Key)) && (!bTextInput || KeyAllowedDuringMenuTextInput(Key)) && !KbmKeyTaken(Key, true)) {
                 bPressed = true;
                 if (!s_gameplayKeys[Key] || s_remappedKeys[Key])
                     useForGameplayPad = true;
@@ -1074,7 +1088,7 @@ bool InputBindingHeld(const SDL_Scancode *pKeys, int32 lKeyCount, int32 lGamepad
         const SDL_Scancode Key = pKeys[k];
         if (Key == SDL_SCANCODE_UNKNOWN)
             continue;
-        if (InputScriptKeyDown(Key))
+        if (InputScriptKeyDown(Key) || MouseBindingHeld(Key))
             return true;
         if (pbKeys && pbKeys[Key] && SDL_GetKeyboardFocus() && !DebugUiWantsKeyboard())
             return true;
@@ -1136,6 +1150,10 @@ static bool ParseInputScriptLine(const char *pLine, SInputScriptLine *pLineOut)
         Line.lMouse = SDL_BUTTON_RMASK;
     else if (SDL_strcasecmp(szName, "mousemiddle") == 0)
         Line.lMouse = SDL_BUTTON_MMASK;
+    else if (SDL_strcasecmp(szName, "mousex1") == 0)
+        Line.lMouse = SDL_BUTTON_X1MASK;
+    else if (SDL_strcasecmp(szName, "mousex2") == 0)
+        Line.lMouse = SDL_BUTTON_X2MASK;
     else if (SDL_strcasecmp(szName, "mouseposx") == 0)
         Line.lMousePosition = 1;
     else if (SDL_strcasecmp(szName, "mouseposy") == 0)
@@ -1894,8 +1912,7 @@ void InputHandleEvent(const SDL_Event &Event)
 {
     TouchControlsCoreMouseEvent(Event);
     // Toggle borderless fullscreen in game via the bound key or gamepad button (default F11).
-    if ((Event.type == SDL_EVENT_KEY_DOWN && !Event.key.repeat &&
-            SettingsActionMatchesKey(INPUT_ACTION_FULLSCREEN, Event.key.scancode)) ||
+    if (SettingsActionMatchesKey(INPUT_ACTION_FULLSCREEN, SettingsBindingKey(Event)) ||
         (Event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
             SettingsActionMatchesGamepad(INPUT_ACTION_FULLSCREEN, Event.gbutton.button))) {
         SDL_Window *pWindow = Event.type == SDL_EVENT_KEY_DOWN ? SDL_GetWindowFromID(Event.key.windowID) : SDL_GetKeyboardFocus();

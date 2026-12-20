@@ -26,7 +26,7 @@ Resize the window or choose a fullscreen resolution to change the shape of the p
 
 ## UI scale
 
-**UI scale** in **Settings → Display** sets the size of the HUD, the menus and the credits. **Auto** keeps them the same proportion of the picture on desktop. It uses a 720-line layout, so a HUD element that occupies 20 pixels at 720p takes up 30 pixels at 1080p and 60 at 4K. Phones and tablets use the display density. To choose a fixed size, set 50 % to 400 % of the PC game's pixel size. Manual scaling keeps at least 480 lines of room. The configuration key is `display.ui_scale`, set to `"auto"` or a percentage.
+**UI scale** in **Settings → Display** sets the size of the HUD, the menus and the credits. **Auto** keeps them the same proportion of the picture on desktop. The desktop HUD and menus fit a 640 × 360 layout inside the picture. Narrower screens leave more vertical room and wider screens leave more horizontal room. Credits retain their 720-line layout. Phones and tablets use the display density. To choose a fixed size, set 50 % to 400 % of the PC game's pixel size. Manual scaling keeps at least 480 lines of room. The configuration key is `display.ui_scale`, set to `"auto"` or a percentage.
 
 ### Scopes and binoculars
 

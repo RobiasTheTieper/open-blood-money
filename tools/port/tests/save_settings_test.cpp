@@ -1370,6 +1370,17 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(Loaded1.bDefaultsChosen && Loaded2.bDefaultsChosen);
     SSettingsSDL Fresh;
     SettingsDefaults(&Fresh);
+    CHECK(Fresh.bSubtitles);
+    SDL_Event mouse = {};
+    mouse.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    mouse.button.button = SDL_BUTTON_MIDDLE;
+    CHECK(SettingsBindingKey(mouse) == KEY_MOUSE_MIDDLE);
+    mouse.button.button = SDL_BUTTON_X1;
+    CHECK(SettingsBindingKey(mouse) == KEY_MOUSE_X1);
+    mouse.button.button = SDL_BUTTON_X2;
+    CHECK(SettingsBindingKey(mouse) == KEY_MOUSE_X2);
+    mouse.button.button = SDL_BUTTON_LEFT;
+    CHECK(SettingsBindingKey(mouse) == SDL_SCANCODE_UNKNOWN);
     CHECK(!Fresh.bDefaultsChosen);
     CHECK(!Fresh.szAutoLoadProfile[0] && !Loaded2.szAutoLoadProfile[0]);
     CHECK(SettingsSetByPath("launcher.auto_load_profile", "My Profile.obmprofile.json", false));
@@ -1396,6 +1407,15 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(SettingsSave());
     CHECK(SettingsLoad());
 
+    CHECK(SettingsSetByPath("graphics.anti_aliasing", "msaa2", false));
+    CHECK(Settings().lAntiAliasing == ANTI_ALIASING_MSAA_2);
+    CHECK(SettingsSetByPath("graphics.anti_aliasing", "msaa8", false));
+    CHECK(SettingsSetByPath("controls.keys.cross", "Mouse 3, Mouse 4", false));
+    CHECK(SettingsSave());
+    CHECK(SettingsLoad());
+    CHECK(Settings().lAntiAliasing == ANTI_ALIASING_MSAA_8);
+    CHECK(Settings().aKeys[PAD_CROSS][0] == KEY_MOUSE_MIDDLE);
+    CHECK(Settings().aKeys[PAD_CROSS][1] == KEY_MOUSE_X1);
     CHECK(SettingsSetByPath("graphics.anti_aliasing", "msaa", false));
     CHECK(SettingsSave());
     CHECK(SettingsLoad());

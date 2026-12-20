@@ -568,8 +568,7 @@ void ZSysInterfaceSDL::PumpEvents()
         // The launcher's settings over the game take the input.
         if (LauncherSettingsProcessEvent(Event))
             continue;
-        if (Event.type == SDL_EVENT_KEY_DOWN && !Event.key.repeat &&
-            SettingsActionMatchesKey(INPUT_ACTION_RELOAD_MODS, Event.key.scancode))
+        if (SettingsActionMatchesKey(INPUT_ACTION_RELOAD_MODS, SettingsBindingKey(Event)))
             ModRuntimeReload();
         if (Event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
             SettingsActionMatchesGamepad(INPUT_ACTION_RELOAD_MODS, Event.gbutton.button))

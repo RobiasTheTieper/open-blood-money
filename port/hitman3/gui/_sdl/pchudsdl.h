@@ -13,7 +13,9 @@ class ZCAMERA;
 // camera's projection is scaled so that one unit is one window pixel
 // (PortPcHudCameraScale, applied in ZCameraViewEntrySDL::UpdateMatrices).
 
-// True while the HUD is drawn at the PC's size.
+// Desktop Auto fits the HUD and menus to the picture.
+bool PortAutoHudLayout();
+// True while the HUD uses the PC positioning code.
 bool PortPcHudSize();
 // The size ZOSD places its elements in: the HUD area in window pixels with the
 // setting, the game's 512 x 448 without it.

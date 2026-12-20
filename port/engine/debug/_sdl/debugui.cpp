@@ -1,4 +1,7 @@
 #include "engine/debug/_sdl/debugui.h"
+#include "engine/drawing/old/_sdl/gpusdl.h"
+#include "engine/zwindows/interface.h"
+#include "engine/zstdlib/ccom.h"
 #include "engine/debug/_sdl/debuggame.h"
 #include "hitman3/levelcontrol/_sdl/levelcontrolportsdl.h"
 #include "engine/debug/_sdl/debugstate.h"
@@ -128,7 +131,7 @@ bool DebugUiInitialize(SDL_GPUDevice *pDevice, SDL_Window *pWindow, SDL_GPUTextu
     DebugStateInitialize();
     // Any active mod may draw over the game (the built-in rating, Instinct's
     // markers), whether or not it has registered its listeners yet.
-    const bool bInGameUi = ModRuntimeHudWanted() || ModManagerActiveCount() > 0 || TouchControlsSupported();
+    const bool bInGameUi = Settings().bSubtitles || ModRuntimeHudWanted() || ModManagerActiveCount() > 0 || TouchControlsSupported();
     if (!DebugUiEnabled() && !bInGameUi) {
         // The queued actions and the scene/save-state hooks stay available so
         // the stress runs can drive the engine without a window.
@@ -243,9 +246,9 @@ bool DebugUiProcessEvent(const SDL_Event &Event)
         return false;
     // Bare F1 is PC's ToggleCamera (first-person view); toggle the debug overlay
     // with the bound Debug menu key (default F10) or Shift+F1.
-    if (DebugUiEnabled() && Event.type == SDL_EVENT_KEY_DOWN && !Event.key.repeat &&
-        ((Event.key.scancode == SDL_SCANCODE_F1 && (Event.key.mod & SDL_KMOD_SHIFT)) ||
-            SettingsActionMatchesKey(INPUT_ACTION_DEBUG_MENU, Event.key.scancode))) {
+    if (DebugUiEnabled() &&
+        ((Event.type == SDL_EVENT_KEY_DOWN && !Event.key.repeat && Event.key.scancode == SDL_SCANCODE_F1 && (Event.key.mod & SDL_KMOD_SHIFT)) ||
+            SettingsActionMatchesKey(INPUT_ACTION_DEBUG_MENU, SettingsBindingKey(Event)))) {
         DebugUiToggle();
         return true;
     }
@@ -254,8 +257,7 @@ bool DebugUiProcessEvent(const SDL_Event &Event)
         DebugUiToggle();
         return true;
     }
-    if (Event.type == SDL_EVENT_KEY_DOWN && !Event.key.repeat &&
-        SettingsActionMatchesKey(INPUT_ACTION_MOD_INSPECTOR, Event.key.scancode)) {
+    if (SettingsActionMatchesKey(INPUT_ACTION_MOD_INSPECTOR, SettingsBindingKey(Event))) {
         ModRuntimeToggleConsole();
         return true;
     }
@@ -381,6 +383,29 @@ int32 DebugUiRatingReasons(SRatingReasonSDL *pReasons, int32 lMax)
     return lCount;
 }
 
+// The decoded movie replaces the scene, including its subtitle camera.
+// Draw the already timed and localized line over the final picture instead.
+static void DrawMovieSubtitle()
+{
+    if (!GpuMovieActive() || !Settings().bSubtitles || !g_pEngineData || !g_pEngineData->GetSceneCom())
+        return;
+    ZCHAROBJ *line = static_cast<ZCHAROBJ *>(ZGEOM::RefToPtr(CComRead(g_pEngineData->GetSceneCom(), "FMVSubtitles")));
+    const char *text = line ? line->GetText() : nullptr;
+    if (!text || !*text)
+        return;
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const float size = SDL_max(14.0f, SDL_min(screen.y, screen.x * 0.75f) * 0.038f);
+    const float wrap = screen.x * 0.88f;
+    ImGui::PushFont(s_pHudFont, size);
+    const ImVec2 bounds = ImGui::CalcTextSize(text, nullptr, false, wrap);
+    const ImVec2 pos((screen.x - bounds.x) * 0.5f, screen.y * 0.94f - bounds.y);
+    ImDrawList *draw = ImGui::GetBackgroundDrawList();
+    const float pad = size * 0.25f;
+    draw->AddRectFilled(ImVec2(pos.x - pad, pos.y - pad), ImVec2(pos.x + bounds.x + pad, pos.y + bounds.y + pad), IM_COL32(0, 0, 0, 180), pad);
+    draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), pos, IM_COL32_WHITE, text, nullptr, wrap);
+    ImGui::PopFont();
+}
+
 void DebugUiBeginFrame()
 {
     if (!s_Ui.bInitialized || !s_Ui.bOverlay)
@@ -397,6 +422,7 @@ void DebugUiBeginFrame()
         ImGui::PopFont();
     }
 #endif
+    DrawMovieSubtitle();
     ModRuntimeHudDraw();
     ModRuntimeUiDraw();
     TouchControlsDraw();

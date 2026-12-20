@@ -38,7 +38,7 @@ static const int32 s_Anisotropies[] = { 1, 2, 4, 8, 16 };
 
 const char *const s_apszTabs[TAB_COUNT] = { "DISPLAY", "GRAPHICS", "AUDIO", "GAMEPLAY", "CONTROLS", "BUTTONS", "FILES" };
 static const char *const s_apszTabHelp[TAB_COUNT] = {
-    "Window mode, resolution, frame rate limit, brightness and texture filtering.",
+    "Window mode, resolution, frame rate limit and brightness.",
     "Field of view, draw distance, anti-aliasing, ambient occlusion, lighting and textures.",
     "The game's volumes, EAX room reverb and subtitles.",
     "Default settings, fast loads, intro movies, HUD style, Instinct and photo mode.",
@@ -121,7 +121,7 @@ static const char *const s_apszGraphicsApis[GRAPHICS_API_COUNT] = { "AUTO", "VUL
 static const int32 s_RenderScales[] = { RENDER_SCALE_MIN, 67, 75, RENDER_SCALE_NATIVE, 200, 300, RENDER_SCALE_MAX };
 static const char *const s_apszRenderScales[] = { "50%", "67%", "75%", "100%", "200%", "300%", "400%" };
 static const char *const s_apszAnisotropy[] = { "OFF", "2X", "4X", "8X", "16X" };
-static const char *const s_apszAntiAliasing[ANTI_ALIASING_COUNT] = { "OFF", "FXAA", "4X SSAA", "4X MSAA" };
+static const char *const s_apszAntiAliasing[ANTI_ALIASING_COUNT] = { "OFF", "FXAA", "4X SSAA", "2X MSAA", "4X MSAA", "8X MSAA" };
 static const char *const s_apszLauncherThemes[LAUNCHER_THEME_COUNT] = { "AUTOMATIC", "LIGHT", "DARK" };
 static const int32 s_FrameRates[] = { FRAME_RATE_PS2, FRAME_RATE_HIGH, 120, 144, FRAME_RATE_MAX, FRAME_RATE_DISPLAY };
 static const char *const s_apszFrameRates[] = { "30", "60", "120", "144", "240", "MATCH DISPLAY" };
@@ -265,7 +265,6 @@ void ResetDisplay()
     Display.lAspect = Defaults.lAspect;
     Display.lRenderScale = Defaults.lRenderScale;
     Display.lBrightness = Defaults.lBrightness;
-    Display.lAnisotropy = Defaults.lAnisotropy;
     Display.lFrameRate = Defaults.lFrameRate;
     Display.lUiScale = Defaults.lUiScale;
     Display.lLauncherTheme = Defaults.lLauncherTheme;
@@ -351,14 +350,6 @@ static void DrawDisplayTab()
         S.lUiScale = lUiScaleWas == UI_SCALE_AUTO ? static_cast<int32>(UI_SCALE_MIN) : static_cast<int32>(UI_SCALE_AUTO);
     IntRow("Brightness", "Adjust overall image brightness. The tick marks the default.", &S.lBrightness, BRIGHTNESS_MIN,
         BRIGHTNESS_MAX, 5, "%d%%", 0, BRIGHTNESS_DEFAULT);
-    int32 lAnisotropy = 0;
-    for (uint32 i = 0; i != SDL_arraysize(s_Anisotropies); i++) {
-        if (s_Anisotropies[i] == S.lAnisotropy)
-            lAnisotropy = static_cast<int32>(i);
-    }
-    if (ChoiceRow("Texture filtering", RestartHelp("Anisotropic filtering keeps floors and walls sharp at an angle."), &lAnisotropy,
-            SDL_arraysize(s_Anisotropies), s_apszAnisotropy))
-        S.lAnisotropy = s_Anisotropies[lAnisotropy];
     ChoiceRow("Launcher theme", "The launcher's colours. Automatic follows your system's light or dark mode.", &S.lLauncherTheme,
         LAUNCHER_THEME_COUNT, s_apszLauncherThemes);
     if (s_Page.bPageActive && s_Input.bReset)
@@ -406,13 +397,13 @@ static void DrawGraphicsTab()
             &S.lDrawDistance, 1, DRAW_DISTANCE_MAX, 1, "%dX", 0, 1))
         S.lCharacterDetail = SDL_clamp(S.lDrawDistance, 1, static_cast<int>(CHARACTER_DETAIL_MAX));
 #if defined(SDL_PLATFORM_EMSCRIPTEN)
-    int32 aa = S.lAntiAliasing == ANTI_ALIASING_MSAA ? ANTI_ALIASING_OFF : S.lAntiAliasing;
+    int32 aa = S.lAntiAliasing >= ANTI_ALIASING_MSAA_2 ? ANTI_ALIASING_OFF : S.lAntiAliasing;
     if (ChoiceRow("Anti-aliasing", RestartHelp("FXAA smooths the final image. 4x SSAA renders at 200% and downsamples."),
-            &aa, ANTI_ALIASING_COUNT - 1, s_apszAntiAliasing))
+            &aa, ANTI_ALIASING_MSAA_2, s_apszAntiAliasing))
         S.lAntiAliasing = aa;
 #else
     ChoiceRow("Anti-aliasing", RestartHelp("FXAA smooths the final image. 4x SSAA renders at 200% and downsamples. "
-                                           "4x MSAA smooths geometry edges at the selected resolution on supported GPUs."),
+                                           "2x, 4x and 8x MSAA smooth geometry edges at the selected resolution on supported GPUs."),
         &S.lAntiAliasing, ANTI_ALIASING_COUNT, s_apszAntiAliasing);
 #endif
     ToggleRow("Hide cutscene bars", "Show the full camera view in real-time cutscenes.", &S.bHideCutsceneBars);
@@ -422,6 +413,14 @@ static void DrawGraphicsTab()
     if (ToggleRow("Ambient occlusion", "Darken corners and contact points, subtly, as the levels have shading baked in.",
             &bAmbientOcclusion))
         S.lAmbientOcclusion = bAmbientOcclusion ? AMBIENT_OCCLUSION_ON : 0;
+    int32 lAnisotropy = 0;
+    for (uint32 i = 0; i != SDL_arraysize(s_Anisotropies); i++) {
+        if (s_Anisotropies[i] == S.lAnisotropy)
+            lAnisotropy = static_cast<int32>(i);
+    }
+    if (ChoiceRow("Texture filtering", RestartHelp("Anisotropic filtering keeps floors and walls sharp at an angle."), &lAnisotropy,
+            SDL_arraysize(s_Anisotropies), s_apszAnisotropy))
+        S.lAnisotropy = s_Anisotropies[lAnisotropy];
     ToggleRow("Mipmaps", RestartHelp("Stop distant textures shimmering, most visible at high render resolutions."), &S.bMipmaps);
     ToggleRow("Texture streaming",
         "Prepare textures seen for the first time in the background, showing a blurry version for a frame or two, instead of "

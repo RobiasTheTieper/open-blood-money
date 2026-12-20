@@ -245,10 +245,11 @@ static SDL_FPoint ActionRowOffset(const SActionPrompt &prompt, ActionRow row, fl
         return {};
     float width, height;
     PortPcHudResolution(&width, &height);
-    const float left = SDL_min(width * 0.10f, 128.0f);
-    const float top = SDL_min(height * 0.10f, 72.0f);
-    const float cx = left + 16.0f + (row == ActionRow::Pickup ? 54.0f : 0.0f);
-    const float cy = top + 10.0f + static_cast<int>(row) * 54.0f;
+    const float unit = PortAutoHudLayout() ? 0.5f : 1.0f;
+    const float left = SDL_min(width * 0.10f, 128.0f * unit);
+    const float top = SDL_min(height * 0.10f, 72.0f * unit);
+    const float cx = left + unit * (16.0f + (row == ActionRow::Pickup ? 54.0f : 0.0f));
+    const float cy = top + unit * (10.0f + static_cast<int>(row) * 54.0f);
     return { cx - 9.0f - x, cy - 7.5f - y };
 }
 
@@ -313,7 +314,7 @@ static bool PortDrawKeyLabel(ZActionMenuFade *pMenu, ZDrawBuffer *pDrawBuffer, Z
     if (bGlyph)
         lAlpha = static_cast<uint8>(lAlpha + lAlpha * (255 - lAlpha) / (2 * 255));
     // The standalone action buttons have more room than inline text.
-    const float size = bGlyph ? 2.0f : 1.0f;
+    const float size = bGlyph && !PortAutoHudLayout() ? 2.0f : 1.0f;
     V2 scale = { size, size };
     pLabel->pKeyText->SetScale(scale, false);
     pLabel->pKeyText->SetAlpha(lAlpha);

@@ -22,6 +22,7 @@
 #include "engine/system/sysinterface.h"
 #include "engine/system/sysfile.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
+#include "engine/drawing/old/_sdl/movieframing.h"
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
 
@@ -86,6 +87,7 @@ struct ZPssDecoder {
 
 #if defined(OPENBLOOD_HAVE_FFMPEG)
     SMovieRange videoRange, audioRange;
+    SMovieBorders borders;
     AVFormatContext *pFormat;
     AVCodecContext *pCodec;
     AVIOContext *pIo;
@@ -690,6 +692,8 @@ bool InitPcMovie(ZPssDecoder *pMovie, const char *pszPssPath)
     if (!opened)
         return false;
     pMovie->bPcMovie = true;
+    if (pMovie->videoRange.file)
+        pMovie->borders = XboxMovieBorders(PortBaseName(szPath));
     SDL_Log("movie %s: playing %s", pszPssPath, szPath);
     if (!OpenPcMovieAudio(pMovie, szPath)) {
         SDL_Log("movie %s: no decodable sound, playing silent", szPath);
@@ -975,7 +979,7 @@ void ZPS2Video::ShowNextFrame()
                 pMovie->dEndTime = pMovie->dNextFrameTime + pMovie->dFrameDuration;
                 break;
             }
-            GpuMovieFrame(pMovie->pRGBA, pMovie->lWidth, pMovie->lHeight);
+            GpuMovieFrame(pMovie->pRGBA, pMovie->lWidth, pMovie->lHeight, pMovie->borders);
             pMovie->bHasFrame = true;
         }
     }

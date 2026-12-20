@@ -206,8 +206,8 @@ void ZOldViewSDL::DrawShadowsOfType(const SShadowEntrySDL *pEntries, int32 iNrEn
         ShadowBlendState(&State, lBlend, lColorMask, ShadowShader());
         uint32 lUniforms = DrawListAddUniforms(pList, &Vertex, &Fragment);
         const SPrimDecodeSubMesh *pSubMesh = &pMesh->pSubMeshes[0];
-        DrawListAddMesh(pList, &State, pTexture, lSampler, lUniforms, SHADOW_GS_ONE, pMesh->pVertexBuffer, pMesh->pIndexBuffer, true,
-            pSubMesh->lFirstIndex, pSubMesh->lNrIndices, pSubMesh->lFirstVertex);
+        DrawListAddMesh(pList, &State, pTexture, lSampler, lUniforms, SHADOW_GS_ONE, pMesh->vertices.buffer, pMesh->indices.buffer, true,
+            pMesh->indices.first + pSubMesh->lFirstIndex, pSubMesh->lNrIndices, pMesh->vertices.first + pSubMesh->lFirstVertex);
     }
 }
 
@@ -307,8 +307,8 @@ static void DrawPcShadowMesh(SDrawListSDL *pList, const ZSortEntry *pEntry, cons
     }
     uint32 lUniforms = DrawListAddUniforms(pList, &Vertex, &Fragment);
     const SPrimDecodeSubMesh *pSubMesh = &pMesh->pSubMeshes[0];
-    DrawListAddMesh(pList, &State, pTexture, lSampler, lUniforms, SHADOW_GS_ONE, pMesh->pVertexBuffer, pMesh->pIndexBuffer, true, pSubMesh->lFirstIndex,
-        pSubMesh->lNrIndices, pSubMesh->lFirstVertex);
+    DrawListAddMesh(pList, &State, pTexture, lSampler, lUniforms, SHADOW_GS_ONE, pMesh->vertices.buffer, pMesh->indices.buffer, true, pMesh->indices.first + pSubMesh->lFirstIndex,
+        pSubMesh->lNrIndices, pMesh->vertices.first + pSubMesh->lFirstVertex);
 }
 
 static void MergePcShadows(SDrawListSDL *pList, SDL_GPUTexture *pShadow)

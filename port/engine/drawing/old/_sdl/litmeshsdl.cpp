@@ -36,13 +36,13 @@ struct SLitInstanceSDL {
     const SPrims *pPrim;
     uint8 *pLight;
     uint32 lNrVertices;
-    SDL_GPUBuffer *pVertexBuffer;
-    uint32 lBufferBytes;
+    SMeshBufferSDL vertices;
     uint32 lLastDrawFrame;
     uint32 lRevision;
     bool bDirty;
 };
 
+static SMeshBufferPoolSDL s_litVertices(SDL_GPU_BUFFERUSAGE_VERTEX, sizeof(SDrawVertexSDL));
 static SLitPrimSDL *s_pLitPrims;
 static uint32 s_lLitPrimCapacity;
 static uint32 s_lLitPrimCount;
@@ -67,10 +67,10 @@ void LitMeshCacheClear(SDL_GPUDevice *pDevice)
         SDL_free(s_pLitPrims[i].pVertices);
     for (uint32 i = 0; i != s_lLitInstanceCapacity; i++) {
         SLitInstanceSDL *pLit = &s_pLitInstances[i];
-        if (pLit->pVertexBuffer && pDevice)
-            MeshRetireBuffer(pDevice, pLit->pVertexBuffer);
+        pLit->vertices.retire(pDevice);
         SDL_free(pLit->pLight);
     }
+    s_litVertices.clear(pDevice);
     if (s_pLitPrims)
         SDL_memset(s_pLitPrims, 0, s_lLitPrimCapacity * sizeof(SLitPrimSDL));
     if (s_pLitInstances)
@@ -201,7 +201,7 @@ void LitMeshForgetInstance(const ZPrimInstDrawEntry *pInstance)
     if (!pLit->pInstance)
         return;
     // The draw list may still reference this buffer. Keep it in the pool
-    // slot for MeshUploadData to reuse or retire when the slot is reassigned.
+    // slot for the next upload to reuse or retire when the slot is reassigned.
     SDL_free(pLit->pLight);
     pLit->pPrim = 0;
     pLit->pLight = 0;
@@ -215,7 +215,7 @@ static uint8 LitChannel(uint8 lLight, uint8 lColor)
     return static_cast<uint8>(lValue > 255 ? 255 : lValue);
 }
 
-SDL_GPUBuffer *LitMeshVertexBuffer(SDrawListSDL *pList, const ZPrimInstDrawEntry *pInstance, const SPrims *pPrim)
+const SMeshBufferSDL *LitMeshVertexBuffer(SDrawListSDL *pList, const ZPrimInstDrawEntry *pInstance, const SPrims *pPrim)
 {
     CheckGeneration();
     if (!s_lLitInstanceCapacity)
@@ -228,8 +228,8 @@ SDL_GPUBuffer *LitMeshVertexBuffer(SDrawListSDL *pList, const ZPrimInstDrawEntry
         return 0;
     const bool bDrawnThisFrame = pLit->lLastDrawFrame == pList->pGpu->lFrame;
     pLit->lLastDrawFrame = pList->pGpu->lFrame;
-    if (!pLit->bDirty && pLit->lRevision == pLitPrim->lRevision)
-        return pLit->pVertexBuffer;
+    if (pLit->vertices.buffer && !pLit->bDirty && pLit->lRevision == pLitPrim->lRevision)
+        return &pLit->vertices;
     pLit->bDirty = true;
     pLit->lRevision = pLitPrim->lRevision;
     SDrawVertexSDL *pVertices = static_cast<SDrawVertexSDL *>(SDL_malloc(pLit->lNrVertices * sizeof(SDrawVertexSDL)));
@@ -247,8 +247,7 @@ SDL_GPUBuffer *LitMeshVertexBuffer(SDrawListSDL *pList, const ZPrimInstDrawEntry
         pOut->Color[3] = pIn->aColor[3];
     }
     const uint32 lBytes = pLit->lNrVertices * sizeof(SDrawVertexSDL);
-    pLit->bDirty = !MeshUploadData(pList, SDL_GPU_BUFFERUSAGE_VERTEX, pVertices, lBytes,
-        &pLit->pVertexBuffer, &pLit->lBufferBytes, bDrawnThisFrame);
+    pLit->bDirty = !s_litVertices.upload(pList, pLit->vertices, pVertices, lBytes, bDrawnThisFrame);
     SDL_free(pVertices);
-    return pLit->bDirty ? 0 : pLit->pVertexBuffer;
+    return pLit->bDirty ? 0 : &pLit->vertices;
 }

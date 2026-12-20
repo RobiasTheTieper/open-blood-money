@@ -1368,7 +1368,7 @@ void ZOldViewSDL::DrawStrips(const ZSortEntry *pEntry)
     } else {
         pTexture = EntryTexture(DrawList(), pPrimInst, &Gs, &lSampler);
     }
-    SDL_GPUBuffer *pLitBuffer = (DebugColors() || bModGlb) ? 0 : LitMeshVertexBuffer(DrawList(), pPrimInstDraw, pPrim);
+    const SMeshBufferSDL *pLitBuffer = (DebugColors() || bModGlb) ? 0 : LitMeshVertexBuffer(DrawList(), pPrimInstDraw, pPrim);
     SDrawUniformsSDL Vertex;
     StripsUniforms(pGeomViewEntry, pCamera, pPrim, pPrimInstDraw->TextureDrawEntry(), &Vertex);
     StripsAngleBlendFade(pPrim, pGeomViewEntry, pCamera, &Vertex);
@@ -1404,16 +1404,16 @@ void ZOldViewSDL::DrawStrips(const ZSortEntry *pEntry)
     if (bSurface)
         State.lShader = DrawSurfaceLightShader();
     uint32 lUniforms = DrawListAddUniforms(DrawList(), &Vertex, &Fragment);
-    SDL_GPUBuffer *pVertexBuffer = pLitBuffer ? pLitBuffer : pMesh->pVertexBuffer;
+    const SMeshBufferSDL &vertices = pLitBuffer ? *pLitBuffer : pMesh->vertices;
     for (uint32 i = 0; i != pMesh->lNrSubMeshes; i++) {
         const SPrimDecodeSubMesh *pSubMesh = &pMesh->pSubMeshes[i];
         if (pSubMesh->lFlags & PRIMDECODE_HIDDEN || !pSubMesh->lNrIndices)
             continue;
-        if (DrawListAddMesh(DrawList(), &State, pTexture, lSampler, lUniforms, lFixAlpha, pVertexBuffer, pMesh->pIndexBuffer, true,
-                pSubMesh->lFirstIndex, pSubMesh->lNrIndices, pSubMesh->lFirstVertex) &&
+        if (DrawListAddMesh(DrawList(), &State, pTexture, lSampler, lUniforms, lFixAlpha, vertices.buffer, pMesh->indices.buffer, true,
+                pMesh->indices.first + pSubMesh->lFirstIndex, pSubMesh->lNrIndices, vertices.first + pSubMesh->lFirstVertex) &&
             !pGeomViewEntry->IsLocal() && !DrawStateOnlyDarkens(&State))
-            HighlightRecordMesh(DrawList(), pGeomDraw->m_pBaseGeom, Vertex.ObjectToClip, pSubMesh->lFirstIndex, pSubMesh->lNrIndices,
-                pSubMesh->lFirstVertex, pCamera->m_RootToClip, pVertexBuffer, pMesh->pIndexBuffer, false, pPrim);
+            HighlightRecordMesh(DrawList(), pGeomDraw->m_pBaseGeom, Vertex.ObjectToClip, pMesh->indices.first + pSubMesh->lFirstIndex, pSubMesh->lNrIndices,
+                vertices.first + pSubMesh->lFirstVertex, pCamera->m_RootToClip, vertices.buffer, pMesh->indices.buffer, false, pPrim);
     }
 }
 

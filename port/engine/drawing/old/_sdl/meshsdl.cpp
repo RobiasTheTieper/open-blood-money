@@ -10,6 +10,8 @@
 
 static const uint32 MESH_CACHE_INITIAL = 4096;
 
+static SMeshBufferPoolSDL s_vertices(SDL_GPU_BUFFERUSAGE_VERTEX, sizeof(SDrawVertexSDL));
+static SMeshBufferPoolSDL s_indices(SDL_GPU_BUFFERUSAGE_INDEX, sizeof(uint16));
 static SMeshSDL *s_pMeshes;
 static uint32 s_lMeshCapacity;
 static uint32 s_lMeshCount;
@@ -24,8 +26,8 @@ static SMeshSDL *MeshSlot(const SPrims *pPrim)
 
 static void ReleaseMesh(SDL_GPUDevice *pDevice, SMeshSDL *pMesh)
 {
-    MeshRetireBuffer(pDevice, pMesh->pVertexBuffer);
-    MeshRetireBuffer(pDevice, pMesh->pIndexBuffer);
+    pMesh->vertices.retire(pDevice);
+    pMesh->indices.retire(pDevice);
     SDL_free(pMesh->pSubMeshes);
     SDL_zerop(pMesh);
 }
@@ -36,6 +38,8 @@ void MeshCacheClear(SDL_GPUDevice *pDevice)
         if (s_pMeshes[i].pPrim)
             ReleaseMesh(pDevice, &s_pMeshes[i]);
     }
+    s_vertices.clear(pDevice);
+    s_indices.clear(pDevice);
     s_lMeshCount = 0;
     s_lMeshGeneration++;
 }
@@ -88,7 +92,7 @@ void MeshUploadsFree(SDL_GPUDevice *pDevice, SBufferUploadsSDL *pUploads)
     SDL_zerop(pUploads);
 }
 
-bool MeshQueueUpdate(SDrawListSDL *pList, SDL_GPUBuffer *pBuffer, const void *pData, uint32 lSize, bool bCycle)
+static bool MeshQueueUpdate(SDrawListSDL *pList, SDL_GPUBuffer *pBuffer, const void *pData, uint32 lSize, bool bCycle, uint32 destination = 0)
 {
     if (!pBuffer || !pData || !lSize)
         return false;
@@ -112,6 +116,7 @@ bool MeshQueueUpdate(SDrawListSDL *pList, SDL_GPUBuffer *pBuffer, const void *pD
     pUpload->pBuffer = pBuffer;
     pUpload->lOffset = lOffset;
     pUpload->lSize = lSize;
+    pUpload->destination = destination;
     pUpload->bCycle = bCycle;
     return true;
 }
@@ -171,7 +176,7 @@ void MeshReleaseRetired(SDL_GPUDevice *pDevice, SBufferUploadsSDL *pUploads)
     }
 }
 
-bool MeshUploadData(SDrawListSDL *pList, SDL_GPUBufferUsageFlags Usage, const void *pData, uint32 lSize,
+static bool MeshUploadData(SDrawListSDL *pList, SDL_GPUBufferUsageFlags Usage, const void *pData, uint32 lSize,
     SDL_GPUBuffer **ppBuffer, uint32 *plCapacity, bool bDrawnThisFrame)
 {
     if (*ppBuffer && !bDrawnThisFrame && *plCapacity >= lSize)
@@ -195,6 +200,86 @@ bool MeshUploadData(SDrawListSDL *pList, SDL_GPUBufferUsageFlags Usage, const vo
     *ppBuffer = pReplacement;
     *plCapacity = lSize;
     return true;
+}
+
+void SMeshBufferSDL::retire(SDL_GPUDevice *device) const
+{
+    if (device && buffer && !shared)
+        MeshRetireBuffer(device, buffer);
+}
+
+bool SMeshBufferPoolSDL::findSpace(SDL_GPUDevice *device, uint32 bytes, SMeshBufferSDL &out)
+{
+    const bool vertex = usage == SDL_GPU_BUFFERUSAGE_VERTEX;
+    const uint32 pageBytes = vertex ? 1024 * 1024 : 256 * 1024;
+    if (!bytes || bytes > pageBytes)
+        return false;
+    // Leave room for a different small mesh to reuse a draw entry.
+    const uint32 alignment = vertex ? stride * 16 : 4;
+    const uint32 size = (bytes + alignment - 1) / alignment * alignment;
+    if (size > pageBytes)
+        return false;
+    if (!count || used + size > pageBytes) {
+        if (count == SDL_arraysize(pages))
+            return false;
+        SDL_GPUBufferCreateInfo info = {};
+        info.usage = usage;
+        info.size = pageBytes;
+        pages[count] = SDL_CreateGPUBuffer(device, &info);
+        if (!pages[count])
+            return false;
+        ++count;
+        used = 0;
+    }
+    out = { pages[count - 1], size, used / stride, true };
+    return true;
+}
+
+void SMeshBufferPoolSDL::clear(SDL_GPUDevice *device)
+{
+    if (device) {
+        for (uint32 i = 0; i < count; ++i)
+            MeshRetireBuffer(device, pages[i]);
+    }
+    count = used = 0;
+}
+
+bool SMeshBufferPoolSDL::upload(SDrawListSDL *list, SMeshBufferSDL &slot,
+    const void *data, uint32 bytes, bool drawn)
+{
+    SDL_GPUDevice *device = list->pGpu->pDevice;
+    const bool pooled = slot.buffer ? slot.shared : !SDL_strcmp(SDL_GetGPUDeviceDriver(device), "direct3d12");
+    if (!pooled)
+        return MeshUploadData(list, usage, data, bytes, &slot.buffer, &slot.capacity, drawn);
+
+    SMeshBufferSDL next = slot;
+    const bool reserve = !slot.buffer || bytes > slot.capacity || drawn;
+    if (reserve) {
+        // Multiple versions in one draw list need separate storage. Move
+        // these dynamic meshes off the pool so they cannot exhaust it.
+        if ((drawn && slot.buffer) || !findSpace(device, bytes, next)) {
+            SDL_GPUBuffer *replacement = nullptr;
+            if (!MeshQueueUpload(list, usage, data, bytes, &replacement))
+                return false;
+            slot = { replacement, bytes, 0, false };
+            return true;
+        }
+    }
+    // Cycling a page would discard the other meshes. Prior frames' reads
+    // are ordered before this upload on the GPU command queue.
+    if (!MeshQueueUpdate(list, next.buffer, data, bytes, false, next.first * stride))
+        return false;
+    if (reserve)
+        used += next.capacity;
+    slot = next;
+    return true;
+}
+
+bool SMeshSDL::upload(SDrawListSDL *list, const SDrawVertexSDL *vertexData, uint32 vertexCount, const uint16 *indexData, uint32 indexCount)
+{
+    const bool drawn = lLastDrawFrame == list->pGpu->lFrame;
+    return s_vertices.upload(list, vertices, vertexData, vertexCount * sizeof(SDrawVertexSDL), drawn) &&
+        s_indices.upload(list, indices, indexData, indexCount * sizeof(uint16), drawn);
 }
 
 static void ConvertVertex(SDrawVertexSDL *pOut, const SPrimDecodeVertex *pIn)
@@ -235,11 +320,7 @@ static bool BuildMesh(SDrawListSDL *pList, SMeshSDL *pMesh)
         pVertices = static_cast<SDrawVertexSDL *>(SDL_malloc(Decoded.Used.lNrVertices * sizeof(SDrawVertexSDL)));
         for (uint32 i = 0; i != Decoded.Used.lNrVertices; i++)
             ConvertVertex(&pVertices[i], &Decoded.pVertices[i]);
-        const bool bDrawnThisFrame = pMesh->lLastDrawFrame == pList->pGpu->lFrame;
-        bUploaded = MeshUploadData(pList, SDL_GPU_BUFFERUSAGE_VERTEX, pVertices, Decoded.Used.lNrVertices * sizeof(SDrawVertexSDL),
-                        &pMesh->pVertexBuffer, &pMesh->lVertexBytes, bDrawnThisFrame) &&
-            MeshUploadData(pList, SDL_GPU_BUFFERUSAGE_INDEX, Decoded.pIndices, Decoded.Used.lNrIndices * sizeof(uint16),
-                &pMesh->pIndexBuffer, &pMesh->lIndexBytes, bDrawnThisFrame);
+        bUploaded = pMesh->upload(pList, pVertices, Decoded.Used.lNrVertices, Decoded.pIndices, Decoded.Used.lNrIndices);
     }
     if (bUploaded) {
         SDL_free(pMesh->pSubMeshes);
@@ -277,7 +358,7 @@ const SMeshSDL *MeshForDraw(SDrawListSDL *pList, const SPrims *pPrim)
     if (pMesh->lState == MESH_STATE_EMPTY) {
         const uint64 lStart = SDL_GetPerformanceCounter();
         pMesh->lState = BuildMesh(pList, pMesh) ? MESH_STATE_READY : MESH_STATE_FAILED;
-        DebugStatsAddFirstUse(DEBUG_FIRST_USE_MESH, lStart, pMesh->lVertexBytes + pMesh->lIndexBytes);
+        DebugStatsAddFirstUse(DEBUG_FIRST_USE_MESH, lStart, pMesh->vertices.capacity + pMesh->indices.capacity);
     }
     if (pMesh->lState == MESH_STATE_READY)
         pMesh->lLastDrawFrame = pList->pGpu->lFrame;
@@ -335,7 +416,7 @@ void MeshUploadPending(SDrawListSDL *pList, SDL_GPUCopyPass *pCopy)
         Source.offset = pUpload->lOffset;
         SDL_GPUBufferRegion Destination;
         Destination.buffer = pUpload->pBuffer;
-        Destination.offset = 0;
+        Destination.offset = pUpload->destination;
         Destination.size = pUpload->lSize;
         SDL_UploadToGPUBuffer(pCopy, &Source, &Destination, pUpload->bCycle);
     }

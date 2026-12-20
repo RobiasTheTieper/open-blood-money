@@ -3,6 +3,25 @@
 
 #include <SDL3/SDL.h>
 
+struct SMovieBorders {
+    int top, bottom;
+};
+
+// Original 720p streams in the Xbox disc image. Some start with a fade
+// or have asymmetric borders, so measuring the first bright frame is late.
+inline SMovieBorders XboxMovieBorders(const char *name)
+{
+    if (!SDL_strcasecmp(name, "Outro.wmv"))
+        return { 86, 115 };
+    if (!SDL_strcasecmp(name, "Trailer.wmv"))
+        return { 113, 114 };
+    if (!SDL_strcasecmp(name, "Intro_bi.wmv"))
+        return { 40, 40 };
+    if (SDL_tolower(name[0]) == 'm' && SDL_isdigit(name[1]) && SDL_isdigit(name[2]) && name[3] == '_')
+        return { 88, 88 };
+    return {};
+}
+
 // Many of the original 4:3 Bink and 16:9 Xbox files contain a wider
 // picture with black bars encoded into the frame. Measure symmetric bars
 // on a visible frame, then keep the crop fixed through fades and cuts.
@@ -30,16 +49,18 @@ inline int MovieMatte(const Uint8 *pixels, int width, int height)
 }
 
 // Crop the source, preserving the pixel aspect of the original file.
-inline void MovieFillRect(SDL_GPUBlitRegion &source, float aspect, int matte, Uint32 width, Uint32 height)
+inline void MovieFillRect(SDL_GPUBlitRegion &source, float aspect, SMovieBorders borders, Uint32 width, Uint32 height)
 {
     if (!width || !height || !source.w || !source.h)
         return;
     const float ratio = static_cast<float>(width) / height / aspect;
-    const Uint32 h = source.h - 2 * SDL_clamp(matte, 0, static_cast<int>(source.h / 4));
+    const int limit = static_cast<int>(source.h / 4);
+    const Uint32 top = SDL_clamp(borders.top, 0, limit);
+    const Uint32 h = source.h - top - SDL_clamp(borders.bottom, 0, limit);
     const Uint32 cropH = SDL_clamp(static_cast<Uint32>(source.h / ratio + 0.5f), 1u, h);
     const Uint32 cropW = SDL_clamp(static_cast<Uint32>(source.w * (static_cast<float>(h) / source.h) * ratio + 0.5f), 1u, source.w);
     source.x = (source.w - cropW) / 2;
-    source.y = (source.h - cropH) / 2;
+    source.y = top + (h - cropH) / 2;
     source.w = cropW;
     source.h = cropH;
 }

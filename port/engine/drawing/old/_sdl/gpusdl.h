@@ -204,7 +204,9 @@ extern int32 g_lCaptureBurst;
 // Movie playback presents its decoded frame over the scene. The video player
 // stages one RGBA frame per game frame; the next GpuEndFrame uploads it and
 // composites it instead of the scene target. GpuMovieStop returns the scene.
-void GpuMovieFrame(const void *pPixels, uint32 lWidth, uint32 lHeight);
+struct SMovieBorders;
+void GpuMovieFrame(const void *pPixels, uint32 lWidth, uint32 lHeight, SMovieBorders borders);
 void GpuMovieStop();
+bool GpuMovieActive();
 
 #endif

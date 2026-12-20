@@ -69,13 +69,15 @@ void ZOSD::InitElementPositions()
     m_pSubtitles->SetLineSpacing(fLineSpace);
     m_pSubtitlesOutline->SetLineSpacing(fLineSpace);
     zmath::vset(m_pCrosshairPos, fResX * 0.5f - 16.0f, fResY * 0.5f - 16.0f, fYWideScreenExtra);
-    zmath::vset(m_pHealthTenseBGPos, 48.0f, fResY - 101.0f, fYWideScreenExtra);
+    // Keep the frame and both fills together at the title-safe inset.
+    const float healthX = PortAutoHudLayout() ? 64.0f : 48.0f;
+    zmath::vset(m_pHealthTenseBGPos, healthX, fResY - 101.0f, fYWideScreenExtra);
     // Port: the PC's bar positions (61 and 86) in the PC scenes' health frame,
     // whose slots are there; the disc's and the Xbox 360 scenes' frames have
     // them at the PS2's.
     const bool bPcFrame = PortPcHealthFrame();
-    zmath::vset(m_pHealthBarPos, bPcFrame ? 61.0f : 51.0f, fResY - 101.0f + 42.0f, fYWideScreenExtra);
-    zmath::vset(m_pTenseBarPos, bPcFrame ? 86.0f : 75.0f, fResY - 101.0f + 42.0f, fYWideScreenExtra);
+    zmath::vset(m_pHealthBarPos, healthX + (bPcFrame ? 13.0f : 3.0f), fResY - 101.0f + 42.0f, fYWideScreenExtra);
+    zmath::vset(m_pTenseBarPos, healthX + (bPcFrame ? 38.0f : 27.0f), fResY - 101.0f + 42.0f, fYWideScreenExtra);
     m_SpriteElementHealth.fScale[0] = m_OSDViewData.m_fPixelSizeX * PortOsdBarWidth();
     m_SpriteElementHealth.fScale[1] = m_OSDViewData.m_fPixelSizeY * 38.0f;
     m_SpriteElementDisguise.fScale[0] = m_OSDViewData.m_fPixelSizeX * PortOsdBarWidth();
@@ -91,8 +93,10 @@ void ZOSD::InitElementPositions()
     const float fWeaponSymbolX = bPcLayout ? 104.0f : 64.0f;
     zmath::vset(m_pWeaponPos, fResX - 48.0f - fWeaponX, fResY - 38.0f - 61.0f, 0.0f);
     zmath::vset(m_pWeaponSymbolPos, fResX - 48.0f - fWeaponX + fWeaponSymbolX, fResY - 38.0f - 61.0f, 0.0f);
-    zmath::vset(m_pCompassPos1, fResX - 128.0f - 2.0f + 0.5f, fBorder + 35.5f, 0.0f);
-    zmath::vset(m_pCompassMarkerPos, fResX - 96.0f - 4.0f, fBorder + 35.0f, 0.0f);
+    // On the compact canvas long objectives extend into the compass column.
+    const float compassY = fBorder + (PortAutoHudLayout() && fResX < 800.0f ? 65.0f : 35.0f);
+    zmath::vset(m_pCompassPos1, fResX - 128.0f - 2.0f + 0.5f, compassY + 0.5f, 0.0f);
+    zmath::vset(m_pCompassMarkerPos, fResX - 96.0f - 4.0f, compassY, 0.0f);
     m_fInitialCornerPosX = m_pCompassPos1[0] + 32.0f + 2.0f - 0.5f;
     int32 i = 0;
     for (; i < 4; i++) {

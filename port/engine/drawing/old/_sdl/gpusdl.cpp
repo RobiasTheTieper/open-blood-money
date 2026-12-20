@@ -509,6 +509,7 @@ static uint32 s_lMoviePixelsSize;
 static uint32 s_lMovieWidth;
 static uint32 s_lMovieHeight;
 static bool s_bMovieFramePending;
+static SMovieBorders s_movieBorders;
 static int s_movieMatte = -1;
 static bool s_bMovieActive;
 static SDL_GPUTexture *s_pMovieTexture;
@@ -519,7 +520,7 @@ static uint32 s_lOverlayHeight;
 static uint32 s_lMovieTextureWidth;
 static uint32 s_lMovieTextureHeight;
 
-void GpuMovieFrame(const void *pPixels, uint32 lWidth, uint32 lHeight)
+void GpuMovieFrame(const void *pPixels, uint32 lWidth, uint32 lHeight, SMovieBorders borders)
 {
     if (!pPixels || !lWidth || !lHeight)
         return;
@@ -534,11 +535,22 @@ void GpuMovieFrame(const void *pPixels, uint32 lWidth, uint32 lHeight)
     SDL_memcpy(s_pMoviePixels, pPixels, lSize);
     if (lWidth != s_lMovieWidth || lHeight != s_lMovieHeight)
         s_movieMatte = -1;
-    if (Settings().bFillMovies && s_movieMatte < 0)
-        s_movieMatte = MovieMatte(s_pMoviePixels, lWidth, lHeight);
+    if (lWidth != 1280 || lHeight != 720)
+        borders = {};
+    if (Settings().bFillMovies && !borders.top && !borders.bottom) {
+        if (s_movieMatte < 0)
+            s_movieMatte = MovieMatte(s_pMoviePixels, lWidth, lHeight);
+        borders = { s_movieMatte, s_movieMatte };
+    }
+    s_movieBorders = borders;
     s_lMovieWidth = lWidth;
     s_lMovieHeight = lHeight;
     s_bMovieFramePending = true;
+}
+
+bool GpuMovieActive()
+{
+    return s_bMovieActive || s_bMovieFramePending;
 }
 
 void GpuMovieStop()
@@ -902,19 +914,25 @@ bool GpuOpen(SGpuSDL *pGpu)
     pGpu->bStencil = pGpu->DepthFormat == SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT || pGpu->DepthFormat == SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT;
     ComputeView(pGpu->bSwapchain ? pGpu->pWindow : 0);
     pGpu->Samples = SDL_GPU_SAMPLECOUNT_1;
-    if (Settings().lAntiAliasing == ANTI_ALIASING_MSAA) {
+    const int32 aa = Settings().lAntiAliasing;
+    if (aa >= ANTI_ALIASING_MSAA_2 && aa < ANTI_ALIASING_COUNT) {
+        const int count = 2 << (aa - ANTI_ALIASING_MSAA_2);
 #if !defined(SDL_PLATFORM_EMSCRIPTEN)
-        if (pGpu->bDepthSampler && SDL_GPUTextureSupportsSampleCount(pGpu->pDevice, pGpu->ColorFormat, SDL_GPU_SAMPLECOUNT_4) &&
-            SDL_GPUTextureSupportsSampleCount(pGpu->pDevice, pGpu->DepthFormat, SDL_GPU_SAMPLECOUNT_4))
-            pGpu->Samples = SDL_GPU_SAMPLECOUNT_4;
+        static constexpr SDL_GPUSampleCount modes[] = { SDL_GPU_SAMPLECOUNT_2, SDL_GPU_SAMPLECOUNT_4, SDL_GPU_SAMPLECOUNT_8 };
+        const SDL_GPUSampleCount samples = modes[aa - ANTI_ALIASING_MSAA_2];
+        if (pGpu->bDepthSampler && SDL_GPUTextureSupportsSampleCount(pGpu->pDevice, pGpu->ColorFormat, samples) &&
+            SDL_GPUTextureSupportsSampleCount(pGpu->pDevice, pGpu->DepthFormat, samples))
+            pGpu->Samples = samples;
 #endif
         if (pGpu->Samples == SDL_GPU_SAMPLECOUNT_1)
-            SDL_Log("4x MSAA unavailable, anti-aliasing off");
+            SDL_Log("%dx MSAA unavailable, anti-aliasing off", count);
+        else
+            SDL_Log("%dx MSAA enabled", count);
     }
     if (!CreateTargets(pGpu)) {
         if (pGpu->Samples == SDL_GPU_SAMPLECOUNT_1)
             return false;
-        SDL_Log("4x MSAA allocation failed, anti-aliasing off");
+        SDL_Log("MSAA allocation failed, anti-aliasing off");
         pGpu->Samples = SDL_GPU_SAMPLECOUNT_1;
         if (!CreateTargets(pGpu))
             return false;
@@ -1065,7 +1083,7 @@ static void BlitPicture(SGpuSDL *pGpu, SDL_GPUTexture *pDestination, uint32 lWid
     const float movieAspect = s_lMovieTextureWidth == 1280 && s_lMovieTextureHeight == 720 ? ASPECT_16_9 : ASPECT_4_3;
     if (bMovie && Settings().bFillMovies && lWidth && lHeight) {
         const float aspect = static_cast<float>(s_lMovieTextureWidth) / s_lMovieTextureHeight;
-        MovieFillRect(Blit.source, aspect, s_movieMatte, lWidth, lHeight);
+        MovieFillRect(Blit.source, aspect, s_movieBorders, lWidth, lHeight);
         Blit.destination.w = lWidth;
         Blit.destination.h = lHeight;
     } else {

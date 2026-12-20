@@ -30,10 +30,10 @@ bool ShadowMeshBuild(SDrawListSDL *pList, SMeshSDL *pMesh)
         pVertices = static_cast<SDrawVertexSDL *>(SDL_malloc(Decoded.Used.lNrVertices * sizeof(SDrawVertexSDL)));
         for (uint32 i = 0; i != Decoded.Used.lNrVertices; i++)
             ConvertShadowVertex(&pVertices[i], &Decoded.pVertices[i]);
-        bUploaded = MeshQueueUpload(pList, SDL_GPU_BUFFERUSAGE_VERTEX, pVertices, Decoded.Used.lNrVertices * sizeof(SDrawVertexSDL), &pMesh->pVertexBuffer) &&
-            MeshQueueUpload(pList, SDL_GPU_BUFFERUSAGE_INDEX, Decoded.pIndices, Decoded.Used.lNrIndices * sizeof(uint16), &pMesh->pIndexBuffer);
+        bUploaded = pMesh->upload(pList, pVertices, Decoded.Used.lNrVertices, Decoded.pIndices, Decoded.Used.lNrIndices);
     }
     if (bUploaded) {
+        SDL_free(pMesh->pSubMeshes);
         pMesh->pSubMeshes = static_cast<SPrimDecodeSubMesh *>(SDL_calloc(1, sizeof(SPrimDecodeSubMesh)));
         pMesh->pSubMeshes->lType = SHADOWDECODE_PRIM_TYPE;
         pMesh->pSubMeshes->lNrVertices = Decoded.Used.lNrVertices;

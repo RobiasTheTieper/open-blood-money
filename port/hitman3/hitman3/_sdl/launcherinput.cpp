@@ -428,7 +428,7 @@ void StopCapture()
 }
 
 // While a binding waits for input, the input goes to the binding, not to
-// ImGui's keyboard or gamepad navigation. A mouse click cancels the wait.
+// ImGui's keyboard or gamepad navigation. Left and right clicks cancel standard key capture.
 bool CaptureEvent(const SDL_Event &Event)
 {
     if (s_Launcher.lCaptureSlot == CAPTURE_NONE)
@@ -496,6 +496,8 @@ bool CaptureEvent(const SDL_Event &Event)
     case SDL_EVENT_GAMEPAD_BUTTON_UP:
         return true;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (s_Launcher.lCaptureSlot != CAPTURE_GAMEPAD && SettingsBindingKey(Event) != SDL_SCANCODE_UNKNOWN)
+            BindKey(lAction, s_Launcher.lCaptureSlot, SettingsBindingKey(Event));
         StopCapture();
         return true;
     default:

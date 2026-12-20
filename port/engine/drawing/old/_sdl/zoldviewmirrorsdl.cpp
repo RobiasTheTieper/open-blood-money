@@ -245,8 +245,8 @@ void ZOldViewSDL::DrawMirrorSurface(ZGeomViewEntry *pMirrorGeomViewEntry, ZCamer
             const SPrimDecodeSubMesh *pSubMesh = &pMesh->pSubMeshes[i];
             if (pSubMesh->lFlags & PRIMDECODE_HIDDEN || !pSubMesh->lNrIndices)
                 continue;
-            DrawListAddMesh(pList, &State, 0, DRAW_SAMPLER_POINT_CLAMP, lUniforms, 0, pMesh->pVertexBuffer, pMesh->pIndexBuffer, true,
-                pSubMesh->lFirstIndex, pSubMesh->lNrIndices, pSubMesh->lFirstVertex);
+            DrawListAddMesh(pList, &State, 0, DRAW_SAMPLER_POINT_CLAMP, lUniforms, 0, pMesh->vertices.buffer, pMesh->indices.buffer, true,
+                pMesh->indices.first + pSubMesh->lFirstIndex, pSubMesh->lNrIndices, pMesh->vertices.first + pSubMesh->lFirstVertex);
         }
     }
 }

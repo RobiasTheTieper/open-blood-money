@@ -226,7 +226,7 @@ static void PrintHelp()
         "  --texture-pack <path>        --width <px>\n"
         "  --hd-fonts <path>            Use the Xbox 360 demo for menu and HUD fonts\n"
         "  --height <px>                --window-mode <mode>       --fps <30..240|display>\n"
-        "  --scale <0.5..4>             --ao <0..100>              --aa <off|fxaa|msaa|ssaa>\n"
+        "  --scale <0.5..4>             --ao <0..100>              --aa <off|fxaa|msaa2|msaa|msaa8|ssaa>\n"
         "  --vsync <0|1|on|off>         --fov <60..120>            --brightness <50..150>\n"
         "  --skip-intros\n"
         "\n"

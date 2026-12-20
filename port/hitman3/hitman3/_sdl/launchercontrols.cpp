@@ -169,8 +169,8 @@ static int32 BindingRowCells(int32 lId, const char *pszLabel, const char *pszHel
             bStick ? "" : ", controller ", bStick ? "" : (pszPad ? pszPad : "none"));
         SDL_snprintf(s_aszHelp[lId], sizeof(s_aszHelp[lId]), "%s%s%s %s", pszHelpTail ? pszHelpTail : "", pszHelpTail && pszHelpTail[0] ? " " : "",
             szBound,
-            bStick ? "Left and Right choose the key or the alternate, Enter rebinds it, Delete clears it."
-                   : "Left and Right choose the column, Enter rebinds it, Delete or Triangle / Y clears it.");
+            bStick ? "Choose a slot with Left or Right. Enter binds a key or Mouse 3, 4 or 5. Delete clears it."
+                   : "Left and Right choose the column. Enter binds a key, Mouse 3, 4 or 5, or a pad button. Delete or Triangle / Y clears it.");
     }
     SRow Row = BeginRow(SentenceCase(pszLabel), s_aszHelp[lId], SettingRowHeight(), SettingFontSize(), true);
     const int32 lFirst = bKeyboard ? CAPTURE_KEY_PRIMARY : CAPTURE_GAMEPAD;

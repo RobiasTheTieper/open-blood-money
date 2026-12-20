@@ -13,6 +13,12 @@
 
 struct SModJson;
 
+// SDL reserves scancodes 400-500 for dynamic keys. Keep mouse bindings in
+// the same slots as keys so remapping, prompts and mod bindings agree.
+constexpr SDL_Scancode KEY_MOUSE_MIDDLE = SDL_SCANCODE_RESERVED;
+constexpr SDL_Scancode KEY_MOUSE_X1 = static_cast<SDL_Scancode>(SDL_SCANCODE_RESERVED + 1);
+constexpr SDL_Scancode KEY_MOUSE_X2 = static_cast<SDL_Scancode>(SDL_SCANCODE_RESERVED + 2);
+
 enum {
     SETTINGS_PATH_MAX = 1024,
     SETTINGS_KEYS_PER_ACTION = 2
@@ -80,8 +86,10 @@ enum EAntiAliasingSDL {
     ANTI_ALIASING_OFF = 0,
     ANTI_ALIASING_FXAA = 1,
     ANTI_ALIASING_SSAA = 2,
-    ANTI_ALIASING_MSAA = 3,
-    ANTI_ALIASING_COUNT = 4
+    ANTI_ALIASING_MSAA_2 = 3,
+    ANTI_ALIASING_MSAA = 4,
+    ANTI_ALIASING_MSAA_8 = 5,
+    ANTI_ALIASING_COUNT = 6
 };
 
 // pc_layout: the PC version's HUD and menu layout (docs/guide/enhancements.md#pc-hud-and-menu-layout).
@@ -392,7 +400,7 @@ struct SSettingsSDL {
     int32 lMusicVolume;
     int32 lAmbienceVolume;
     int32 lMoviesVolume;
-    // The game's Subtitles option (audio.subtitles), off as in the game; one
+    // The game's Subtitles option (audio.subtitles), on by default; one
     // setting for every profile.
     bool bSubtitles;
     int32 lShadowDetail;
@@ -534,6 +542,7 @@ bool SettingsSave();
 bool SettingsMoveConfig(const char *pszDirectory);
 
 bool SettingsIsDefaultKey(int32 action, SDL_Scancode key);
+SDL_Scancode SettingsBindingKey(const SDL_Event &event);
 bool SettingsActionMatchesKey(int32 lAction, SDL_Scancode Key);
 bool SettingsActionMatchesGamepad(int32 lAction, int32 lBind);
 // "display" or a number of frames per second, clamped to 30 to FRAME_RATE_MAX.
