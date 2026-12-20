@@ -175,10 +175,10 @@ static void TestCharacterState() {
 }
 
 static void TestBloodEffects() {
-    const float dock[] = {-1000.0f, -4000.0f, -2900.0f};
-    const float railing[] = {-1000.0f, -3935.969f, -2900.0f};
-    const float seam[] = {-1000.0f, -4001.0f, -2900.0f};
-    const float wall[] = {-997.0f, -4000.0f, -2900.0f};
+    const float dock[] = { -1000.0f, -4000.0f, -2900.0f };
+    const float railing[] = { -1000.0f, -3935.969f, -2900.0f };
+    const float seam[] = { -1000.0f, -4001.0f, -2900.0f };
+    const float wall[] = { -997.0f, -4000.0f, -2900.0f };
     CHECK(BloodProjectionOnSurface(dock, dock, BloodSplatterDepth));
     CHECK(BloodProjectionOnSurface(dock, seam, BloodSplatterDepth));
     CHECK(!BloodProjectionOnSurface(dock, railing, BloodSplatterDepth));

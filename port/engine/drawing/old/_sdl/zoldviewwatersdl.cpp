@@ -949,7 +949,8 @@ uint32 ZOldViewSDL::DrawWaterPc(const ZSortEntry *pDrawEntries, uint32 lNrWater)
         if (WaterTrace() && lFrame % 100 == 0)
             SDL_Log("water: frame %u group %u: sub-list %s (%u entries), reflection %s", lFrame, lGroup,
                 lGroup && pSlot->lFrame == lFrame ? "recorded" : "none", lGroup && pSlot->lFrame == lFrame ? pSlot->lNrEntries : 0,
-                reused ? "reused" : pReflection ? "drawn" : "none");
+                reused ? "reused" : pReflection ? "drawn"
+                                                : "none");
         for (uint32 j = i; j != lNrWater; j++) {
             if (WaterGroupOf(&pDrawEntries[j]) == lGroup)
                 DrawWaterPatchPc(&pDrawEntries[j], pReflection);
