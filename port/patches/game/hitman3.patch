@@ -887,8 +887,9 @@
      static ZMSG g_msgHitmanAboutToDie;
 --- a/hitman3/characters/zhitman3actions.cpp
 +++ b/hitman3/characters/zhitman3actions.cpp
-@@ -1,4 +1,8 @@
+@@ -1,4 +1,9 @@
  #include "openblood/replaceable.h"
++#include "engine/eventsbase/checkvisible.h"
 +#include "openblood/elevatortiming.h"
 +#include "openblood/frameclock.h"
 +#include "openblood/scriptrandom.h"
@@ -896,7 +897,7 @@
  #include "hitman3/characters/zhitman3actions.h"
  #include "hitman3/characters/zhitman3.h"
  #include "hitman3/characters/zhitman3movement.h"
-@@ -195,7 +199,7 @@
+@@ -195,7 +200,7 @@
  // 0x00334334: ZHitmanActionChangeClothesFromBody::CallBack (1028 bytes)
  bool ZHitmanActionChangeClothesFromBody::CallBack() {
      if (m_nCounter == 0) {
@@ -905,7 +906,7 @@
              m_pHitman->EnableControls();
              return false;
          }
-@@ -206,17 +210,18 @@
+@@ -206,17 +211,18 @@
              CreateNewClothBundle(m_pHitman);
              memset(AccessoryGeoms, 0, sizeof(AccessoryGeoms));
              if (m_pActor->ChkEvents()) {
@@ -927,7 +928,7 @@
                                  pAttach->Detach();
                                  AccessoryGeoms[iAccessoryGeomCount].rGeom = pAttach->GetGeomToAttachRef();
                                  AccessoryGeoms[iAccessoryGeomCount].iBoneId = pAttach->GetBoneID();
-@@ -299,11 +304,7 @@
+@@ -299,11 +305,7 @@
  
  // 0x0033496c: ZHitmanActionChangeClothesFromBundle::CallBack (292 bytes)
  bool ZHitmanActionChangeClothesFromBundle::CallBack() {
@@ -940,7 +941,7 @@
          m_pHitman->EnableControls();
          return false;
      }
-@@ -428,7 +429,9 @@
+@@ -428,7 +430,9 @@
      m_fAnimPrc = 0.0f;
      m_iNrFrames = m_pAnimThrowTighten->m_Frames - 1;
      m_fTimeThrowStart = fTime;
@@ -951,7 +952,7 @@
      m_fTimeThrow = fTime;
      if (!m_bLeftHandThrow) {
          m_pItem = m_pHitman->GetRHandItem();
-@@ -612,5 +615,8 @@
+@@ -612,5 +616,8 @@
                  v3copy(vel.m_vPos, v0);
                  vreset(vel.m_vOldPos);
 -                pEvent->Call(ZEventBase::ROUTCASE_Command, &vel, g_pEngineData->RegisterZMsg("SetVelocity", 0, 0, 0));
@@ -961,7 +962,7 @@
 +                    pEvent->Call(ZEventBase::ROUTCASE_Command, &vel, g_pEngineData->RegisterZMsg("SetVelocity", 0, 0, 0));
                  Material[0] = m_pItem->GetItemTemplate()->GetMaterial();
                  pEvent->Call(ZEventBase::ROUTCASE_Command, Material, g_pEngineData->RegisterZMsg("SetMaterial", 0, 0, 0));
-@@ -778,8 +784,14 @@
+@@ -778,8 +785,14 @@
              return false;
          }
      } else {
@@ -978,7 +979,33 @@
              if (bDone || fPercent >= 1.0f) {
                  fPercent = 0.0f;
                  m_fTimePickLockStartLoop = g_pSysInterface->FrameTime;
-@@ -3314,12 +3326,8 @@
+@@ -2749,6 +2762,25 @@
+ 
+ // 0x0033d09c: ZHitmanActionPickupItem::CallBack (308 bytes)
+ bool ZHitmanActionPickupItem::CallBack() {
++    // A disarm can put the same gun in inventory after ControlPickup
++    // approved this pickup but before the animation reaches the item.
++    ZHM3ItemTemplateWeapon *weapon = ZHM3ItemTool::GetHM3ItemTemplateWeapon(m_pItem);
++    if (weapon && !m_pItem->GetItemOwner() && IsGeomType<ZHitman3>(m_pActor) &&
++        weapon->CanHaveMagazines() && !IsGeomType<ZHM3ItemTemplateBomb>(weapon)) {
++        ZHitman3 *hitman = static_cast<ZHitman3 *>(m_pActor);
++        EHM3ItemType type = weapon->GetHM3ItemType();
++        if (type != eHM3NoType && !hitman->IsDualWeaponPickup(m_pItem)) {
++            ZItem *owned = hitman->GetItemInInventory(type);
++            if (owned && owned != m_pItem && IsGeomType<ZHM3ItemWeapon>(owned)) {
++                hitman->TransferAmmoFromPickupableWeapon(m_pItem, owned);
++                ZCheckVisible::m_pCheckVisible->RemoveSeeableItem(m_pItem);
++                m_pItem->EnablePickup(false);
++                m_pItem->MakeInactive();
++                m_pItem->Hide(true);
++                return false;
++            }
++        }
++    }
+     ZActionPickupItem::CallBack();
+     ZItem *pItem = m_pItem;
+     ZItem *pHandItem;
+@@ -3314,12 +3346,8 @@
      : ZHitmanAction(lActionId) {
      m_pHitman = static_cast<ZHitman3 *>(pActor);
      m_pHatch = pHatch;
@@ -993,7 +1020,7 @@
  }
  
  // 0x0033eddc: ZHitmanActionClimbHatch::Execute (660 bytes)
-@@ -3346,9 +3354,11 @@
+@@ -3346,9 +3374,11 @@
      vscalar(v, 10.0f);
      vadd(v0, v);
      m_pHitman->SetForcedMatPos(m0, v0);
@@ -1008,7 +1035,7 @@
      }
      m_pBoneAnim = m_pHitman->ActivateAnimSegment(m_pAnimClimbHatch, ANIMCON_StopMatching, 0.0f, m_pAnimClimbHatch->m_Frames - 1, 1.0f);
      return true;
-@@ -3356,13 +3366,8 @@
+@@ -3356,13 +3386,8 @@
  
  // 0x0033f070: ZHitmanActionClimbHatch::Update (328 bytes)
  bool ZHitmanActionClimbHatch::Update() {
@@ -1024,7 +1051,7 @@
      V3 v0;
      V3 v1;
      vset(v0, 0.0f, 0.0f, 0.0f);
-@@ -3381,13 +3386,20 @@
+@@ -3381,13 +3406,20 @@
  // 0x0033f1c8: ZHitmanActionClimbHatch::CallBack (8 bytes)
  bool ZHitmanActionClimbHatch::CallBack() { return false; }
  
@@ -1048,7 +1075,7 @@
      m_pHitman->CameraControl()->PopCameraMode(ZHM3Camera::eNoCamera);
      m_pHitman->EnableCollision();
      m_pHitman->EnableControls();
-@@ -3461,13 +3473,16 @@
+@@ -3461,13 +3493,16 @@
      createmat(mHM, vv, vUp);
      zmath::vset(&m0[3], 0.0f, 1.0f, 0.0f);
      mmmul(mHM, m0);
@@ -1067,7 +1094,7 @@
          vsub(m_vCamOffset, v1, v0);
          return;
      }
-@@ -5209,7 +5224,7 @@
+@@ -5209,7 +5244,7 @@
      if (!pWeapon) {
          return false;
      }
