@@ -368,7 +368,7 @@
       "ZOSD::DrawBufferViewUpdate": {
         "port": "port/hitman3/gui/_sdl/osdoverridesdl.cpp",
         "source_hash": "97bd5bc3585b33b1",
-        "port_hash": "2e6706ed0db43373"
+        "port_hash": "90ae8a39419600b0"
       },
       "ZOSD::UpdateDisguiseBar": {
         "port": "port/hitman3/gui/_sdl/osdmetersoverridesdl.cpp",

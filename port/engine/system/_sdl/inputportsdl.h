@@ -121,7 +121,8 @@ enum EInputModernRequest {
 uint32 InputModernTakeRequests();
 // The PS2 slot whose bound button does the given PS2 button's job under the modern
 // layout (the action, such as "DropItem", may be 0), or -1 where the plain mapping
-// applies: menus, cut sequences, or the layout off.
+// applies: menus (except for the HUD's drop, pickup and action buttons), cut
+// sequences, or the layout off.
 int32 InputModernPromptSlot(int32 lButton, const char *pszAction);
 // The PC version's extra movie skip key (Video.DropVideo, hold(kb,esc)).
 bool InputVideoSkipKey();

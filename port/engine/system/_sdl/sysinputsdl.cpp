@@ -675,7 +675,11 @@ int32 InputModernPromptSlot(int32 lButton, const char *pszAction)
     if (!pHitman || !pGui || pHitman->IsDead() || pHitman->IsInCutsequence())
         return -1;
     const sUIState &UI = pGui->GetUIState();
-    const bool bLists = UI.bInventoryOpen || UI.bActionMenuOpen || UI.bPickupOpen || UI.bContainerMenuOpen;
+    // The HUD's drop, pickup and action buttons stay on screen under a hint or
+    // a menu and name the gameplay buttons, as they do once it closes.
+    const bool hud = pszAction &&
+        (!SDL_strcmp(pszAction, "DropItem") || !SDL_strcmp(pszAction, "PickupMenuOpen") || !SDL_strcmp(pszAction, "ActionMenuOpen"));
+    const bool bLists = hud || UI.bInventoryOpen || UI.bActionMenuOpen || UI.bPickupOpen || UI.bContainerMenuOpen;
     if (UI.bMapOpen && !bLists) {
         // The map keeps its plain buttons; B and View close it as well.
         if (lButton == PAD_TRIANGLE)

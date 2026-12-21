@@ -229,19 +229,31 @@ struct SActionPrompt {
     {
         return glyph || (!text && label->pszKeyAction && PcDataActive() && g_pGameData);
     }
+
+    // The port draws its own icon or key name (PortDrawKeyLabel), rather
+    // than the PC version's key cap or the scene's button picture.
+    bool PortLabel() const
+    {
+        if (UseIcon())
+            return true;
+        if (!text || !*text)
+            return false;
+        return !(PortPcLayout() && InputKeyboardPrompts() && label->pCapText && label->pCapTextOutline);
+    }
 };
 
 // The 360 uses a 10% title-safe inset at 1280x720. With a 32-unit
 // button, the three centres are (144,82), (198,136) and (144,190).
 // Work in HUD coordinates so UI scale still controls the buttons. Keep
-// the group near the left edge on ultrawide displays.
+// the group near the left edge on ultrawide displays. Key names take the
+// same places as the pad's icons.
 enum class ActionRow { Drop,
     Pickup,
     Action };
 
 static SDL_FPoint ActionRowOffset(const SActionPrompt &prompt, ActionRow row, float x, float y)
 {
-    if (!prompt.UseIcon())
+    if (!prompt.PortLabel())
         return {};
     float width, height;
     PortPcHudResolution(&width, &height);
@@ -330,21 +342,24 @@ static bool PortDrawKeyLabel(ZActionMenuFade *pMenu, ZDrawBuffer *pDrawBuffer, Z
             *pfWidth = 0.0f;
         return true;
     }
-    // The button picture's top is p0; the text beside it (the menu entries,
-    // UpdateAllEntryPos, and the drop display's name) starts 12 lower, so the key
-    // name goes on that line.
+    // GetWidth is the wrap width; measure the text as FormatText does, in font
+    // units scaled by the window system's background scale.
+    ZWINDOWS *pSystem = static_cast<ZWINDOWS *>(ZGEOM::RefToPtr(CComRead(g_pEngineData->GetSceneCom(), "rWindows")));
+    const float fScale = pSystem && pSystem->GetBgScale() > 0.0f ? pSystem->GetBgScale() : 1.0f;
+    const float width = pLabel->pKeyText->GetStringWidth(pLabel->szKeyText, -1) / fScale;
+    // The key name is centred where the icon would be (the cap's centre, 9
+    // across), on the line the text beside it uses (the menu entries,
+    // UpdateAllEntryPos, and the drop display's name, 12 below the picture's
+    // top), so it sits in the middle of the button's place.
+    const float left = p0[0] + 9.0f - width * 0.5f;
     V3 p1;
-    zmath::vset(p1, p0[0], p0[1] + 12.0f, 0.0f);
+    zmath::vset(p1, left, p0[1] + 12.0f, 0.0f);
     pLabel->pKeyText->Draw(pDrawBuffer, pCameraSpace, m0, p1);
-    zmath::vset(p1, p0[0] + 1.0f, p0[1] + 13.0f, 0.0f);
+    zmath::vset(p1, left + 1.0f, p0[1] + 13.0f, 0.0f);
     pLabel->pKeyTextOutline->Draw(pDrawBuffer, pCameraSpace, m0, p1);
-    if (pfWidth) {
-        // GetWidth is the wrap width; measure the text as FormatText does, in font
-        // units scaled by the window system's background scale.
-        ZWINDOWS *pSystem = static_cast<ZWINDOWS *>(ZGEOM::RefToPtr(CComRead(g_pEngineData->GetSceneCom(), "rWindows")));
-        float fScale = pSystem && pSystem->GetBgScale() > 0.0f ? pSystem->GetBgScale() : 1.0f;
-        *pfWidth = pLabel->pKeyText->GetStringWidth(pLabel->szKeyText, -1) / fScale;
-    }
+    // Its right edge from p0: a long name ("[SPACE]") moves the entries right.
+    if (pfWidth)
+        *pfWidth = 9.0f + width * 0.5f;
     return true;
 }
 

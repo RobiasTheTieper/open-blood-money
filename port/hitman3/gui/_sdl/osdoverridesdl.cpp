@@ -140,6 +140,14 @@ bool ZOSD::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraS
         m_SpriteElementDisguise.fScale[1] = fFactor * m_OSDViewData.m_fPixelSizeY * 38.0f;
         m_SpriteElementCompass.fScale[0] = m_OSDViewData.m_fPixelSizeX * 65.0f;
         m_SpriteElementCompass.fScale[1] = m_OSDViewData.m_fPixelSizeY * 64.0f;
+        // Port: the compass texture repeats (its U scrolls) and its bar is in the
+        // bottom rows, so the filtered top edge took in half of the bar: a line
+        // 62 units above the compass, on screen once the compact canvas moved the
+        // compass down (InitElementPositions). Start the top half a texel in.
+        if (const int32 lHeight = m_paSpriteInfo[SI_COMPASS].lHeight) {
+            m_SpriteElementCompass.uv[5] = 0.5f / static_cast<float>(lHeight);
+            m_SpriteElementCompass.uv[7] = m_SpriteElementCompass.uv[5];
+        }
         m_SpriteElementCrosshairs.fScale[0] = m_OSDViewData.m_fPixelSizeX * 32.0f;
         m_SpriteElementCrosshairs.fScale[1] = m_OSDViewData.m_fPixelSizeY * 32.0f;
         SetHitpoints(-1);
