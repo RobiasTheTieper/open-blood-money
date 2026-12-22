@@ -12,6 +12,8 @@
 #include "engine/eventsbase/_sdl/decalvisiblepcsdl.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "external/j/jamout_hitman3/scriptc/headers/messages/decalvisible.h"
+#include "external/j/jamout_hitman3/scriptc/headers/messages/perception.h"
+#include "engine/mods/_sdl/modhooks.h"
 #include <SDL3/SDL.h>
 
 extern "C" int GetMessageBodySize(ZMSG msg);
@@ -311,6 +313,8 @@ void ScriptDeliverMessage(void (*pProcessMessage)(ScriptState *, ZMSG, void *), 
     const SScriptMessageLayout *pLayout = pData ? FindScriptMessageLayout(msg) : 0;
     if (!pLayout) {
         pProcessMessage(pSS, msg, pData);
+        if (msg == MSG_Perception && pData)
+            PortModOnPerception(pSS->m_rThis, pData);
         ScriptTraceMessage(msg);
         return;
     }

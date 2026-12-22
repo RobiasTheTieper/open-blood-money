@@ -64,6 +64,9 @@ void PortModOnPlayerDamaged(float fDamage, REF rSource);
 void PortModNoteDamageSource(REF rActor, REF rSource);
 void PortModOnActorDamaged(REF rActor, float fDamage, bool bByHitman);
 void PortModOnBodyFound(REF rBody, REF rFinder);
+// A person's script has handled a perception message (sPerception): what the
+// person saw or heard and how serious it is.
+void PortModOnPerception(REF rPerson, const void *pMessage);
 // 47 carried out a menu entry: eAction is its ZHM3ActionControl::EHM3Action, or
 // -1 with eActionType the ZAction's EActionType (a pickup, a change of clothes).
 void PortModOnActionPerformed(int32 eAction, int32 eActionType, REF rObject);

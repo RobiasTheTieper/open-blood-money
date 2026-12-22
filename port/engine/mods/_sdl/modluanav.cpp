@@ -146,6 +146,17 @@ static int LuaAiCanSee(lua_State *L)
     return 1;
 }
 
+static int LuaAiNoticed(lua_State *L)
+{
+    ZHM3Actor *pActor = NavActor(L, 1);
+    const SModNotice *pNotice = pActor ? ModNoticeOf(pActor->GetRef()) : 0;
+    if (pNotice)
+        ModPushNotice(L, *pNotice);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
 static int LuaAiGoTo(lua_State *L)
 {
     ZHM3Actor *pActor = NavActor(L, 1);
@@ -465,10 +476,11 @@ void PushRoom(lua_State *L, ZROOM *pRoom, const SModWorldZone *pZone)
         for (int i = 0; i < 3; ++i)
             vHalf[i] = pRoom->m_vGeometrySize[i];
     }
-    lua_createtable(L, 0, 4);
+    lua_createtable(L, 0, 5);
     SetIntegerField(L, "ref", static_cast<lua_Integer>(pRoom->GetRef()));
     SetStringField(L, "name", name);
     SetBoolField(L, "outside", pRoom->IsOutside());
+    SetIntegerField(L, "openings", pRoom->m_lNrExits);
     lua_createtable(L, 0, 6);
     SetNumberField(L, "x", vCen[0]);
     SetNumberField(L, "y", vCen[1]);

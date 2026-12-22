@@ -6,22 +6,23 @@ function M.start(level)
   M.level = level
 
   level.define({
+    -- The game's own briefing: a page for every objective, and what Diana says.
+    objectives = {
+      {
+        text = "Kill the manager", who = "Walter Greer", age = 57, height = "1.78 m", weight = "91 kg", hair = "Grey",
+        detail = "Greer runs a small freight company and keeps a second set of books. He works late, and he works alone.",
+      },
+      { text = "Leave through the gate", detail = "The gate of the yard is the only way out." },
+    },
     briefing = {
       title = "Night Shift",
-      place = "A yard behind the docks, 21:40",
       pages = {
-        {
-          text = "The manager keeps a second set of books, and somebody would like them to stay closed.\n\n"
-            .. "One guard walks the yard. He carries a pistol and is in no hurry.",
-          camera = { from = { 60, 240, -640 }, to = { 160, 200, -560 }, at = { 420, 90, 0 }, seconds = 9 },
-        },
-        {
-          title = "The Office",
-          text = "The door is the only way in. The window next to it is thin glass, and he likes to look out of it "
-            .. "when he hears something.",
-          camera = { from = { 560, 230, 60 }, to = { 520, 230, 120 }, at = { 420, 90, 440 }, seconds = 9 },
-        },
+        "The manager keeps a second set of books, and somebody would like them to stay closed. "
+          .. "One guard walks the yard. He carries a pistol and is in no hurry.",
+        "The door is the only way in. The window next to it is thin glass, and he likes to look out of it "
+          .. "when he hears something.",
       },
+      intel = { "Whoever opens the door is heard inside. The manager comes to look, and then he goes back to his desk." },
     },
     results = {
       newspaper = function(result)

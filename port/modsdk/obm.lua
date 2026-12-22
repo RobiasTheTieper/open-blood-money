@@ -360,6 +360,68 @@
 ---@field dest_y? number
 ---@field dest_z? number
 
+---@alias obm.NoticeReason
+---| "holding_gun"
+---| "holding_weapon"
+---| "attacking"
+---| "throwing"
+---| "trespassing"
+---| "climbing"
+---| "picking_lock"
+---| "keyhole"
+---| "sneaking"
+---| "running"
+---| "hiding"
+---| "changing_clothes"
+---| "dragging_body"
+---| "human_shield"
+---| "near_body"
+---| "frisk"
+---| "frisk_box"
+---| "access_denied"
+---| "wrong_clothes"
+---| "disguise"
+---| "cover_blown"
+---| "recognised"
+---| "notoriety"
+---| "seen"
+---| "body"
+---| "stripped_body"
+---| "blood"
+---| "gun_left"
+---| "weapon_left"
+---| "item_left"
+---| "broken_camera"
+---| "elevator_roof"
+---| "gunshot"
+---| "silenced_shot"
+---| "empty_gun"
+---| "bullet_impact"
+---| "explosion"
+---| "scream"
+---| "strangling"
+---| "throat_cut"
+---| "moaning"
+---| "footsteps"
+---| "distraction"
+---| "door"
+---| "call_for_help"
+---| "warned"
+---| "radio_body"
+---| "hurt"
+---| "pushed"
+
+---@class obm.Notice
+---@field reason obm.NoticeReason What the person reacts to.
+---@field sense "sight"|"hearing"|"touch"|"radio"
+---@field level "interesting"|"strange"|"suspicious"|"threatening"|"dangerous" How serious the person takes it.
+---@field distance number How far away it was.
+---@field age number Seconds since then.
+---@field x number Where it was.
+---@field y number
+---@field z number
+---@field source? obm.Ref What was seen or heard: 47, a body, an item.
+
 ---@class obm.AiObservation
 ---@field mesh integer Mesh handle in the current scene.
 ---@field variant integer
@@ -388,6 +450,7 @@
 ---@field ref obm.Ref
 ---@field name string
 ---@field outside boolean
+---@field openings integer Doorways, windows and other openings to other rooms. The rooms of menus have none.
 ---@field bounds obm.RoomBounds
 
 ---@class obm.CameraPose
@@ -661,14 +724,31 @@ function ScriptSelf:wait(seconds) end
 ---@field complete? obm.MissionHandler
 ---@field failed? obm.MissionHandler
 
----@class obm.MissionTargetDef
+---What the game's briefing and newspaper say of an objective in a standalone level.
+---@class obm.ObjectivePage
+---@field who? string The name over its page. Default: the target's name.
+---@field detail? string The text of its page. Default: the text of the briefing page that has the name in its title, or the objective.
+---@field photo? string A PNG, next to the mission file or in the mod. The briefing prints it 3:2 on a widescreen, or the middle of it.
+---@field age? string|integer
+---@field height? string
+---@field weight? string
+---@field hair? string
+---@field reward? integer Dollars. Default 200000 for a target, as in the campaign, and otherwise 0.
+---@field short? string What the newspaper goes on calling a target, such as the surname.
+---@field title? string What a target is to the newspaper, such as "hotel director".
+
+---@class obm.MissionObjectiveDef: obm.ObjectivePage
+---@field text? string The objective as the player reads it.
+---@field type? "target"|"retrieve"|"escape"|"dispose"|"protect"|"optional" The kind of page. Default: what the mission makes of it, or "retrieve".
+
+---@class obm.MissionTargetDef: obm.ObjectivePage
 ---@field name? string The name `obm.world.actors()` reports.
 ---@field actor? string|obm.Ref A different name or a scene path.
 ---@field objective? integer Default: its position in the list.
 ---@field text? string The objective as the player reads it. Default "Eliminate" and the name.
 ---@field on_killed? obm.MissionHandler
 
----@class obm.MissionExitDef
+---@class obm.MissionExitDef: obm.ObjectivePage
 ---@field objects? string|string[] The exits, names or paths.
 ---@field message? string|string[] What the exits' actions send, default "WorldExit" and "M01_ExitPlane".
 ---@field cutsequence? string The escape sequence to start.
@@ -679,7 +759,7 @@ function ScriptSelf:wait(seconds) end
 ---@field at? string An object; 47 coming within `radius` of it uses the exit.
 ---@field radius? number Default 150.
 
----@class obm.MissionOptionalDef
+---@class obm.MissionOptionalDef: obm.ObjectivePage
 ---@field type? "no_bodies_found"|"no_witnesses"|"suit_only"
 ---@field check? fun(mission: obm.Mission): boolean
 ---@field objective? integer Default: the exit objective + its position.
@@ -702,6 +782,7 @@ function ScriptSelf:wait(seconds) end
 ---@field seconds? number
 ---@field fov? number A factor on the field of view, default 1.
 
+---The game's briefing uses `text`, `title`, `image` and `voice`. The rest is for pages of your own.
 ---@class obm.BriefingPage
 ---@field text? string Blank lines separate paragraphs.
 ---@field title? string Default: the briefing's title.
@@ -714,21 +795,33 @@ function ScriptSelf:wait(seconds) end
 ---@field width? number The text's part of the screen's width, default 0.46.
 
 ---@class obm.Briefing
----@field pages obm.BriefingPage[]
+---@field pages? (string|obm.BriefingPage)[]
+---@field native? boolean False shows the pages over the level, in place of the game's own briefing.
+---@field intel? string[] Up to 8 texts that the player can buy during the mission, from the game's Briefing button.
 ---@field title? string Default: the level's title.
 ---@field place? string Where and when, such as "Boston, 14 November".
 ---@field objectives? boolean False leaves the list of objectives out of the last page.
 ---@field music? string A WAV that repeats under the pages and fades out after them.
 
+---@class obm.NewspaperArticle
+---@field headline? string
+---@field byline? string
+---@field text? string Blank lines separate paragraphs.
+
 ---@class obm.Newspaper
----@field name string
----@field headline string
+---@field name? string Default "The Daily Record".
+---@field headline? string Without a headline and a text, the game writes its own story from the rating, the statistics and `facts`.
 ---@field subhead? string
----@field text? string
+---@field text? string Blank lines separate paragraphs.
 ---@field date? string
 ---@field price? string
----@field image? string A PNG, next to the mission file or in the mod.
+---@field city? string Default: the level's title.
+---@field location? string The place in the game's story. Default: the level's title.
+---@field image? string A PNG, next to the mission file or in the mod. Default: the first target's `photo`.
 ---@field caption? string
+---@field facts? table<string,string|string[]> For the game's story: `hospital`, `police`, `innocents` and more.
+---@field articles? table<"Story"|"FillerShortA"|"FillerLongA"|"FillerLongB",obm.NewspaperArticle> The page's other stories. Default: the game's own.
+---@field page? string A PNG of the whole empty page, 1280 by 1850, with a name of its own.
 
 ---@class obm.MissionResult
 ---@field complete boolean
@@ -748,17 +841,18 @@ function ScriptSelf:wait(seconds) end
 ---@field optional? boolean
 
 ---@class obm.MissionResults
+---@field native? boolean False shows a results page over the level, in place of the game's own debriefing, newspaper and failure menu. So does `on_close`.
 ---@field delay? number Seconds the game runs on first, default 2.5, or 0.5 after 47's death.
 ---@field title? string Default: the level's title.
 ---@field text? string|fun(result:obm.MissionResult):string? A few words under the rating.
----@field image? string A PNG behind the results. By default the last moment of the mission shows through.
----@field newspaper? obm.Newspaper|fun(result:obm.MissionResult):obm.Newspaper? Shown first when the mission was completed.
+---@field image? string A PNG behind the results. Default: the level's picture, or on a page of your own the last moment of the mission.
+---@field newspaper? false|obm.Newspaper|fun(result:obm.MissionResult):obm.Newspaper|false|nil Shown when the mission was completed. The game's own has a default, and false leaves it out.
 ---@field on_close? fun(choice:"leave"|"restart"|"load", result:obm.MissionResult):boolean? Return false to do something else than what the player chose. A standalone mission then ends after `obm.mission.stay`'s time.
 
 ---@class obm.MissionDef
 ---@field targets? (string|obm.Ref|obm.MissionTargetDef)[] Up to 8 distinct targets.
----@field objectives? table<integer,string> What the objectives say, by their numbers. Needed for those that are neither a target nor the exit.
----@field briefing? string|obm.Briefing|obm.BriefingPage[] Shown before `on.start` runs, once in each launch, and again when the player asks for it.
+---@field objectives? table<integer,string|obm.MissionObjectiveDef> What the objectives say, by their numbers. Needed for those that are neither a target nor the exit.
+---@field briefing? string|obm.Briefing|(string|obm.BriefingPage)[]|false Shown before `on.start` runs, once in each launch, and again when the player asks for it. False starts the level without one.
 ---@field results? obm.MissionResults|false How a standalone mission ends. False leaves the results out.
 ---@field exit? obm.MissionExitDef|false False completes the mission when the last target dies.
 ---@field optional? obm.MissionOptionalDef[]
@@ -850,6 +944,7 @@ function Mission:exit_used(source) end
 ---| "player_damaged"
 ---| "actor_damaged"
 ---| "body_found"
+---| "noticed"
 ---| "alert_changed"
 ---| "disguise_changed"
 ---| "item_picked_up"
@@ -1128,6 +1223,7 @@ function obm.warn(text) end
 ---@overload fun(event: "player_damaged", fn: fun(damage: number, source: obm.Ref?), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "actor_damaged", fn: fun(actor: obm.Actor|obm.Ref, damage: number, source: obm.Ref?), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "body_found", fn: fun(body: obm.Actor|obm.Ref, finder: obm.Ref?), opts?: obm.ListenerOptions): obm.Subscription
+---@overload fun(event: "noticed", fn: fun(actor: obm.Actor|obm.Ref, what: obm.Notice), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "alert_changed", fn: fun(level: obm.SuspicionLevel, previous: obm.SuspicionLevel), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "disguise_changed", fn: fun(outfit: obm.Outfit), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "item_picked_up", fn: fun(item: obm.InventoryItem), opts?: obm.ListenerOptions): obm.Subscription
@@ -1194,6 +1290,7 @@ function obm.on(event, fn, opts) end
 ---@overload fun(event: "player_damaged", fn: fun(damage: number, source: obm.Ref?), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "actor_damaged", fn: fun(actor: obm.Actor|obm.Ref, damage: number, source: obm.Ref?), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "body_found", fn: fun(body: obm.Actor|obm.Ref, finder: obm.Ref?), opts?: obm.ListenerOptions): obm.Subscription
+---@overload fun(event: "noticed", fn: fun(actor: obm.Actor|obm.Ref, what: obm.Notice), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "alert_changed", fn: fun(level: obm.SuspicionLevel, previous: obm.SuspicionLevel), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "disguise_changed", fn: fun(outfit: obm.Outfit), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "item_picked_up", fn: fun(item: obm.InventoryItem), opts?: obm.ListenerOptions): obm.Subscription
@@ -2200,7 +2297,7 @@ function obm.player.fire() end
 function obm.player.push(ref) end
 
 -- @bind s_aControlFunctions LuaPlayerPlayAnim
----Plays one of 47's own animations, such as `/Hero_Generic/PushButtonLeft`, `/Hero_Generic/Pull_Lever` or `/Hero_Generic/Unlock_Door`. He stands still until it ends.
+---Plays one of 47's own animations, such as `/Hero_Generic/PushButtonLeft`, `/Hero_Generic/Pull_Lever` or `/Hero_Generic/Unlock_Door`, or an animation of a mod by its path, `animations/knock.anm`. He stands still until it ends.
 ---@param name string
 ---@param seconds? number How much of it to play from its start; all of it by default.
 ---@return boolean ok
@@ -2518,9 +2615,9 @@ function obm.ai.set_patrol(ref, points, speed, opts) end
 function obm.ai.clear_patrol(ref) end
 
 -- @bind s_aObmAiActorFunctions LuaAiPlayAnim
----Plays one of the person's animations (`obm.ai.anims`).
+---Plays one of the person's animations (`obm.ai.anims`), or an animation of a mod by its path, `animations/knock.anm`.
 ---@param ref obm.Ref
----@param name string
+---@param name string `animations/office.anm#knock` for one of several in a file.
 ---@param opts? obm.AnimOptions
 ---@return boolean ok
 ---@return string? error
@@ -2547,7 +2644,7 @@ function obm.ai.anim_info(ref, name) end
 function obm.ai.release(ref, name, sequence, unlock) end
 
 -- @bind s_aObmAiActorFunctions LuaAiAnims
----The animation names the person can play; nil for anything but a person.
+---The animation names the person can play, those of mods first; nil for anything but a person.
 ---@param ref obm.Ref
 ---@param filter? string Only names containing it, ignoring case.
 ---@return string[]?
@@ -2634,6 +2731,12 @@ function obm.ai.observe(ref) end
 ---@param target_ref obm.Ref
 ---@return boolean?
 function obm.ai.can_see(ref, target_ref) end
+
+-- @bind s_aNavAiFunctions LuaAiNoticed
+---The last thing the person reacted to and the game's reason for it, or nil when nothing has caught their attention.
+---@param ref obm.Ref
+---@return obm.Notice?
+function obm.ai.noticed(ref) end
 
 -- @bind s_aNavAiFunctions LuaAiGoTo
 ---Sends an awake actor to a point along the pathfinder; true when it got a path.
@@ -4174,6 +4277,7 @@ function obm.debug.is_open() end
 ---@field openings? boolean The openings between rooms, red while a door hides what is behind.
 ---@field nav? boolean Where people can walk; red where they cannot get to from 47's place.
 ---@field people? boolean What people are doing, their tension and the way they are walking.
+---@field sight? boolean How far and wide people and cameras see, colored by tension, and what each last noticed.
 ---@field xray? boolean Draw the lines over the walls.
 ---@field range? number How far from the camera to draw, 3000 by default.
 
@@ -4913,6 +5017,7 @@ function obm.debug.listeners(owner) end
 function obm.debug.profiler(sources) end
 
 -- @bind watcher Watch
+---Reloads an active mod when one of its scripts changes, and an animation when its `animations/*.anm` file does.
 ---@param enabled? boolean
 ---@return boolean
 function obm.debug.watch_files(enabled) end
@@ -5890,7 +5995,7 @@ function obm.ai.relations(initial) end
 function obm.mission.objectives(mission) end
 
 ---Pauses the game and shows a briefing. `obm.mission.define` does this for a mission with a `briefing`.
----@param def string|obm.Briefing|obm.BriefingPage[]
+---@param def string|obm.Briefing|(string|obm.BriefingPage)[]
 ---@param done? fun() Runs when the player has closed it.
 ---@param mission? obm.Mission Its objectives go on the last page.
 ---@param once? boolean Calls `done` at once when this launch has shown the level's briefing, as after Restart.

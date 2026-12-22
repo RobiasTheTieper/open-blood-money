@@ -622,6 +622,7 @@ void Rooms::open()
             moved[i][order[k]] = k;
             sorted.push_back(exits[order[k]]);
         }
+        tally("rooms that one room opens into", neighbours, 63);
         if (neighbours > 63)
             throw "room " + list[i].name + " opens into more than 63 rooms. Put some inside a larger room volume";
         exits.swap(sorted);

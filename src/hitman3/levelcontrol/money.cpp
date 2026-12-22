@@ -4,6 +4,7 @@
 #include "hitman3/levelcontrol/money.h"
 #include "hitman3/hitman3/hm3gamedata.h"
 #include "engine/system/minmaxoperator.h"
+#include "openblood/replaceable.h"
 
 // 0x00405818: ZMoneySystem::ZMoneySystem (28 bytes)
 ZMoneySystem::ZMoneySystem() {
@@ -11,7 +12,7 @@ ZMoneySystem::ZMoneySystem() {
 }
 
 // 0x00405834: ZMoneySystem::LoadSettings (112 bytes)
-void ZMoneySystem::LoadSettings() {
+OBM_FN void ZMoneySystem::LoadSettings() {
     ZMoneySystemXMLReader XMLReader(&m_sPrices);
     ZFilePath FilePath;
     FilePath.Clear();

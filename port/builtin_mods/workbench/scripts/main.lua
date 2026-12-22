@@ -30,6 +30,7 @@ local parts = {
   { "openings", "Openings (red: hidden by a door)" },
   { "nav", "Walkable floor (red: out of reach)" },
   { "people", "People and their paths" },
+  { "sight", "What people see and last noticed" },
   { "xray", "Through walls" },
 }
 local kinds = { "Spawn", "Interaction", "Patrol", "Meeting", "Object", "Trigger", "Objective" }

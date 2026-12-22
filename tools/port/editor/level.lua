@@ -78,7 +78,8 @@ do
     function level.keep(key, save, load) sbKeepers[key] = {save = save, load = load} end
 
     -- Adds to the mission what obm.mission.define takes: briefing, results,
-    -- objectives, optional, fail and on. Handlers in on join the level's own.
+    -- objectives, optional, targets, fail and on. Handlers in on join the level's
+    -- own, and a target adds its fields to the scene's target of that name.
     -- Call this while the script loads.
     function level.define(fields)
         for key, value in pairs(fields) do
@@ -93,6 +94,18 @@ do
                 end
             elseif key == "optional" and editorContract.def.optional then
                 for _, goal in ipairs(value) do table.insert(editorContract.def.optional, goal) end
+            elseif key == "targets" and editorContract.def.targets then
+                local targets = editorContract.def.targets
+                for _, more in ipairs(value) do
+                    if type(more) ~= "table" then more = {name = more} end
+                    local at = #targets + 1
+                    for i, own in ipairs(targets) do
+                        if (type(own) == "table" and own.name or own) == more.name then at = i end
+                    end
+                    local target = type(targets[at]) == "table" and targets[at] or {}
+                    for k, v in pairs(more) do target[k] = v end
+                    targets[at] = target
+                end
             elseif type(value) == "table" and type(editorContract.def[key]) == "table" and key ~= "briefing" then
                 for k, v in pairs(value) do editorContract.def[key][k] = v end
             else

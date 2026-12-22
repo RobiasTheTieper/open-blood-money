@@ -874,6 +874,9 @@ void ZLoader_Sequence_SDL::Finish()
         }
         WorldProgress(1.0f);
         static_cast<ZRenderSDL *>(g_pSysInterface->WindowFirst)->SetBackdrop(0, 1.0f);
+    } else if (ModWorldLevel() && g_pSysInterface->WindowFirst) {
+        // The level's briefing took the place of the picture it was prepared behind.
+        static_cast<ZRenderSDL *>(g_pSysInterface->WindowFirst)->SetBackdrop(0, 1.0f);
     }
     if (!m_bSuccess)
         return;

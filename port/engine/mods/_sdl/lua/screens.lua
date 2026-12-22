@@ -322,43 +322,6 @@ do
         return y + h * 0.055
     end
 
-    -- Names as the player should read them: "Night_Guard" is Night Guard.
-    local function readable(name)
-        return (tostring(name):gsub("_+", " "))
-    end
-
-    -- Every objective in order: its number, what to do and whether it is done.
-    local function objectives(m)
-        local out, seen = {}, {}
-        if not m then return out end
-        local def, done = m.def, m.objectives_done or {}
-        local texts = def.objectives or {}
-        local function add(n, text, optional)
-            if not n or seen[n] then return end
-            local entry = { number = n, text = texts[n] or text, done = done[n] == true, optional = optional or nil }
-            seen[n], out[#out + 1] = entry, entry
-        end
-        local entries = type(def.targets) == "table" and def.targets or { def.targets }
-        for i, target in ipairs(m.targets or {}) do
-            local entry = entries[i]
-            local text = type(entry) == "table" and entry.text
-            add(target.objective, text or "Eliminate " .. readable(target.name))
-        end
-        local exit = def.exit ~= false and (m.exit_objective or 1)
-        for n, text in pairs(texts) do
-            if n ~= exit then add(n, text) end
-        end
-        if exit then
-            add(exit, type(def.exit) == "table" and def.exit.text or "Escape")
-            for i, goal in ipairs(def.optional or {}) do
-                local names = { no_bodies_found = "No bodies found", no_witnesses = "No witnesses", suit_only = "Suit only" }
-                add(goal.objective or exit + i, goal.text or names[goal.type], true)
-            end
-        end
-        table.sort(out, function(a, b) return a.number < b.number end)
-        return out
-    end
-
     local function drawObjectives(page, x, y, width, h, alpha, list)
         local size = h * 0.03
         for _, goal in ipairs(list) do
@@ -530,6 +493,7 @@ do
         assert(type(def) == "table", "expected a briefing")
         local list = {}
         for i, page in ipairs(def.pages or def) do
+            if type(page) == "string" then page = { text = page } end
             check(page, "briefing page")
             list[i] = {
                 draw = drawText, label = page.label or def.place, title = page.title or def.title or info.title,
@@ -539,11 +503,11 @@ do
         end
         assert(#list > 0, "a briefing needs at least one page")
         -- What to do goes on the last page, unless a page asks for it.
-        list[#list].objectives = def.objectives ~= false and m and objectives(m) or nil
+        list[#list].objectives = def.objectives ~= false and m and missionOutline(m) or nil
         return list
     end
 
-    function obm.mission.objectives(m) return objectives(m) end
+    function obm.mission.objectives(m) return missionOutline(m) end
 
     function obm.mission.screen_open() return screen ~= nil end
 
@@ -572,31 +536,15 @@ do
     -- The mission's objectives as they stand, on the game's Briefing button.
     function obm.mission.show_objectives(m)
         local info = details()
-        show({ { draw = drawText, label = "Objectives", title = info.title, objectives = objectives(m) } }, { leave = "close", final = "Close" })
+        show({ { draw = drawText, label = "Objectives", title = info.title, objectives = missionOutline(m) } }, { leave = "close", final = "Close" })
     end
-
-    local REASONS = { hitmandied = "Agent 47 died." }
 
     function obm.mission.results(opts, m)
         opts = opts or {}
         assert(type(opts) == "table", "expected results options")
-        local complete, reason = not m or m.state == "complete", m and m.reason
-        local died = reason and reason:lower():find("/hitmandied", 1, true)
-        local stats = api.rating.live() or {}
-        local list = m and m.targets or {}
-        local down = 0
-        for _, target in ipairs(list) do
-            if target.dead then down = down + 1 end
-        end
-        if reason then
-            local key = reason:match("([^/]+)$")
-            reason = REASONS[key and key:lower() or ""] or not reason:find("/", 1, true) and reason or nil
-        end
-        local result = {
-            complete = complete, reason = reason, title = opts.title or details().title, text = opts.text,
-            rating = stats.rating or "N/A", time = mission.game_time(), stats = stats, targets = #list, targets_killed = down,
-            objectives = objectives(m), mission = m,
-        }
+        local died = m and m.reason and m.reason:lower():find("/hitmandied", 1, true)
+        local result = missionResult(m, opts, details())
+        local complete = result.complete
         -- A rating is for a mission that was finished; the text may depend on it.
         if type(result.text) == "function" then result.text = result.text(result) end
         local pages = {}

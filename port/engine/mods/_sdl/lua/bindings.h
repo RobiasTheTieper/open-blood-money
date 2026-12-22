@@ -16,7 +16,7 @@
 #define OBM_REG_s_aDynamicsFunctions { { "bone_link", LuaBoneLink }, { "components", LuaComponents }, { "contact_response", ContactResponse }, { "create_node", LuaCreateNode }, { "destroy_node", LuaDestroyNode }, { "reparent", LuaReparent }, { "rigid_component", RigidComponent }, { "rigid_motion", LuaRigidMotion }, { "sphere_cast", LuaSphereCast }, { 0, 0 } }
 #define OBM_REG_s_aJsonFunctions { { "decode", LuaJsonDecode }, { "encode", LuaJsonEncode }, { 0, 0 } }
 #define OBM_REG_s_aLocaleFunctions { { "get", LuaLocaleGet }, { "language", LuaLocaleLanguage }, { 0, 0 } }
-#define OBM_REG_s_aNavAiFunctions { { "alert", LuaAiAlert }, { "can_see", LuaAiCanSee }, { "go_to", LuaAiGoTo }, { "knock_out", LuaAiKnockOut }, { "state", LuaAiState }, { "stop", LuaAiStop }, { 0, 0 } }
+#define OBM_REG_s_aNavAiFunctions { { "alert", LuaAiAlert }, { "can_see", LuaAiCanSee }, { "go_to", LuaAiGoTo }, { "knock_out", LuaAiKnockOut }, { "noticed", LuaAiNoticed }, { "state", LuaAiState }, { "stop", LuaAiStop }, { 0, 0 } }
 #define OBM_REG_s_aNavWorldFunctions { { "actors_near", LuaWorldActorsNear }, { "ground_height", LuaWorldGroundHeight }, { "nav_gate", LuaNavGate }, { "nav_obstacle", LuaNavBlock }, { "path", LuaWorldPath }, { "room_at", LuaWorldRoomAt }, { "rooms", LuaWorldRooms }, { 0, 0 } }
 #define OBM_REG_s_aObmActionsFunctions { { "clear", LuaActionsClear }, { "register", LuaActionsRegister }, { "set_enabled", LuaActionsEnable }, { "unregister", LuaActionsUnregister }, { 0, 0 } }
 #define OBM_REG_s_aObmAiActorFunctions { { "anim_info", LuaAiAnimInfo }, { "anims", LuaAiAnims }, { "clip", LuaAnimationClip }, { "observe", LuaAiObserve }, { "play_anim", LuaAiPlayAnim }, { "release", LuaAiRelease }, { 0, 0 } }

@@ -11,9 +11,13 @@ struct _ScriptState;
 const char *ModWorldResource(const char *path, char *out, size_t capacity);
 const uint8 *ModWorldMember(IOLegacyFilesystem_t *archive, const char *path, size_t *size);
 void ModWorldRelease();
+uint8 *ModWorldReadMember(IOLegacyFilesystem_t *source, const char *path, const char *ext, size_t *size);
 // The list of a scene's doors starts anew: ending a scene frees its events
 // without their destructors.
 void ModWorldForgetDoors();
+// Whether the level being played is a standalone one, and whether its own scene
+// is open: not the briefing, debriefing or newspaper around it.
+bool ModWorldLevel();
 bool ModWorldActive();
 bool ModWorldActorIdle(const _ScriptState *state);
 bool ModWorldPrepare();
@@ -39,7 +43,10 @@ void ModWorldStay(float seconds);
 void ModWorldFrame();
 
 // Reserved action binding that uses the game's action menu and control scheme.
-enum { MOD_ACTION_MENU = -2, MOD_WORLD_OFFERS = 8 };
+enum {
+    MOD_ACTION_MENU = -2,
+    MOD_WORLD_OFFERS = 8
+};
 struct SModWorldOffer {
     int slot;
     const char *label;

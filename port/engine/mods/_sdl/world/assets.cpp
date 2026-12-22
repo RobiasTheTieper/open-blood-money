@@ -9,68 +9,77 @@ void appearance(Node *n, Appearance ref)
     put(n->props, 81, ref.handle);
     put(n->props, 88, ref.variant);
 }
+Textures::Textures(const Host &host, const string &mission) : tex(resource(host, "TEX", mission), true)
+{
+    Bytes list = tex.get(at(tex.data, 0));
+    for (size_t i = 0; i < at(list, 0); i++) {
+        auto id = at(list, 4 + i * 4);
+        handles += word(id);
+        used.insert(half(tex.get(id), 64));
+    }
+}
+uint32 Textures::reserve()
+{
+    while (used.count(next))
+        ++next;
+    check(next < 2048, "more than 2,047 textures");
+    tally("texture numbers", next, 2047);
+    return next++;
+}
+void Textures::add(Material &mat)
+{
+    Subject subject("material", mat.name.c_str());
+    mat.id = reserve();
+    uint32 w = 8, h = 8;
+    Bytes pixels;
+    if (mat.png) {
+        check(ModGlbPngSizeAllowed(mat.png, mat.pngSize, &w, &h), "expected embedded PNG texture");
+        SDL_Surface *src = SDL_LoadPNG_IO(SDL_IOFromConstMem(mat.png, mat.pngSize), true);
+        std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> rgba(
+            src ? SDL_ConvertSurface(src, SDL_PIXELFORMAT_RGBA32) : nullptr, SDL_DestroySurface);
+        SDL_DestroySurface(src);
+        check(rgba && rgba->w == int(w) && rgba->h == int(h), "cannot decode PNG");
+        pixels.reserve(size_t(w) * h * 4);
+        for (uint32 y = 0; y < h; y++)
+            pixels.append(static_cast<char *>(rgba->pixels) + size_t(y) * rgba->pitch, w * 4);
+    } else
+        pixels = Bytes(256, char(255));
+    total += pixels.size();
+    tally("MiB of standard textures", (total + (1 << 20) - 1) >> 20, 192);
+    check(total <= 192 * 1024 * 1024, "textures take more than 192 MiB uncompressed. Use smaller images or high-detail surfaces");
+    define(mat.id, w, h, pixels, std::max(1u, mat.surface));
+}
+void Textures::define(uint32 id, uint32 w, uint32 h, const Bytes &pixels, uint32 surface)
+{
+    Bytes pctx = "PCTX" + word(3) + u16(w) + u16(h) + word(1) + zeros(16) + word(128) + word(pixels.size()) + zeros(88) + pixels;
+    uint32 handle = tex.add(pctx);
+    Bytes name = "world" + decimal(id);
+    name.resize(24);
+    handles += word(tex.add(u16(w) + u16(h) + zeros(16) + name + word(handle) + word(0) + word(0x50430003) +
+        word(pctx.size()) + f32(1) + u16(id) + u16(0) + word(0x3f700000) + word(0) + word(handle) +
+        word(surface) + word(1) + zeros(8)));
+}
+uint32 Textures::image(uint32 w, uint32 h, const Bytes &pixels, uint32 surface)
+{
+    uint32 id = reserve();
+    define(id, w, h, pixels, surface);
+    return id;
+}
+Bytes Textures::record(uint32 id)
+{
+    for (size_t i = 0; i < handles.size(); i += 4) {
+        Bytes rec = tex.get(at(handles, i));
+        if (half(rec, 64) == id)
+            return rec;
+    }
+    throw "missing installed texture";
+}
+void Textures::finish(const Host &host)
+{
+    auto list = tex.add(word(handles.size() / 4) + handles);
+    tex.finish(host, list);
+}
 namespace {
-struct Textures {
-    Blocks tex;
-    set<uint32> used;
-    Bytes handles;
-    uint32 next = 1;
-    size_t total = 0;
-    explicit Textures(const Host &host) : tex(resource(host, "TEX"), true)
-    {
-        Bytes list = tex.get(at(tex.data, 0));
-        for (size_t i = 0; i < at(list, 0); i++) {
-            auto id = at(list, 4 + i * 4);
-            handles += word(id);
-            used.insert(half(tex.get(id), 64));
-        }
-    }
-    uint32 reserve()
-    {
-        while (used.count(next))
-            ++next;
-        check(next < 2048, "more than 2,047 textures");
-        return next++;
-    }
-    void add(Material &mat)
-    {
-        Subject subject("material", mat.name.c_str());
-        mat.id = reserve();
-        uint32 w = 8, h = 8;
-        Bytes pixels;
-        if (mat.png) {
-            check(ModGlbPngSizeAllowed(mat.png, mat.pngSize, &w, &h), "expected embedded PNG texture");
-            SDL_Surface *src = SDL_LoadPNG_IO(SDL_IOFromConstMem(mat.png, mat.pngSize), true);
-            std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> rgba(
-                src ? SDL_ConvertSurface(src, SDL_PIXELFORMAT_RGBA32) : nullptr, SDL_DestroySurface);
-            SDL_DestroySurface(src);
-            check(rgba && rgba->w == int(w) && rgba->h == int(h), "cannot decode PNG");
-            pixels.reserve(size_t(w) * h * 4);
-            for (uint32 y = 0; y < h; y++)
-                pixels.append(static_cast<char *>(rgba->pixels) + size_t(y) * rgba->pitch, w * 4);
-        } else
-            pixels = Bytes(256, char(255));
-        total += pixels.size();
-        check(total <= 192 * 1024 * 1024, "textures take more than 192 MiB uncompressed. Use smaller images or high-detail surfaces");
-        Bytes pctx = "PCTX" + word(3) + u16(w) + u16(h) + word(1) + zeros(16) + word(128) + word(pixels.size()) +
-            zeros(88) + pixels;
-        uint32 handle = tex.add(pctx);
-        Bytes name = "world" + decimal(mat.id);
-        name.resize(24);
-        handles += word(tex.add(u16(w) + u16(h) + zeros(16) + name + word(handle) + word(0) + word(0x50430003) +
-            word(pctx.size()) + f32(1) + u16(mat.id) + u16(0) + word(0x3f700000) + word(0) + word(handle) +
-            word(std::max(1u, mat.surface)) + word(1) + zeros(8)));
-    }
-    Bytes record(uint32 id)
-    {
-        for (size_t i = 0; i < handles.size(); i += 4) {
-            Bytes rec = tex.get(at(handles, i));
-            if (half(rec, 64) == id)
-                return rec;
-        }
-        throw "missing installed texture";
-    }
-};
 struct Request {
     Json ref;
     Appearance *actor;
@@ -631,6 +640,7 @@ void Builder::textures()
     }
     report(host, 60);
     Json refs = scene.refs;
+    tally("placed props, pickups and outfits", refs.size(), 4096);
     check(refs.size() <= 4096, "more than 4,096 placed props, pickups and outfits");
     {
         for (auto &entry : lib.paths) {
@@ -665,7 +675,8 @@ void Builder::textures()
             importer.import(group.requests);
         report(host, 60 + 25 * (++i) / groups.size());
     }
-    auto list = textures.tex.add(word(textures.handles.size() / 4) + textures.handles);
-    textures.tex.finish(host, list);
+    if (host.picture)
+        photographs(host, lib, prim, textures);
+    textures.finish(host);
 }
 } // namespace World

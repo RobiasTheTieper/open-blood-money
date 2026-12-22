@@ -8,13 +8,13 @@ A standalone level belongs to an enabled mod. Its [manifest](packages.md) select
 2. The engine's trusted Lua reader in `port/engine/mods/_sdl/world/` runs in a private state. It reads data through `modworld.cpp`. The mod's Lua never runs in this state.
 3. The reader creates a new object tree with a generic level controller, geometry, rooms and the openings between them, collision, lighting, navigation, a floor plan for the map, actors and exit actions. It supplies temporary in-memory members for the existing scene loader. The virtual scene is `OBM/OBM_Main`. The resulting buffers are released after loading.
 4. The normal mod runtime starts the selected mission Lua in the owning mod's environment. Mission registrations are scoped to that scene. Lua receives room events from named GLB volumes. The world reader instantiates actors without their source controllers. The mission assigns roles and starts authored routines. The pathfinder handles individual movement requests, and Lua decides where and when to move.
-5. The standard exit signals `WorldExit`. On completion or failure, Lua receives the outcome and the mission library shows the [results](mission-script.md#briefing-and-results), from which the player goes to the launcher, plays again or loads a save. Without them the launcher returns after three seconds, or later if the script asks with `obm.mission.stay`. The campaign progression and movie sequence are bypassed.
+5. The standard exit signals `WorldExit`. On completion the game goes on to its own [results and newspaper](mission-script.md#briefing-and-results), and on failure to its own menu. Without them the launcher returns after three seconds, or later if the script asks with `obm.mission.stay`. The campaign progression and movie sequence are bypassed.
 
 ## Installation dependencies
 
 The PC game stores its common objects across mission archives. The current reader uses the installed M01 archive as a resource library for player and actor templates, inventory, animation, audio, HUD and shared native scripts. It imports selected object groups, strips references to omitted objects and uses the generic level controller. The profile code still expects a valid loadout and statistics index, so the port uses slot 1 internally. The launcher leaves the campaign scene table intact.
 
-No campaign location, briefing, establishing movie, campaign level controller or escape sequence is attached to the custom world. Only authored assets and scripts travel with the mod. The same runtime code runs in the port's shared SDL target.
+No campaign location, establishing movie, campaign level controller or escape sequence is attached to the custom world. The [briefing, results and newspaper](front-end-scenes.md#standalone-levels) are the game's scenes with the level's content in them. Only authored assets and scripts travel with the mod. The same runtime code runs in the port's shared SDL target.
 
 ## Rooms
 

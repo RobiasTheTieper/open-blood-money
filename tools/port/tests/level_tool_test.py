@@ -4,7 +4,9 @@ import io
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from tools.port import level
 from tools.port.scene import glb, make_showcase_glb as model
@@ -57,6 +59,20 @@ class LevelToolTest(unittest.TestCase):
             level.check_alone(Path(tmp) / "b", dict(id="test.other"))
             with self.assertRaisesRegex(ValueError, "same id"):
                 level.check_alone(Path(tmp) / "a", dict(id="test.hotel"))
+
+    def test_blender_gets_data_it_can_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            image = Path(folder) / "game.iso"
+            image.write_bytes(b"")
+            args = SimpleNamespace(data=str(image), game="game.exe")
+            with patch.object(level, "is_xbox_image", return_value=False):
+                self.assertEqual(level.editor_data(args), dict(data=str(image.resolve()), game="game.exe"))
+            with patch.object(level, "is_xbox_image", return_value=True):
+                self.assertRaisesRegex(ValueError, "Xbox 360", level.editor_data, args)
+                # One from the launcher's settings is no mistake: most scenes need no data at all.
+                args.data = None
+                with patch.object(level, "user_config", return_value=dict(game=dict(disc=str(image)))):
+                    self.assertEqual(level.editor_data(args)["data"], "")
 
     @unittest.skipUnless(level.find_blender(), "Blender not found")
     def test_scripted_scene(self):

@@ -97,7 +97,7 @@ struct Reader {
     const uint8 *binary;
     size_t size;
     bool detailed;
-    uint32 budget, total = 0, legacy = 0;
+    uint32 budget, total = 0, legacy = 0, volumes = 0;
     double sun = 0;
     double travel = 0; // how far up the current mesh rides in a lift
     set<uint32> seen, surveyed;
@@ -465,6 +465,7 @@ struct Reader {
              idx = access(p["indices"], "SCALAR");
         uint32 count = idx.data ? idx.count : xyz.count;
         check(count % 3 == 0 && (total += count) <= budget, "world geometry budget exceeded or incomplete triangle");
+        tally("triangles", total / 3, budget / 3);
         int key = 0;
         Json source;
         if (p["material"]) {
@@ -485,6 +486,7 @@ struct Reader {
             hidden = true;
         }
         check((legacy += count) <= 1800000, "collision and standard surfaces have more than 600,000 triangles");
+        tally("collision and standard triangles", legacy / 3, 600000);
         auto mat = nav ? nullptr : material(hidden ? MATERIAL_COLLISION - int(surfaceType(source, shown)) : key, source);
         bool baked = color.data && extra["obm_baked_light"].boolean();
         if (!pane.empty())
@@ -517,6 +519,7 @@ struct Reader {
             if (nav) {
                 check(scene.walk.size() < 10000, "more than 10,000 navigation triangles. Use larger nav triangles");
                 scene.walk.push_back(points);
+                tally("navigation triangles", scene.walk.size(), 10000);
                 continue;
             }
             if (kind)
@@ -581,6 +584,7 @@ struct Reader {
                 name = extra["room"].str(name.substr(5));
                 double bounds[] = { box.lo[0], box.lo[1], box.lo[2], box.hi[0], box.hi[1], box.hi[2] };
                 check(parts.size() && host.zone(name.c_str(), bounds), "invalid room name or too many rooms");
+                tally("room volumes", ++volumes, 256);
                 if (doc["extras"]["obm_rooms"].boolean(true) && !extra["zone"].boolean())
                     scene.rooms.add(name, box);
             }
@@ -624,6 +628,7 @@ struct Reader {
                 check(scene.lamps.size() < 4096, "more than 4,096 point lights");
                 scene.lamps.push_back({ m.pos, light["color"].vec({ 1, 1, 1 }), intensity, scene.rooms.at(m.pos),
                     scene.rooms.beside(m.pos) });
+                tally("point lights", scene.lamps.size(), 4096);
             } else if (light["type"].str() == "directional" && intensity > sun) {
                 double len = length(m.z);
                 if (m.z[1] > .1 * len) {

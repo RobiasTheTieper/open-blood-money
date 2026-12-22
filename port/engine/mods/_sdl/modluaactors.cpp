@@ -162,10 +162,15 @@ static bool UnlockActor(REF rActor)
     return bFound;
 }
 
-// The animation of that name in the actor's collection ("/UpperBody/Yawn"),
-// or 0.
+// The animation of that name in the actor's collection ("/UpperBody/Yawn"), or
+// a mod's ("animations/knock.anm"), which every human skeleton can play. 0 when
+// there is none.
 static Animation::Header *FindAnim(ZHM3Actor *pActor, const char *pszName)
 {
+    if (Animation::Header *pAnim = ModAnimationFind(pszName)) {
+        Animation::Model *pModel = pActor->GetAnimationModel();
+        return pModel && pModel->m_Valid && !pModel->m_State ? 0 : pAnim;
+    }
     ZAnimVariationHandle Handle;
     Handle.iIndex = -1;
     if (pActor->GetAnimVariationHandle(Handle, pszName) <= 0 || Handle.iIndex < 0)
@@ -501,6 +506,20 @@ static int LuaAiObserve(lua_State *L)
     return 1;
 }
 
+struct SAnimNames {
+    lua_State *L;
+    const char *pszFilter;
+};
+
+static void AddAnimName(void *pUser, const char *pszName)
+{
+    const SAnimNames &Names = *static_cast<SAnimNames *>(pUser);
+    if (Names.pszFilter[0] && !SDL_strcasestr(pszName, Names.pszFilter))
+        return;
+    lua_pushstring(Names.L, pszName);
+    lua_rawseti(Names.L, -2, static_cast<lua_Integer>(lua_rawlen(Names.L, -2)) + 1);
+}
+
 static int LuaAiAnims(lua_State *L)
 {
     ZHM3Actor *pActor = PersonOf(ModRefToGeom(luaL_checkinteger(L, 1)));
@@ -510,13 +529,16 @@ static int LuaAiAnims(lua_State *L)
         return 1;
     }
     lua_newtable(L);
+    SAnimNames ModNames = { L, pszFilter };
+    ModAnimationsVisit(AddAnimName, &ModNames);
     const ZAnimTemplatesNames &Names = pActor->*OBM_PRIVATE(LinkAnimNames);
     const SAnimTemplateNames *pBuffer = Names.*OBM_PRIVATE(AnimNamesBuffer);
     if (!pBuffer || pBuffer->iCount <= 0)
         return 1;
     const char *pNames = reinterpret_cast<const char *>(pBuffer) + sizeof(SAnimTemplateNames) + pBuffer->iCount * sizeof(SAnimTemplateNameEntry);
-    int32 lIndex = 1;
-    for (int32 i = 0; i < pBuffer->iCount && lIndex <= ACTORS_MAX_ANIM_NAMES; i++) {
+    int32 lIndex = static_cast<int32>(lua_rawlen(L, -1)) + 1;
+    const int32 lEnd = lIndex + ACTORS_MAX_ANIM_NAMES;
+    for (int32 i = 0; i < pBuffer->iCount && lIndex < lEnd; i++) {
         const char *pszName = pNames + pBuffer->aEntries[i].iNameOffset;
         if (pszFilter[0] && !SDL_strcasestr(pszName, pszFilter))
             continue;

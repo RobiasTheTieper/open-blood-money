@@ -20,7 +20,7 @@ end
 
 -- Keep the original call form, including messages containing '%' characters.
 local log, warn = api.log, api.warn
-local logError, logDebug, shared, selectWinner, origin, staging, observe, callbackArity = ...
+local logError, logDebug, shared, selectWinner, origin, staging, observe, callbackArity, front = ...
 local journal = staging and {}
 local bindings = setmetatable({}, { __mode = "k" })
 local function currentContext()

@@ -20,9 +20,11 @@ Bytes Blocks::get(uint32 id) const
 uint32 Blocks::add(const Bytes &bytes)
 {
     uint32 id = total + records.size() / 16;
+    tally(tex ? "texture handles" : "mesh handles", id, (tex ? MAX_TEXTURE_BLOCKS : MAX_PRIMS) - 1);
     check(id < (tex ? MAX_TEXTURE_BLOCKS : MAX_PRIMS),
         tex ? "too many textures" : "too many mesh batches. Use fewer materials or join small objects");
     size_t len = (bytes.size() + 15) & ~size_t(15);
+    tally(tex ? "MiB of the texture buffer" : "MiB of the mesh buffer", (offset + spans.size() + len) >> 20, tex ? 448 : 256);
     check(offset + spans.size() + len <= (tex ? 448u : 256u) * 1024 * 1024, "scene buffer too large");
     records += word(offset + spans.size()) + word(len) + word(1) + word(0);
     spans += bytes;
@@ -35,6 +37,15 @@ void Blocks::update(uint32 id, const Bytes &bytes)
     size_t k = size_t(id - total) * 16;
     check(at(records, k + 4) == ((bytes.size() + 15) & ~size_t(15)), "asset block changed size");
     spans.replace(at(records, k) - offset, bytes.size(), bytes);
+}
+void Blocks::replace(uint32 id, const Bytes &bytes)
+{
+    check(id && id < total, "invalid installed asset handle");
+    size_t k = offset + 16 * size_t(id), len = (bytes.size() + 15) & ~size_t(15);
+    put(data, k, uint32(offset + spans.size()));
+    put(data, k + 4, uint32(len));
+    spans += bytes;
+    spans.resize((spans.size() + 15) & ~size_t(15));
 }
 void Blocks::finish(const Host &host, uint32 handle, const IdMap &relocate)
 {
@@ -248,6 +259,7 @@ static Bytes tree(const Items &items, const Box &box)
     Bytes objects;
     auto place = [&](auto &self, int cell, size_t node) -> void {
         auto &c = cells[cell];
+        tally("static objects in one place", c.items.size(), 4095);
         check(c.items.size() < 4096, "too many static objects in one place");
         nodes[node][0] |= c.items.size() << 3;
         nodes[node][2] = c.items.empty() ? 0 : objects.size() / 16;

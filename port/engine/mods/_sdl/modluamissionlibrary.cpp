@@ -1,6 +1,7 @@
 #include "engine/mods/_sdl/lua/bindings.h"
 // Public mission helpers and event adapters. Mission definitions, callbacks
 // and observable fields remain regular Lua values owned by the mod.
+#include "engine/mods/_sdl/modfront.h"
 #include "engine/mods/_sdl/modlualibrary.h"
 #include <ctype.h>
 #include <stdlib.h>
@@ -558,8 +559,11 @@ int start(lua_State *L)
     else if (!exit["show"].is("never"))
         m.method("send_exits", "ActionHide");
     message(L, "log", "%s: %d targets, exit objective %d, %d exits", saved ? "resumed" : "started", targets.length(), exitSlot, exits.length());
+    // What the pause menu calls the objectives.
+    ModFrontBuild(L, api.index, m.index, "mission");
     auto on = def["on"], resume = saved ? on["resume"] : Value::nil(L);
-    if (!saved && def["briefing"] && !skipBriefing()) {
+    // The game's own briefing was read before the level loaded.
+    if (!saved && def["briefing"] && !skipBriefing() && !ModFrontUses(MOD_FRONT_BRIEFING)) {
         m.set("briefing", true);
         api["mission"]["briefing"].run(def["briefing"], closure(L, begin, m), m, true);
         return 0;
@@ -854,8 +858,10 @@ int outcome(lua_State *L)
     m.set("reason", reason);
     auto def = m["def"], results = def["results"], api = obm(L);
     act(m, def["on"][kind.is("complete") ? "complete" : "failed"], ctx);
-    // The campaign has screens of its own for this.
-    if (!results.isFalse() && api["level"]["info"].call()["world"])
+    // The campaign has screens of its own for this, which a standalone level uses too.
+    if (ModFrontUses(MOD_FRONT_RESULTS))
+        ModFrontBuild(L, api.index, m.index, "results");
+    else if (!results.isFalse() && api["level"]["info"].call()["world"])
         api["mission"]["results"].run(results, m);
     return 0;
 }
@@ -893,6 +899,7 @@ int define(lua_State *L)
     on.run("actor_killed", closure(L, onKilled, m));
     on.run("mission_ended", closure(L, outcome, m));
     on.run("briefing_menu", closure(L, onBriefing, m));
+    ModFrontDefined(L, api.index, m.index);
     auto exit = def["exit"];
     if (!exit.isFalse()) {
         auto messages = exit["message"];

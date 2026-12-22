@@ -416,6 +416,9 @@ static bool UploadScene()
         b.indices = nullptr;
         triangles += b.indexCount / 3;
     }
+    SDL_Log("world: limits MiB of surface textures %u of 1024; surface images %u of %u; surface batches %u of %u",
+        static_cast<uint32>((scene.textureBytes + (1u << 20) - 1) >> 20), scene.imageCount,
+        static_cast<uint32>(SDL_arraysize(scene.images) - 1), scene.batchCount, static_cast<uint32>(SDL_arraysize(scene.batches) - 1));
     SDL_Log("world: uploaded %u triangles in %u surface batches with %u images, %u of them reflections", triangles, scene.batchCount,
         scene.imageCount, scene.probeCount);
     return true;

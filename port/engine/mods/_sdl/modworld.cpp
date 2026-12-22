@@ -2,6 +2,7 @@
 // loaders. The native builder reads the installed archives. The mod supplies
 // scene data and runs its mission.lua separately in the normal mod sandbox.
 #include "engine/mods/_sdl/modworld.h"
+#include "engine/mods/_sdl/modfront.h"
 #include "engine/mods/_sdl/world/worldreader.h"
 #include "engine/mods/_sdl/worldsurfaces.h"
 #include "engine/mods/_sdl/modmanager.h"
@@ -260,6 +261,85 @@ static uint8 *ReadResource(const char *ext, const char *code, size_t *resultSize
         return nullptr;
     char path[80];
     SDL_snprintf(path, sizeof(path), "Scenes\\%s\\%s_main.%s", code, code, ext);
+    return ModWorldReadMember(source, path, ext, resultSize);
+}
+
+static uint8 *AllocateBuffer(const char *name, size_t size)
+{
+    for (WorldBuffer &b : s_buffers) {
+        if (SDL_strcmp(name, b.name))
+            continue;
+        const size_t limit = (!SDL_strcmp(name, "TEX") ? 448u : 256u) * 1024 * 1024;
+        if (b.data || !size || size > limit)
+            return nullptr;
+        b.size = size;
+        b.data = static_cast<uint8 *>(SDL_malloc(size));
+        return b.data;
+    }
+    return nullptr;
+}
+
+SDL_AtomicInt s_cancelPreparation;
+SDL_AtomicInt s_preparationPercent;
+
+bool ReportProgress(int percent)
+{
+    SDL_SetAtomicInt(&s_preparationPercent, percent);
+    return !SDL_GetAtomicInt(&s_cancelPreparation);
+}
+
+void SetSky(uint32 horizon, uint32 unlit)
+{
+    s_horizon = horizon;
+    s_unlitTexture = unlit;
+}
+
+char s_failedLevel[sizeof(SModLevelDef::szId)];
+char s_error[512];
+
+bool ReadWorld(const SModLevelDef &level)
+{
+    ModWorldForgetDoors();
+    s_zoneCount = 0;
+    s_finishAt = 0;
+    s_package = 0;
+    for (int32 i = 0; i < ModManagerActiveOrderCount(); ++i) {
+        const SModInfo *mod = ModManagerActiveOrderGet(i);
+        if (mod && !SDL_strcmp(mod->szId, level.szModId))
+            s_package = mod->pPackage;
+    }
+    if (!s_package)
+        return false;
+    size_t size = 0;
+    uint8 *file = static_cast<uint8 *>(ModPackageReadFile(s_package, level.szWorld, &size));
+    const uint8 *json = nullptr, *bin = nullptr;
+    uint32 jsonSize = 0, binSize = 0;
+    SModJson *root = nullptr;
+    if (file && size <= 512u * 1024 * 1024 && ModGlbSplitChunks(file, size, &json, &jsonSize, &bin, &binSize))
+        root = ModJsonParse(reinterpret_cast<const char *>(json), jsonSize, 524288);
+    const World::Host host = { ReadResource, AllocateBuffer, RegisterZone, ReportProgress, SetSky,
+        ModFrontUses(MOD_FRONT_BRIEFING) ? ModFrontPicture : 0, 0, ModFrontUnit };
+    bool ok = root && World::Build(host, root, bin, binSize);
+    SDL_strlcpy(s_failedLevel, ok ? "" : level.szId, sizeof(s_failedLevel));
+    if (!ok) {
+        SDL_strlcpy(s_error, root ? SDL_GetError() : "invalid or oversized world GLB", sizeof(s_error));
+        SDL_Log("world: %s/%s: %s", level.szModId, level.szId, s_error);
+    }
+    ModJsonFree(root);
+    SDL_free(file);
+    CloseSource();
+    s_package = 0;
+    for (const WorldBuffer &b : s_buffers)
+        ok = ok && b.data;
+    if (ok)
+        SDL_Log("world: loaded %s from %s/%s (%d rooms)", level.szId, level.szModId, level.szWorld, static_cast<int>(s_zoneCount));
+    return ok;
+}
+} // namespace
+
+// A member of an installed scene as this machine's format has it, unpacked.
+uint8 *ModWorldReadMember(IOLegacyFilesystem_t *source, const char *path, const char *ext, size_t *resultSize)
+{
     size_t size = 0;
     PcMember member;
     const uint8 *bytes = member.Read(source, path, &size);
@@ -316,78 +396,6 @@ static uint8 *ReadResource(const char *ext, const char *code, size_t *resultSize
     return raw;
 }
 
-static uint8 *AllocateBuffer(const char *name, size_t size)
-{
-    for (WorldBuffer &b : s_buffers) {
-        if (SDL_strcmp(name, b.name))
-            continue;
-        const size_t limit = (!SDL_strcmp(name, "TEX") ? 448u : 256u) * 1024 * 1024;
-        if (b.data || !size || size > limit)
-            return nullptr;
-        b.size = size;
-        b.data = static_cast<uint8 *>(SDL_malloc(size));
-        return b.data;
-    }
-    return nullptr;
-}
-
-SDL_AtomicInt s_cancelPreparation;
-SDL_AtomicInt s_preparationPercent;
-
-bool ReportProgress(int percent)
-{
-    SDL_SetAtomicInt(&s_preparationPercent, percent);
-    return !SDL_GetAtomicInt(&s_cancelPreparation);
-}
-
-void SetSky(uint32 horizon, uint32 unlit)
-{
-    s_horizon = horizon;
-    s_unlitTexture = unlit;
-}
-
-char s_failedLevel[sizeof(SModLevelDef::szId)];
-char s_error[512];
-
-bool ReadWorld(const SModLevelDef &level)
-{
-    ModWorldForgetDoors();
-    s_zoneCount = 0;
-    s_finishAt = 0;
-    s_package = 0;
-    for (int32 i = 0; i < ModManagerActiveOrderCount(); ++i) {
-        const SModInfo *mod = ModManagerActiveOrderGet(i);
-        if (mod && !SDL_strcmp(mod->szId, level.szModId))
-            s_package = mod->pPackage;
-    }
-    if (!s_package)
-        return false;
-    size_t size = 0;
-    uint8 *file = static_cast<uint8 *>(ModPackageReadFile(s_package, level.szWorld, &size));
-    const uint8 *json = nullptr, *bin = nullptr;
-    uint32 jsonSize = 0, binSize = 0;
-    SModJson *root = nullptr;
-    if (file && size <= 512u * 1024 * 1024 && ModGlbSplitChunks(file, size, &json, &jsonSize, &bin, &binSize))
-        root = ModJsonParse(reinterpret_cast<const char *>(json), jsonSize, 524288);
-    const World::Host host = { ReadResource, AllocateBuffer, RegisterZone, ReportProgress, SetSky };
-    bool ok = root && World::Build(host, root, bin, binSize);
-    SDL_strlcpy(s_failedLevel, ok ? "" : level.szId, sizeof(s_failedLevel));
-    if (!ok) {
-        SDL_strlcpy(s_error, root ? SDL_GetError() : "invalid or oversized world GLB", sizeof(s_error));
-        SDL_Log("world: %s/%s: %s", level.szModId, level.szId, s_error);
-    }
-    ModJsonFree(root);
-    SDL_free(file);
-    CloseSource();
-    s_package = 0;
-    for (const WorldBuffer &b : s_buffers)
-        ok = ok && b.data;
-    if (ok)
-        SDL_Log("world: loaded %s from %s/%s (%d rooms)", level.szId, level.szModId, level.szWorld, static_cast<int>(s_zoneCount));
-    return ok;
-}
-} // namespace
-
 const char *ModWorldError(const char *levelId)
 {
     return s_failedLevel[0] && !SDL_strcmp(levelId, s_failedLevel) ? s_error : 0;
@@ -430,10 +438,15 @@ bool ModWorldActorIdle(const ScriptState *state)
         current == &__obm_M01_Alllevels_Civilian_WalkToSuitcasePlaceState;
 }
 
-bool ModWorldActive()
+bool ModWorldLevel()
 {
     const SModLevelDef *level = ModManagerActiveCustomLevel();
     return level && level->szWorld[0];
+}
+
+bool ModWorldActive()
+{
+    return ModWorldLevel() && !ModFrontScene();
 }
 
 void ModWorldCancelPreparation()
@@ -527,6 +540,7 @@ void ModWorldFrame()
     // copies. Do not retain the full installation archive during play.
     if (s_archive)
         ModWorldRelease();
+    ModFrontRelease();
     if (s_finishAt && SDL_GetTicks() >= s_finishAt) {
         s_finishAt = 0;
         LauncherRequestReturn();
@@ -541,9 +555,12 @@ const char *ModWorldResource(const char *path, char *out, size_t capacity)
 {
     if (!path)
         return path;
+    const char *front = ModFrontResource(path, out, capacity);
+    if (front != path)
+        return front;
     const char *match = SDL_strcasestr(path, "OBM_main.");
     if (!match || match - path < 4 || SDL_strncasecmp(match - 4, "OBM", 3) ||
-        (match[-1] != '/' && match[-1] != '\\') || SDL_strlen(path) >= capacity || !ModWorldActive())
+        (match[-1] != '/' && match[-1] != '\\') || SDL_strlen(path) >= capacity || !ModWorldLevel())
         return path;
     SDL_strlcpy(out, path, capacity);
     SDL_memcpy(out + (match - path) - 4, "M01", 3);
@@ -565,8 +582,10 @@ void ModWorldRelease()
 
 const uint8 *ModWorldMember(IOLegacyFilesystem_t *archive, const char *path, size_t *size)
 {
+    if (const uint8 *front = ModFrontMember(path, size))
+        return front;
     const char *file = SDL_strcasestr(path, "M01_main.");
-    if (!file || !ModWorldActive())
+    if (!file || !ModWorldLevel())
         return 0;
     for (WorldBuffer &b : s_buffers) {
         if (SDL_strcasecmp(file + 9, b.name))

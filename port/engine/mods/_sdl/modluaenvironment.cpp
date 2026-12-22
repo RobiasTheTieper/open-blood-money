@@ -5,6 +5,7 @@
 #include "engine/system/_sdl/sysinputsdl.h"
 #include "engine/mods/_sdl/modluainstinct.h"
 #include "engine/system/_sdl/portstring.h"
+#include "engine/mods/_sdl/modfront.h"
 #include "modlua_standard.h"
 
 // Compare layers without crossing into another mod's environment. Keep the
@@ -411,7 +412,7 @@ static ModContext *CreateModEnvironment(lua_State *L, const char *pszModId)
     // Keep callbacks, definitions and reservations local to this mod.
     if (!s_pLauncherMod) {
         ModLuaRegisterMissionLibrary(L);
-        ModLuaRegisterInteractions(L);
+        pRecord->lInteractionsRef = ModLuaRegisterInteractions(L);
     }
     lua_pop(L, 1);
     pRecord->lEnvRef = luaL_ref(L, LUA_REGISTRYINDEX);
@@ -441,7 +442,8 @@ static ModContext *CreateModEnvironment(lua_State *L, const char *pszModId)
         lua_pushboolean(L, stagingOwner && !SDL_strcmp(stagingOwner, pszModId));
         lua_pushcfunction(L, ModLuaObserve);
         lua_pushcfunction(L, CallbackArity);
-        if (!ProtectedCall(L, 8, 1, pszModId, "standard library")) {
+        ModFrontPushLibrary(L);
+        if (!ProtectedCall(L, 9, 1, pszModId, "standard library")) {
             pRecord->bFailed = true;
             return 0;
         }
@@ -604,8 +606,11 @@ static bool LoadEntry(const SModInfo &info)
 void ModLuaResetLibrary(ModContext &mod, bool closing)
 {
     auto L = g_ModLua.L;
-    if (L && mod.lResetRef > 0) {
-        lua_rawgeti(L, LUA_REGISTRYINDEX, mod.lResetRef);
+    const int refs[] = { mod.lInteractionsRef, mod.lResetRef };
+    for (int ref : refs) {
+        if (!L || ref <= 0)
+            continue;
+        lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
         lua_pushboolean(L, closing);
         ProtectedCall(L, 1, 0, mod.szId, "cleanup");
     }

@@ -37,6 +37,7 @@ struct ModContext {
     uint64 lSourceHash;
     bool bSourcesPrimed;
     int lResetRef;
+    int lInteractionsRef; // ends every interaction and forgets the definitions
     bool bRecordingGhost;
     SGhostFrame *pRecFrames;
     int32 lRecCount;

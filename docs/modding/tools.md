@@ -69,7 +69,7 @@ In Workbench, open **Mission editor**. Each encounter has objectives with a posi
 - **Animation preview** uses the actor selected in **People**. Filter clip names, set looping, speed, blend duration and weight, then play. Weight can change during playback. Stop the clip to release the actor.
 - **Physics inspector** uses the prop selected in **Object tree**. Inspect the world bounding box, velocity vector, mass, contact material and registered events. Attach a preview body to supported props or tether one to a fixed point. Release the spring and detach temporary bodies when finished.
 - **Navigation** records start and end points, places removable obstacles and draws paths. Sample a 5 by 5 grid around the player to see which positions the pathfinder can reach from the start.
-- **Level view** draws rooms, openings, the walkable floor and people over the game, as [`obm.dev.view`](api.md#obmdev) does. Use it to find out why a room is not drawn or why someone does not get somewhere.
+- **Level view** draws rooms, openings, the walkable floor and people over the game, as [`obm.dev.view`](api.md#obmdev) does. Use it to find out why a room is not drawn, why someone does not get somewhere, or [why they noticed 47](levels/testing.md#why-did-they-notice-me).
 - **Lua variables** evaluates an expression in the selected mod. Expand nested tables or filter top-level keys. Continuous evaluation runs the expression every draw, so use read-only expressions. For local variables, pause in the debugger.
 - **Resource dependencies** lists scope ownership, nested handles and competing effects. Active layers appear in green. Release a temporary override to see the previous winner return.
 

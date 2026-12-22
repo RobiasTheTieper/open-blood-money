@@ -98,10 +98,11 @@ void ModLuaClearOwner(const char *owner)
     luaL_unref(L, LUA_REGISTRYINDEX, mod->lExportsRef);
     luaL_unref(L, LUA_REGISTRYINDEX, mod->lSourcesRef);
     luaL_unref(L, LUA_REGISTRYINDEX, mod->lResetRef);
+    luaL_unref(L, LUA_REGISTRYINDEX, mod->lInteractionsRef);
     luaL_unref(L, LUA_REGISTRYINDEX, mod->lFeaturesRef);
     luaL_unref(L, LUA_REGISTRYINDEX, mod->lModulesRef);
     luaL_unref(L, LUA_REGISTRYINDEX, mod->lEnvRef);
-    mod->lExportsRef = mod->lSourcesRef = mod->lResetRef = mod->lFeaturesRef = mod->lModulesRef = mod->lEnvRef = LUA_NOREF;
+    mod->lExportsRef = mod->lSourcesRef = mod->lResetRef = mod->lInteractionsRef = mod->lFeaturesRef = mod->lModulesRef = mod->lEnvRef = LUA_NOREF;
 }
 
 void ModLuaSwapBindings(const char *id)

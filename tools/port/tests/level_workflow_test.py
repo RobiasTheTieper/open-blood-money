@@ -171,7 +171,7 @@ end
 obm = {
   save = {keep = function() end, loading = function() return false end},
   on = function(k,f) callbacks[k]=callbacks[k] or {} table.insert(callbacks[k],f) end,
-  off = function(k,f) for i,v in ipairs(callbacks[k]) do if f==v then callbacks[k][i]=noop end end end,
+  off = function(k,f) for i,v in ipairs(callbacks[k] or {}) do if f==v then callbacks[k][i]=noop end end end,
   warn = error, scene = {menu_open=function() return false end},
   mission = {define=function(d) def=d end, actor=function(n) return n=="A" and 1 or 2 end},
   world = {get_pos=function(a) return x[a],0,20 end, set_pos=function(a,p) x[a]=p end,
@@ -188,7 +188,7 @@ obm = {
 }
 local mock = obm.mission
 obm.mission = {}
-register_libraries(obm)
+local reset = register_libraries(obm)
 obm.mission = mock
 dofile("mission.lua")
 def.on.start[1]({})
@@ -221,13 +221,15 @@ I.set_enabled("Seat",false)
 assert(not I.use(1,"Seat") and not I.current(2) and I.status("Seat").waiting==0)
 I.define("Bad",{approach={x=0,y=0,z=0},idle="missing"})
 assert(not I.use(1,"Bad") and I.status("Bad").users==0)
-emit("scene_unload")
+reset()
 assert(not I.status("Seat"))
+-- A level's mission can go without a word, as after the briefing. What comes after it is served all the same.
+callbacks.frame=nil
 I.define("Shared",{approach={x=100,y=0,z=20},yaw=90,exclusive=false})
 assert(I.use(1,"Shared") and I.use(2,"Shared"))
 emit("frame",.1)
 assert(I.status("Shared").users==2)
-emit("shutdown")
+reset()
 assert(not I.current(1) and not I.current(2))
 """
         subprocess.run([LIBRARY_TEST], cwd=self.root, input=harness, text=True, check=True)
@@ -494,6 +496,18 @@ m=obm.mission.define{targets={"First"}}
 callbacks.scene_loaded()
 callbacks.mission_ended("complete")
 assert(m.state=="complete" and #results==1)
+
+-- With the game's own briefing and results there is nothing to draw: the
+-- mission starts with the level, and the screens are filled in time.
+world, front = "world.glb", 3
+local built = {}
+function front_build(stage, m) built[#built+1]=stage..":"..m.state end
+starts, begin = 0, nil
+m=obm.mission.define{targets={"First"}, briefing={title="Night"}, on={start=function() starts=starts+1 end}}
+callbacks.scene_loaded()
+assert(#briefings==2 and starts==1 and m.started)
+callbacks.mission_ended("complete")
+assert(#results==1 and table.concat(built, ",")=="mission:active,results:complete", table.concat(built, ","))
 """
         subprocess.run([LIBRARY_TEST], input=harness, text=True, check=True)
 
@@ -506,15 +520,18 @@ local function note(text) return function() ran[#ran+1]=text end end
 editorContract = {def={targets={"Boss"}, objectives={[2]="Visit"}, optional={{objective=3}}, on={start=note("own"), exit={note("a"), note("b")}}}}
 """ + library + """
 local def=level.define{briefing={title="Night"}, results=false, objectives={[1]="Kill"}, optional={{objective=4}},
+                       targets={{name="Boss", age=57}, "Driver"},
                        on={start=note("new"), exit={note("c"), note("d")}, failed=note("e")}}.def
 assert(def.briefing.title=="Night" and def.results==false)
 assert(def.objectives[1]=="Kill" and def.objectives[2]=="Visit")
+assert(#def.targets==2 and def.targets[1].name=="Boss" and def.targets[1].age==57 and def.targets[2].name=="Driver")
 assert(#def.optional==2 and def.optional[1].objective==3 and def.optional[2].objective==4)
 for _, name in ipairs({"start","exit","failed"}) do for _, fn in ipairs(def.on[name]) do fn() end end
 assert(table.concat(ran,",")=="own,new,a,b,c,d,e", table.concat(ran,","))
 """
         subprocess.run(["lua", "-"], input=harness, text=True, check=True)
 
+    @unittest.skipUnless(LIBRARY_TEST, "build openblood_mod_libraries_test")
     def test_mission_exit_lifecycle(self):
         harness = r"""
 local events, messages, completed, y = {}, {}, 0, 1000
@@ -596,23 +613,23 @@ assert(m.ended and completed==3 and failures==1)
 local function mod()
   local callbacks={}
   local api={on=function(name, fn) callbacks[name]=fn end,
-             off=function(name, fn) assert(callbacks[name]==fn) callbacks[name]=nil end,
+             off=function(name, fn) if callbacks[name]==fn then callbacks[name]=nil end end,
              ai={state=function() return {state="awake"} end}}
-  register_libraries(api)
-  return api.interactions,callbacks
+  local reset=register_libraries(api)
+  return api.interactions,callbacks,reset
 end
-local a,ca=mod()
-local b,cb=mod()
 local spec={approach={x=0,y=0,z=0}}
+local a,ca,resetA=mod()
+local b,cb,resetB=mod()
 a.define("Seat",spec)
 assert(not b.status("Seat"))
 b.define("Seat",spec)
 local first,second=a.use(1,"Seat"),b.use(1,"Seat")
 assert(first~=second and not first.done and not second.done)
-ca.shutdown()
+resetA()
 assert(first.done and first.reason=="reset" and not next(ca))
 assert(b.current(1)==second and not second.done)
-cb.scene_unload()
+resetB()
 assert(second.done and not next(cb))
 """
         subprocess.run([LIBRARY_TEST], input=harness, text=True, check=True)

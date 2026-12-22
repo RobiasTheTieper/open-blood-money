@@ -12,6 +12,7 @@ Several features of the port are mods written against the same API. The live rat
 | [Built-in Mods](builtin.md) | The seven mods the port ships, their settings and bindings, and how they differ from user mods |
 | [The Manifest](manifest.md) | `mod.json`: the id and card, the entry script, dependencies and conflicts, settings, key bindings, gamemodes and custom levels |
 | [Assets and Models](assets.md) | Replacing textures, sounds and disc files, and adding or replacing `.glb` models |
+| [Animations](animations.md) | New animations for 47 and other people: making them in Blender, and playing them |
 | [The Lua Runtime](lua.md) | Events and the order they run in, the sandbox, instruction and memory budgets, errors, limits and the trust model |
 | [Lua mod framework](framework.md) | Gameplay helpers, communication between mods, resource ownership, scheduling, queries and diagnostics |
 | [Function index](functions.md) | Searchable signatures generated from the LuaLS annotations |

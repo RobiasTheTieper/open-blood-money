@@ -169,6 +169,8 @@ vector<Floor> floors(vector<Face> &faces, const Host &host)
 void routes(Floor &g, Bytes &out)
 {
     size_t count = g.exits.size(), n = g.nodes.size(), base = out.size();
+    tally("floor connections", count, 100);
+    tally("navigation routes", base / 2 + 2 * n * count, 65535);
     check(count <= 100 && base / 2 + 2 * n * count <= 65535, "too many floor connections, simplify navigation");
     out.resize(base + 4 * n * count);
     for (size_t exit = 0; exit < count; exit++) {
@@ -310,6 +312,7 @@ Bytes navigation(const Scene &scene, const Host &host)
     for (auto n : { split.size() / 16, heights.size() / 16, planes.size() / 12, comps.size() / 20, graphs.size() / 48,
              nodes.size() / 20, verts.size() / 20, links.size() / 16, dist.size() / 2, corner.size() / 4,
              sub.size() / 8 }) {
+        tally("navigation table", n, 65535);
         check(n <= 65535, "navigation table too large");
         header += u16(n);
     }

@@ -25,6 +25,26 @@ static bool Run(const char *id, const char *path) {
     return ProtectedCall(L, 0, 0, id, path) && !lua_gettop(L);
 }
 
+static int ReadNothing(lua_State *) {
+    return 0;
+}
+
+// The briefing runs a level's mission before the level does. That run must
+// leave nothing behind that keeps the level's own from working.
+static bool Preview() {
+    SModLevelDef level;
+    SDL_zero(level);
+    SDL_strlcpy(level.szId, "night", sizeof(level.szId));
+    SDL_strlcpy(level.szModId, "alpha", sizeof(level.szModId));
+    SDL_strlcpy(level.szMission, "scripts/mission.lua", sizeof(level.szMission));
+    ModLuaPreviewMission(level, ReadNothing);
+    if (!Run("alpha", "preview.lua"))
+        return false;
+    lua_pushnumber(g_ModLua.L, 0.1);
+    FireEvent("frame", 1);
+    return Run("alpha", "previewed.lua");
+}
+
 static bool Exercise() {
     auto L = g_ModLua.L;
     if (!L || !Run("alpha", "before.lua"))
@@ -123,6 +143,8 @@ static bool Exercise() {
         fprintf(stderr, "Lua retained %zu bytes after reload churn\n", g_ModLua.lHeapBytes - initialHeap);
         return false;
     }
+    if (!Preview())
+        return false;
     ModRuntimeSceneUnload();
     if (!Run("alpha", "unloaded.lua") || lua_gettop(L))
         return false;

@@ -20,6 +20,7 @@ A release lists the mods in each of these folders in its `shipped.txt` (one fold
 | `freelancer` | `openblood.freelancer.run` | [Freelancer](../guide/launcher.md) runs two syndicates across seven missions. Its [Lua launcher pages](manifest.md#lua-launcher-pages) and mission script share a run in mod storage. | FREELANCER on the main menu, dossier (Tab), intel (I) |
 | `contracts` | `openblood.contracts.lua` | [Shared contract modules](#shared-lua-modules) | Imported by a mod through `entry.library` |
 | `workbench` | `openblood.workbench` | [Mod workbench](#mod-workbench) | F10 or Shift+F1 |
+| `play_recorder` | `openblood.play_recorder` | Writes down where 47 goes and what happens to him, for [`level.py report`](levels/testing.md#report). The files are in `mod_saves/openblood.play_recorder`, for the last 40 missions, and stay on the device. | Developer, `record` (off) |
 | `randomiser` | `openblood.randomiser` | [The Randomiser](randomiser.md), a gamemode with `"main_menu": true`: it runs only in a game started from its **RANDOMISER** entry on the launcher's main menu, whose page holds its settings and the missions | The RANDOMISER page; binding RANDOMISER DOSSIER (Tab) |
 | `hud_style` | `openblood.hud_style` | The **Reprisal** in-game HUD (minimap ring with tension and health arcs, alert banners, the compass and bars without the minimap and a view reticle; the hidden `reprisal_rating` adds the live rating beside the map) | HUD style (`Original`, `Reprisal`), style-specific toggles (Gameplay), and two hidden actions, `pc_defaults` and `reprisal_defaults`, which the launcher's Choose default settings picker presses |
 
@@ -42,7 +43,7 @@ Open **F10 → Workbench** during a mission. Placement and equipment tests chang
 | Items | Select a loaded template, see its silhouette when available, check which maps contain it, give it to the player or place it nearby. |
 | Map and rooms | Browse room bounds, map labels, icons and exits. |
 | Placements | Record a spawn, interaction, patrol point or meeting at the player's feet. Move or remove points, change the radius or wait, and test the interaction or patrol. For meetings, select a partner under People and then select the other person. |
-| Level view | Draw a level's rooms, the openings between them, the walkable floor and what people are doing over the game. An opening is red while a door hides what is behind, and the floor is red where 47 cannot get to. |
+| Level view | Draw a level's rooms, the openings between them, the walkable floor and what people are doing over the game. An opening is red while a door hides what is behind, and the floor is red where 47 cannot get to. **What people see and last noticed** shows how far people and cameras see and [why they noticed 47](levels/testing.md#why-did-they-notice-me). |
 | Events | Start recording, perform an action, then inspect the last 40 events and their arguments. The recorder skips frame and draw events. |
 | Seed tests | Check 1,024 seeded contracts against a snapshot of the current level. Copy a failing code into Randomiser to reproduce it. Changes already made by other mods appear in the snapshot. |
 

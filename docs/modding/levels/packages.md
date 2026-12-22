@@ -37,7 +37,7 @@ Declare up to eight levels in the mod's `mod.json`. File paths use forward slash
 
 Each entry needs a unique `id` within the mod, a `title`, a `world` and a `mission`. The two levels above share a model. Only the selected script runs. Use `obm.level.info()` to read the active level's metadata and `obm.level.load_json(path)` to read additional JSON from its mod. Read [mission scripts](mission-script.md) for events, objectives and callbacks.
 
-The `briefing` here is the text on the launcher's card. `"picture": "images/cover.png"` puts a PNG from the mod on the card instead, and behind the bar while the level loads. Both crop it to fit, so use a wide picture (1920 × 1080) with its subject in the middle. The mission script can open with [briefing pages](mission-script.md#briefing-and-results) and close with a newspaper.
+The `briefing` here is the text on the launcher's card. `"picture": "images/cover.png"` puts a PNG from the mod on the card instead, and behind the bar while the level loads. Both crop it to fit, so use a wide picture (1920 × 1080) with its subject in the middle. The game's [briefing, results and newspaper](mission-script.md#briefing-and-results) take their content from the mission script. The picture is also behind the results, and a mission without a briefing of its own has the card's text there.
 
 Here is a minimal mission for a world with `actor_Director` and `object_Exit`.
 

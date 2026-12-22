@@ -7,7 +7,8 @@ extern "C" {
 
 // Both functions extend the obm table at the top of the stack.
 void ModLuaRegisterMissionLibrary(lua_State *L);
-void ModLuaRegisterInteractions(lua_State *L);
+// Returns a registry reference to the function that ends all of them.
+int ModLuaRegisterInteractions(lua_State *L);
 
 namespace ModLibrary {
 // Non-owning absolute stack slots. Intermediate results live until the

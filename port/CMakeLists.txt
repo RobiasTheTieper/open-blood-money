@@ -372,8 +372,22 @@ add_test(NAME openblood_blender_addon_test
     WORKING_DIRECTORY "${OB_ROOT}")
 
 add_test(NAME openblood_level_tool_test
-    COMMAND "${Python3_EXECUTABLE}" -m unittest tools.port.tests.level_tool_test
+    COMMAND "${Python3_EXECUTABLE}" -m unittest tools.port.tests.level_tool_test tools.port.tests.level_play_test
     WORKING_DIRECTORY "${OB_ROOT}")
+
+# Animations of mods: the tools that write them (skipped without numpy) and the
+# game's reader with the engine's decoder on a file they wrote.
+add_test(NAME openblood_mod_animation_tools_test
+    COMMAND "${Python3_EXECUTABLE}" -m unittest tools.port.tests.mod_animation_test
+    WORKING_DIRECTORY "${OB_ROOT}")
+ob_game_sources(OB_STREAM_PACKER_SOURCES
+    engine/animation/streampacker.cpp
+    engine/zstdlib/zmath.cpp)
+ob_port_host_test(openblood_mod_animations_test mod_animations_test.cpp
+    SOURCES
+        engine/mods/_sdl/modanimfile.cpp
+        engine/system/_sdl/pcdata/pcanimations.cpp
+        ${OB_STREAM_PACKER_SOURCES})
 
 # Always run the bundled mods against the interpreter linked to this build.
 if(TARGET obm-lua AND NOT CMAKE_CROSSCOMPILING)
@@ -498,7 +512,7 @@ endforeach()
 # Ship the standard library with the runtime on every platform, including
 # packages without a filesystem. A source change regenerates the header.
 set(OB_LUA_STANDARD "")
-foreach(module standard persistence ownership gameplay scene routes presentation toolkit systems content directing screens lifetime contract cleanup)
+foreach(module standard persistence ownership gameplay scene routes presentation toolkit systems content directing frontend screens lifetime contract cleanup)
     set(source "${CMAKE_CURRENT_SOURCE_DIR}/engine/mods/_sdl/lua/${module}.lua")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${source}")
     file(READ "${source}" contents)
@@ -596,7 +610,8 @@ if(NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN)
         engine/mods/_sdl/modglbparse.cpp
         engine/mods/_sdl/worldsurfaces.cpp
         engine/mods/_sdl/worldtextures.cpp
-        engine/drawing/old/_sdl/texturemipsdl.cpp)
+        engine/drawing/old/_sdl/texturemipsdl.cpp
+        engine/system/_sdl/pcdata/pctexture.cpp)
     target_include_directories(openblood_world_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_include_directories(openblood_world_test SYSTEM PRIVATE ${OB_GAME_INCLUDES})
     target_compile_definitions(openblood_world_test PRIVATE ${OB_DEFINES})

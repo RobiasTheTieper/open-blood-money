@@ -6,6 +6,7 @@
 // They last until the scene unloads; saved games do not keep them.
 
 #include "engine/mods/_sdl/modluastate.h"
+#include "engine/mods/_sdl/modfront.h"
 #include "engine/mods/_sdl/modhooks.h"
 #include "engine/mods/_sdl/modluaswap.h"
 
@@ -47,7 +48,7 @@ static void NormalizeKey(const char *pszKey, char *pszOut, size_t lSize)
 
 char *PortModLocaleLookup(const char *pszKey)
 {
-    if (s_lStringCount == 0 || !pszKey)
+    if (!pszKey)
         return 0;
     char szKey[OBJECTIVES_KEY_SIZE];
     NormalizeKey(pszKey, szKey, sizeof(szKey));
@@ -55,7 +56,8 @@ char *PortModLocaleLookup(const char *pszKey)
         if (SDL_strcasecmp(s_aStrings[i].szKey, szKey) == 0)
             return s_aStrings[i].aData;
     }
-    return 0;
+    // What a standalone level says on the game's own screens.
+    return ModFrontText(szKey);
 }
 
 static bool SetString(int32 slot, const char *pszKey, const char *pszText)

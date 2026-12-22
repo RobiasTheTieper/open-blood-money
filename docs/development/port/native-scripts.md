@@ -305,6 +305,15 @@ Fixes found on the way that still matter:
 - The platform sources build with `-fno-sized-deallocation`, because the game does not define the sized `operator delete` and libstdc++ would free a game block with `free()`.
 - The crash handler calls `backtrace()` once when it is installed, because glibc's first call allocates and deadlocked an abort from inside `malloc`.
 
+## Saving while a script's thread ends (22 December 2026)
+
+`tools/port/level.py campaign` saves every mission five times in its first seconds. That found two ways to lose or damage a script, both in the engine's own code and both dependent on the frame rate:
+
+- **A thread without a stack.** The PS2 finishes a forked thread in the scheduler's run. On a fast machine the extra step in `ZScriptC::FrameUpdate` can finish it, which left the thread queued and in the script's ring without its stored stack. A save in the same frame read the missing stack, and otherwise the scheduler took the whole script for finished and removed it. `ZScheduledUpdate::RemoveEnded` now drops such a thread at once. `ZScriptC::IsValidThread` also looks at every thread of the ring. It used to look at the first only, so a save cleared a script's handle of any other thread.
+- **Events in a frame.** A frame that holds an event's two members on their own packs them without the padding of a `ZSC_EVENT` on a 64-bit machine. The save walked the range as `ZSC_EVENT`s and wrote past the frame. `FirstEventData` and `NextEventData` in the patched `scriptc.cpp` find the pointers from the range's size.
+
+With `OPENBLOOD_SCRIPT_CHECK=1`, `ScriptCheckFree` logs a freed block that still holds the state or a running frame of another script, with the name of whoever frees it. `level.py test` and `campaign` set it.
+
 ## Risks left
 
 - `uptr` slots written through a four-byte view leave a stale upper half. [The survey](#views-that-are-wrong-on-64-bits) finds every such store through a view and none is left; it does not see a store through a frame's own typed field, or a view use whose callee it cannot resolve.

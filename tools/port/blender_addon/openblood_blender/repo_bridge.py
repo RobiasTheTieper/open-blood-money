@@ -105,7 +105,7 @@ def resolve_iso(context=None) -> Path:
         return PcInstall(folder, resolve_game_exe(context))
     raw = (prefs.iso_path if prefs else "") or default_iso_path(root)
     if not raw:
-        raise RuntimeError("Set Steam installation or PAL PS2 ISO in Add-on Preferences.")
+        raise RuntimeError("Set Steam installation or PAL PS2 ISO in Add-on Preferences, or pass --data to level.py.")
     p = _resolve_blender_path(raw)
     if not p.is_file():
         raise RuntimeError(f"ISO not found: {p}")

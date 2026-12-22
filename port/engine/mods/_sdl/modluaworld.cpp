@@ -4,6 +4,7 @@
 #include "engine/mods/_sdl/modluastate.h"
 #include "engine/mods/_sdl/modhooks.h"
 #include "engine/mods/_sdl/modworld.h"
+#include "engine/mods/_sdl/modfront.h"
 #include "engine/enginedata/listuser.h"
 #include "engine/geomsextend/zfactoryproducer.h"
 #include "engine/geomsbase/zlist.h"
@@ -1970,12 +1971,15 @@ bool PortModSuppressMissionOutcome(bool bFailed, const char *pszReason)
         lua_pushstring(g_ModLua.L, pszReason ? pszReason : "");
         FireEvent("mission_ended", 2);
     }
-    if (ModWorldActive() && !g_ModLua.bCustomMissionRules) {
+    if (ModWorldActive() && !g_ModLua.bCustomMissionRules && !ModFrontUses(MOD_FRONT_RESULTS)) {
         // A standalone world has no campaign debrief or next mission.
         ModWorldFinish();
         return true;
     }
     if (!g_ModLua.bCustomMissionRules) {
+        // The menu after a failure looks its reason up. A level's is the text itself.
+        if (bFailed && pszReason && ModWorldActive() && !SDL_strchr(pszReason, '/'))
+            ModFrontSetText(pszReason, pszReason);
         ModLuaMenuNoteOutcome(bFailed, pszReason);
         return false;
     }

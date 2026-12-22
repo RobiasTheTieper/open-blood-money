@@ -1,10 +1,11 @@
-// obm.dev.view: rooms, their openings, the navigation mesh and what people are
-// doing, drawn over the running game. All of it is read from the engine's own
+// obm.dev.view: rooms, their openings, the navigation mesh, what people are
+// doing and what they see, drawn over the running game. All of it is read from the engine's own
 // data, so it shows a campaign mission as well as a standalone level.
 
 #include "engine/mods/_sdl/modluavalues.h"
 #include "engine/mods/_sdl/modworld.h"
 #include "engine/debug/_sdl/debugserversdl.h"
+#include "engine/eventsbase/_sdl/sightsdl.h"
 #include "engine/pathfinder4/pf4runtime.h"
 
 namespace {
@@ -15,9 +16,17 @@ const uint32 VIEW_CLOSED = 0xff4040;
 const uint32 VIEW_NAV = 0x35c46a;
 const uint32 VIEW_ISLAND = 0xff5a3c;
 const uint32 VIEW_PATH = 0xff7be0;
+const uint32 VIEW_SIGHT = 0x9fd8ff;
+const uint32 VIEW_STRANGE = 0xffd23c;
+const uint32 VIEW_SUSPICIOUS = 0xff8a2a;
+const uint32 VIEW_THREATENING = 0xff3030;
 const float VIEW_RANGE = 3000.0f;
 const float VIEW_LABEL_RANGE = 2500.0f;
 const float VIEW_ROOM_LABEL_RANGE = 250.0f;
+// How long a person who has calmed down keeps the label, and the tension each
+// interest level brings (ZHM3Actor::SetTension).
+const float NOTICE_SECONDS = 15.0f;
+const float NOTICE_TENSION[] = { 0.0f, 0.0f, 30.0f, 60.0f, 100.0f, 100.0f };
 // Lines on a surface need some room to win the depth test.
 const float VIEW_LIFT = 4.0f;
 const float VIEW_INSET = 3.0f;
@@ -27,18 +36,19 @@ struct SView {
     bool bOpenings;
     bool bNav;
     bool bPeople;
+    bool bSight;
     bool bXray;
     float fRange;
-    bool Any() const { return bRooms || bOpenings || bNav || bPeople; }
+    bool Any() const { return bRooms || bOpenings || bNav || bPeople || bSight; }
 };
-SView s_View = { false, false, false, false, false, VIEW_RANGE };
+SView s_View = { false, false, false, false, false, false, VIEW_RANGE };
 
 struct SField {
     const char *pszName;
     bool SView::*pValue;
 };
 const SField s_aFields[] = { { "rooms", &SView::bRooms }, { "openings", &SView::bOpenings }, { "nav", &SView::bNav },
-    { "people", &SView::bPeople }, { "xray", &SView::bXray } };
+    { "people", &SView::bPeople }, { "sight", &SView::bSight }, { "xray", &SView::bXray } };
 
 // The navigation cells people can walk to from where 47 is.
 struct SReach {
@@ -284,27 +294,199 @@ void DrawPeople(const float *vEye)
     });
 }
 
-void Label(ImDrawList *pList, const SHudPicture &Picture, const float *vPos, uint32 lRgb, const char *pszText)
+uint32 TensionColor(float fTension)
+{
+    if (fTension >= 100.0f)
+        return VIEW_THREATENING;
+    if (fTension >= 60.0f)
+        return VIEW_SUSPICIOUS;
+    return fTension >= 30.0f ? VIEW_STRANGE : VIEW_SIGHT;
+}
+
+// How far someone sees in every direction before a wall is in the way. Finding
+// that out takes a line test each, so a few people a frame are looked at anew.
+enum { SIGHT_RAYS = 24,
+    SIGHT_PEOPLE = 24,
+    SIGHT_PER_FRAME = 3 };
+struct SFan {
+    REF rSeer;
+    uint32 lFrame;
+    float afReach[SIGHT_RAYS + 1];
+} s_aFans[SIGHT_PEOPLE];
+
+float SightReach(const float *vFrom, const float *vDir, float fRange)
+{
+    COLI Coli;
+    SDL_zero(Coli);
+    for (int i = 0; i < 3; i++) {
+        Coli.lp[i] = vFrom[i];
+        Coli.ln[i] = vDir[i] * fRange;
+    }
+    Coli.t = 1.0f;
+    Coli.m_bBothSides = true;
+    return g_pEngineData->m_pRoot->ChkLineColi(&Coli, GT_StdObjs, COLIMASK_Sight, -1, true, true) ? Coli.t * fRange : fRange;
+}
+
+// Direction number lRay of a seer's view, level with the ground.
+void SightDirection(const SSight &Sight, int lRay, float *vDir)
+{
+    const float fHalf = SDL_acosf(SDL_clamp(Sight.fCone, -1.0f, 1.0f));
+    const float fYaw = SDL_atan2f(Sight.vDir[0], Sight.vDir[2]) + fHalf * (2.0f * lRay / SIGHT_RAYS - 1.0f);
+    vDir[0] = SDL_sinf(fYaw);
+    vDir[1] = 0.0f;
+    vDir[2] = SDL_cosf(fYaw);
+}
+
+void DrawSight(const float *vEye)
+{
+    struct SSeen {
+        SSight Sight;
+        float fDistance;
+    };
+    ImVector<SSeen> aSeers;
+    SSight Sight;
+    for (uint32 i = 0; SightOfSeer(i, Sight); i++) {
+        const float fDistance = Distance(vEye, Sight.vPos);
+        if (!Sight.bBlind && !IsGeomType<ZHitman3>(Sight.pSeer) && fDistance < s_View.fRange)
+            aSeers.push_back({ Sight, fDistance });
+    }
+    SDL_qsort(aSeers.Data, aSeers.Size, sizeof(SSeen), [](const void *a, const void *b) {
+        const float fA = static_cast<const SSeen *>(a)->fDistance, fB = static_cast<const SSeen *>(b)->fDistance;
+        return fA < fB ? -1 : fA > fB;
+    });
+    ZHitman3 *pHitman = ModHitman();
+    const uint32 lFrame = DebugServerFrame();
+    int lFresh = 0;
+    // Views that overlap must not hide the floor.
+    const float fFill = SDL_clamp(0.3f / SDL_max(aSeers.Size, 1), 0.03f, 0.12f);
+    for (int i = 0; i < SDL_min(aSeers.Size, static_cast<int>(SIGHT_PEOPLE)); i++) {
+        const SSight &Seer = aSeers[i].Sight;
+        SFan *pFan = &s_aFans[0];
+        for (SFan &Fan : s_aFans) {
+            if (Fan.rSeer == Seer.pSeer->GetRef()) {
+                pFan = &Fan;
+                break;
+            }
+            if (Fan.lFrame < pFan->lFrame)
+                pFan = &Fan;
+        }
+        const bool bNew = pFan->rSeer != Seer.pSeer->GetRef();
+        if (bNew || (lFrame - pFan->lFrame >= SIGHT_PEOPLE / SIGHT_PER_FRAME && lFresh++ < SIGHT_PER_FRAME)) {
+            pFan->rSeer = Seer.pSeer->GetRef();
+            pFan->lFrame = lFrame;
+            for (int k = 0; k <= SIGHT_RAYS; k++) {
+                float vDir[3];
+                SightDirection(Seer, k, vDir);
+                pFan->afReach[k] = SightReach(Seer.vPos, vDir, Seer.fRange);
+            }
+        }
+        const ZHM3Actor *pActor = IsGeomType<ZHM3Actor>(Seer.pSeer) ? static_cast<const ZHM3Actor *>(Seer.pSeer) : 0;
+        const uint32 lRgb = pActor ? TensionColor(pActor->m_fTension) : VIEW_CLOSED;
+        // A person's view lies on the floor they stand on, a camera's at the camera.
+        V3 vFrom;
+        SDL_memcpy(vFrom, Seer.vPos, sizeof(float) * 3);
+        if (pActor) {
+            Place(pActor, vFrom);
+            vFrom[1] += 2.0f * VIEW_LIFT;
+        }
+        float vLast[3];
+        for (int k = 0; k <= SIGHT_RAYS; k++) {
+            float vDir[3];
+            SightDirection(Seer, k, vDir);
+            const float vAt[3] = { vFrom[0] + vDir[0] * pFan->afReach[k], vFrom[1], vFrom[2] + vDir[2] * pFan->afReach[k] };
+            if (k) {
+                ModDraw3DTriangle(vFrom, vLast, vAt, lRgb, fFill, s_View.bXray);
+                Line(vLast, vAt, lRgb, 0.7f);
+            }
+            if (!k || k == SIGHT_RAYS)
+                Line(vFrom, vAt, lRgb, 0.7f);
+            SDL_memcpy(vLast, vAt, sizeof(vAt));
+        }
+        if (pHitman && Seer.bSees47) {
+            V3 vHim;
+            Place(pHitman, vHim);
+            vHim[1] += 120.0f;
+            Line(Seer.vPos, vHim, lRgb);
+        }
+    }
+}
+
+// What about 47 can make people react now, as ZHitman3 tells them.
+void PlayerSigns(ZHitman3 *pHitman, char *pszOut, size_t lSize)
+{
+    static const struct {
+        uint32 lFlag;
+        const char *pszText;
+    } s_aSigns[] = { { VISIBLE_Attacking, "attacking" }, { VISIBLE_WeaponsNotAllowed, "armed" },
+        { VISIBLE_InUnallowedZone, "trespassing" }, { VISIBLE_DraggingBody, "dragging a body" },
+        { VISIBLE_HumanShield, "human shield" }, { VISIBLE_Lockpicking, "picking a lock" },
+        { VISIBLE_Climbing, "climbing" }, { VISIBLE_ChangingClothes, "changing clothes" },
+        { VISIBLE_KeyholeCamera, "at a keyhole" }, { VISIBLE_InCloset, "hiding" }, { VISIBLE_Sneaking, "sneaking" },
+        { VISIBLE_Running, "running" } };
+    pszOut[0] = 0;
+    for (const auto &Sign : s_aSigns)
+        if (pHitman->GetObjectVisibleFlags() & Sign.lFlag) {
+            if (pszOut[0])
+                SDL_strlcat(pszOut, ", ", lSize);
+            SDL_strlcat(pszOut, Sign.pszText, lSize);
+        }
+}
+
+// lRow puts it above other labels at the same place.
+void Label(ImDrawList *pList, const SHudPicture &Picture, const float *vPos, uint32 lRgb, const char *pszText, int lRow = 0)
 {
     float fU, fV, fDepth;
     if (!HighlightProject(vPos, &fU, &fV, &fDepth) || fU < 0.0f || fU > 1.0f || fV < 0.0f || fV > 1.0f)
         return;
     const float fSize = Picture.fHeight * 0.02f;
     const ImVec2 Size = HudTextSize(HudBody(), fSize, pszText);
-    const ImVec2 At(Picture.fX + Picture.ProjectX(fU) - Size.x * 0.5f, Picture.fY + Picture.ProjectY(fV) - Size.y);
+    const ImVec2 At(Picture.fX + Picture.ProjectX(fU) - Size.x * 0.5f, Picture.fY + Picture.ProjectY(fV) - (Size.y + 3.0f) * lRow - Size.y);
     pList->AddRectFilled(ImVec2(At.x - 4.0f, At.y - 1.0f), ImVec2(At.x + Size.x + 4.0f, At.y + Size.y + 1.0f),
         HudColor(0x000000, 0.6f), 3.0f);
     HudText(pList, HudBody(), fSize, At, HudColor(lRgb, 1.0f), pszText);
+}
+
+// Over their heads, what people last noticed and how serious they took it.
+void DrawNotices(ImDrawList *pList, const SHudPicture &Picture, const float *vEye, float fRange)
+{
+    char szText[160];
+    if (ZHitman3 *pHitman = ModHitman()) {
+        V3 vPos;
+        Place(pHitman, vPos);
+        vPos[1] += 195.0f;
+        PlayerSigns(pHitman, szText, sizeof(szText));
+        if (szText[0])
+            Label(pList, Picture, vPos, VIEW_SUSPICIOUS, szText);
+    }
+    EachGeom([&](ZGEOM *pGeom) {
+        if (!IsGeomType<ZHM3Actor>(pGeom) || IsGeomType<ZHitman3>(pGeom))
+            return;
+        V3 vPos;
+        Place(pGeom, vPos);
+        if (Distance(vEye, vPos) > fRange)
+            return;
+        const ZHM3Actor *pActor = static_cast<const ZHM3Actor *>(pGeom);
+        const SModNotice *pNotice = ModNoticeOf(pActor->GetRef());
+        if (!pNotice || (ModNoticeAge(*pNotice) > NOTICE_SECONDS && pActor->m_fTension < 30.0f))
+            return;
+        vPos[1] += 195.0f;
+        SDL_snprintf(szText, sizeof(szText), "%s: %s  %.0f s ago", ModNoticeLevel(*pNotice), ModNoticeReason(*pNotice),
+            ModNoticeAge(*pNotice));
+        for (char *p = szText; *p; p++)
+            if (*p == '_')
+                *p = ' ';
+        Label(pList, Picture, vPos, TensionColor(SDL_max(pActor->m_fTension, NOTICE_TENSION[SDL_clamp(pNotice->lLevel, 0, 5)])), szText, s_View.bPeople ? 1 : 0);
+    });
 }
 
 int LuaDevView(lua_State *L)
 {
     if (lua_isboolean(L, 1)) {
         const bool bOn = lua_toboolean(L, 1) != 0;
-        s_View = { bOn, bOn, bOn, bOn, false, VIEW_RANGE };
+        s_View = { bOn, bOn, bOn, bOn, bOn, false, VIEW_RANGE };
     } else if (!lua_isnoneornil(L, 1)) {
         luaL_checktype(L, 1, LUA_TTABLE);
-        SView View = { false, false, false, false, false, VIEW_RANGE };
+        SView View = { false, false, false, false, false, false, VIEW_RANGE };
         for (const SField &Field : s_aFields) {
             lua_getfield(L, 1, Field.pszName);
             View.*Field.pValue = lua_toboolean(L, -1) != 0;
@@ -314,7 +496,7 @@ int LuaDevView(lua_State *L)
         luaL_argcheck(L, View.fRange > 0.0f, 1, "range must be positive");
         s_View = View;
     }
-    lua_createtable(L, 0, 6);
+    lua_createtable(L, 0, 7);
     for (const SField &Field : s_aFields)
         SetBoolField(L, Field.pszName, s_View.*Field.pValue);
     SetNumberField(L, "range", s_View.fRange);
@@ -347,6 +529,8 @@ void ModLuaViewFrame()
         DrawOpenings(vEye);
     if (s_View.bPeople)
         DrawPeople(vEye);
+    if (s_View.bSight)
+        DrawSight(vEye);
 }
 
 void ModLuaViewLabels(ImDrawList *pList, const SHudPicture &Picture)
@@ -380,4 +564,6 @@ void ModLuaViewLabels(ImDrawList *pList, const SHudPicture &Picture)
             SDL_snprintf(szText, sizeof(szText), "%s  %s  %.0f", pszLast ? pszLast + 1 : pszName, ModActorBehaviour(pActor), pActor->m_fTension);
             Label(pList, Picture, vPos, pActor->m_fTension >= 30.0f ? VIEW_OPENING : 0xffffff, szText);
         });
+    if (s_View.bSight)
+        DrawNotices(pList, Picture, vEye, fRange);
 }

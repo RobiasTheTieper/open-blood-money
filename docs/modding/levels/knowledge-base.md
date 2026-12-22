@@ -120,6 +120,7 @@ What the GLB loader (`port/engine/mods/_sdl/world/`) had to follow or work aroun
 - Every part of a game mesh has its own diffuse colour in the draw record (offset 20). Cars get their paint and dark windows from it. It tints the texture. The level lighting takes the root of a material's colour, so `world/assets.cpp` squares it first.
 - The arrays of the old renderer put their entries into blocks of 4,096 bytes. The port's longer lists of draw ids do not fit into one, which crashed missions with mirrors, so `ZOldDrawIdListArray` in `engine-drawing.patch` gives each list its own memory.
 - The game's action menu runs all entries with one name together, so `modluasimulation.cpp` offers a label once, for the nearest place. The modern layouts show only the first action a button runs: give two actions at one spot a `priority`.
+- A limb whose target lies within rounding of its full length folds up completely: `PositionJointQuat` tests the length twice, and the two tests can disagree there. The animation export keeps targets clear of that point.
 - An action of 47 that runs while the game is saved (`ZHitmanActionPlayAnim`) comes back as a null pointer and crashes on loading. `obm.player.play_anim` plays the animation without one and keeps the time itself.
 - `ZOSD::SetSubtitle` hides the health and weapon display while the line shows. The campaign has no subtitles for talk 47 merely overhears.
 
@@ -138,7 +139,6 @@ What the GLB loader (`port/engine/mods/_sdl/world/`) had to follow or work aroun
 
 ## Open questions
 
-- **ANM:** the layout of the raw animation data in chunk 4, which blocks compacting animations and adding new ones.
 - **WHD:** the IOP-only fields.
 - **Rooms:** what the original tool used for about 15% of room-tree object bounds, and where the mission scenes' room-tree frame comes from.
 - **Collision:** which geoms go into each bound tree, and three OCT header words.

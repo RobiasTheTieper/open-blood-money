@@ -601,7 +601,7 @@ void ZGui::ClassFrameUpdate()
                     GetHM3GameData()->GetMenuElements()->GetXMLGUISystem()->ActivateMenu("MissionBriefing", true);
                 }
             } else {
-                // Port: a standalone level has no such menu; its mission shows its own.
+                // Port: a standalone level without the game's briefing shows its own.
                 PortModBriefingRequested();
             }
         } else if (IngameMenu()) {

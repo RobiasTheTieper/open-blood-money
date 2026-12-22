@@ -74,6 +74,7 @@ nav:
       - Built-in Mods: modding/builtin.md
       - The Manifest (mod.json): modding/manifest.md
       - Assets and Models: modding/assets.md
+      - Animations: modding/animations.md
       - The Lua Runtime: modding/lua.md
       - Lua mod framework: modding/framework.md
       - API Reference: modding/api.md
@@ -88,6 +89,8 @@ nav:
           - Level Recipes (level.json): modding/levels/recipe-format.md
           - Mission Scripts (Lua): modding/levels/mission-script.md
           - Briefings and Newspapers: modding/levels/front-end-scenes.md
+          - Build and Test from the Command Line: modding/levels/command-line.md
+          - Test a Level: modding/levels/testing.md
           - Building a Scene: modding/levels/new-scene.md
           - Blender Level Editor: modding/levels/blender-addon.md
   - Glacier Internals:

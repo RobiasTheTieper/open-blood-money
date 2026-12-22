@@ -2,6 +2,7 @@
 // launcher. Kept out of the game source (port/overrides.json,
 // docs/development/port/overrides.md).
 #include "engine/enginedata/scene.h"
+#include "engine/mods/_sdl/modfront.h"
 #include "engine/system/sysinterface.h"
 #include "hitman3/hitman3/_sdl/launchersdl.h"
 #include <SDL3/SDL.h>
@@ -26,8 +27,10 @@ void ZScene::Load(const char *scene_name)
     // from the pause menu's Quit (HitmanBloodMoney, the front end) it goes back
     // to the launcher's screen it was started from.
     if (LauncherQuickPlaySession() && g_pSysInterface &&
-        (SceneIs(scene_name, "saveandcontinue") || SceneIs(scene_name, "HitmanBloodMoney"))) {
+        ((SceneIs(scene_name, "OBM_News") && !ModFrontNewspaper()) || SceneIs(scene_name, "saveandcontinue") || SceneIs(scene_name, "HitmanBloodMoney"))) {
         SDL_Log("quick play: %s goes back to the launcher", scene_name);
+        // The menus unload the scene before they name the next one.
+        m_Changing = false;
         g_pSysInterface->m_bQuit = true;
         LauncherRequestReturn();
         return;

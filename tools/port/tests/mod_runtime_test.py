@@ -140,6 +140,7 @@ obm.mods.provide("ready")
 obm.on("spotted", function(person) person.name = "changed" end, {priority=10})
 obm.events.on("weather.changed", function(v) v.values[1] = 9 end, {priority=10})
 """, library="helper")
+        (scripts / "mission.lua").write_text("obm.interactions.define('seat', {approach={x=0,y=0,z=0}}) previewed=true")
         (scripts / "a.lua").write_text("return require('b')")
         (scripts / "b.lua").write_text("return require('a')")
         (scripts / "cached.lua").write_text("return {}")
@@ -464,6 +465,15 @@ assert(not obm.ui.is_visible())
 assert(obm.storage.read("loads")==2 and initializations==1 and scenes==1)
 assert(not order and obm.debug.resources().lights==1 and obm.debug.resources().errors==0)
 assert(obm.debug.resources().listeners==5)
+""")
+        (root / "preview.lua").write_text("""
+assert(obm.interactions.status("seat")==nil, "the briefing's run left its seat")
+obm.ai.state=function() return {state="awake"} end
+obm.interactions.define("seat", {approach={x=0,y=0,z=0}})
+seated=assert(obm.interactions.use(1,"seat"))
+""")
+        (root / "previewed.lua").write_text("""
+assert(seated.done and seated.reason=="unavailable", "interactions stand still after a briefing")
 """)
         (root / "unloaded.lua").write_text("""
 local r=obm.debug.resources()

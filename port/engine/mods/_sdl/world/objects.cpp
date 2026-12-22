@@ -96,7 +96,8 @@ struct Parser {
         Node *n = &lib.storage.back();
         if (parent) {
             size_t entry = tree + 4 + 8 * size_t(nodes++);
-            n->record = slice(lib.bank, (at(lib.bank, entry) & 0xffffff) * 4, 56);
+            n->recordAt = (at(lib.bank, entry) & 0xffffff) * size_t(4);
+            n->record = slice(lib.bank, n->recordAt, 56);
             lib.numbers[at(n->record, 48)] = n;
             n->type = at(n->record, 20);
             n->flags = at(n->record, 28);
@@ -108,6 +109,7 @@ struct Parser {
         } else
             n->path = n->name = "ROOT";
         lib.paths[lower(n->path)] = n;
+        n->propsAt = pos;
         n->props = object();
         for (uint32 i = take(4); i; i--)
             n->controls.push_back({ name(), object() });
@@ -148,7 +150,10 @@ struct Parser {
 Library::Library(const Host &host, const string &mission)
     : bank(resource(host, "GMS", mission)), names(resource(host, "BUF", mission))
 {
-    Parser{ *this, resource(host, "PRP", mission), 0, 0 }.parse();
+    Parser parser{ *this, resource(host, "PRP", mission), 0, 0 };
+    parser.parse();
+    if (mission.size() > 7) // a scene around a mission: "M01_premission"
+        properties = std::move(parser.data);
     if (mission == "M01") {
         assign(root, true);
         containers(root, oldStatic);

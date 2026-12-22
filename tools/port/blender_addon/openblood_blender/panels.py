@@ -493,7 +493,7 @@ class OBM_PT_lighting(bpy.types.Panel):
         return context.scene.obm.mode == "CUSTOM"
 
     def draw(self, context):
-        from . import lighting, reflections
+        from . import lighting, rebake, reflections
         layout = self.layout
         settings = context.scene.obm
         layout.use_property_split = True
@@ -516,6 +516,9 @@ class OBM_PT_lighting(bpy.types.Panel):
             layout.prop(settings, "bake_distance")
         layout.prop(settings, "default_ambient", text="Shadow Fill")
         layout.prop(settings, "light_scale", text="Light Scale")
+        layout.prop(settings, "bake_reuse")
+        if settings.bake_reuse:
+            layout.prop(settings, "bake_cache")
         layout.use_property_split = False
         if context.mode != 'OBJECT':
             layout.label(text="Switch to Object Mode", icon="INFO")
@@ -545,6 +548,8 @@ class OBM_PT_lighting(bpy.types.Panel):
                      icon="SHADING_SOLID", depress=preview)
         row.operator("obm.clear_lighting", text="Clear…", icon="X")
         layout.label(text="Rebake after moving lights or scenery.", icon="INFO")
+        if settings.bake_reuse and not rebake.folder(settings):
+            layout.label(text="Save the file so that later bakes take less time.")
         if settings.detailed_surfaces and settings.bake_method == "LIGHTMAP":
             layout.label(text="Large selections split across lightmaps.")
             layout.label(text="Bake rooms separately for finer shadows.")

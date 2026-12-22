@@ -4,7 +4,7 @@ from contextlib import contextmanager, ExitStack
 import bpy
 import numpy as np
 
-from . import interior, lightmaps, reflections
+from . import interior, lightmaps, rebake, reflections
 
 LAYER = "OBM Baked Light"
 
@@ -125,17 +125,16 @@ def read_pass(mesh, name):
     return values
 
 
-def finish_bake(settings, layers, visibility):
+def finish_bake(settings, light, visibility):
     # Cycles returns linear irradiance, potentially far above white. Roll
     # highlights into the GLB's normalized range before quantizing. Diffuse
     # colour and emission are applied separately by the game.
     fill = np.square(np.asarray(settings.default_ambient, dtype=np.float32))
     gain = settings.light_scale / 25.0
     results = {}
-    for mesh, name in layers.items():
-        values = read_pass(mesh, name)
-        rgb = values[:, :3]
-        rgb[:] = 1 - 1 / (1 + gain * np.maximum(rgb, 0))
+    for mesh, rgb in light.items():
+        values = np.ones((len(rgb), 4), dtype=np.float32)
+        rgb = 1 - 1 / (1 + gain * np.maximum(rgb, 0))
         if visibility:
             # Keep open faces bright and concentrate the effect in creases.
             # Square the multiplier because the port takes sqrt(COLOR_0).
@@ -143,8 +142,7 @@ def finish_bake(settings, layers, visibility):
             rgb *= np.square(1 - settings.bake_contact * blocked ** 1.5)
         # Preserve the artist's ambient floor even inside recessed trim.
         # Cycles has already shadowed the direct and indirect passes.
-        rgb[:] = fill + (1 - fill) * rgb
-        values[:, 3] = 1
+        values[:, :3] = fill + (1 - fill) * rgb
         results[mesh] = values
     for mesh, values in results.items():
         colors = mesh.color_attributes
@@ -188,7 +186,7 @@ class ReflectionSteps:
         return (context.mode == "OBJECT" and context.scene.obm.mode == "CUSTOM"
                 and not bpy.app.is_job_running("OBJECT_BAKE"))
 
-    def start_probes(self, context, interactive, done):
+    def start_probes(self, context, interactive, done, session=None):
         """The scenery that done describes is already baked."""
         self.done_before = done
         self.stack = ExitStack()
@@ -198,7 +196,8 @@ class ReflectionSteps:
             if not targets:
                 raise ValueError("Choose visible static scenery in Object Mode")
             self.stack.enter_context(interior.complete_shells(context))
-            self.probes = reflections.Bake(context, targets, geometry)
+            session = session or self.stack.enter_context(rebake.session(context, geometry))
+            self.probes = reflections.Bake(context, targets, geometry, session)
             self.stack.callback(self.probes.close)
             if interactive:
                 wm = context.window_manager
@@ -244,9 +243,10 @@ class ReflectionSteps:
         return {"FINISHED"} if self.done_before else {"CANCELLED"}
 
     def finish_probes(self):
-        count = len(self.probes.probes)
+        count, kept = len(self.probes.probes), self.probes.kept
         self.stack.close()
-        self.report({"INFO"}, f"{self.done_before}Baked reflections from {count} places")
+        self.report({"INFO"}, f"{self.done_before}Baked reflections from {count - kept} places"
+                              + (f", {kept} have not changed" if kept else ""))
         return {"FINISHED"}
 
     def cancel(self, context):
@@ -296,18 +296,24 @@ class OBM_OT_bake_lighting(ReflectionSteps, bpy.types.Operator):
             geometry = list(surfaces(context))
             targets = [o for o in geometry if not o.obm.source_mesh and (not self.selected_only or o.select_get())]
             validate(targets)
+            with interior.complete_shells(context):
+                self.session = self.stack.enter_context(rebake.session(context, geometry))
             self.stack.enter_context(bake_setup(context, targets, set(geometry)))
             self.targets = targets
             settings = context.scene.obm
             self.pages = None
+            self.visibility = {}
+            self.occlusion = bool(settings.bake_contact)
             if settings.detailed_surfaces and settings.bake_method == "LIGHTMAP":
-                self.pages = self.stack.enter_context(lightmaps.prepare(context, targets, int(settings.lightmap_size)))
+                self.pages = self.stack.enter_context(
+                    lightmaps.prepare(context, targets, int(settings.lightmap_size), self.session))
+                self.fresh = any(page.fresh for page in self.pages)
             else:
-                self.stack.enter_context(lightmaps.lit_metals(targets))
-                self.layers = {o.data: self.stack.enter_context(scratch_layer(o.data)) for o in targets}
-            self.visibility = None
-            self.occlusion = bool(context.scene.obm.bake_contact)
+                self.prepare_corners(context)
+                self.fresh = bool(self.layers)
             self.interactive = interactive
+            if not self.fresh:
+                return self.advance(context, True)
             if self.occlusion and context.scene.world:
                 light = context.scene.world.light_settings
                 self.stack.callback(setattr, light, "distance", light.distance)
@@ -333,8 +339,87 @@ class OBM_OT_bake_lighting(ReflectionSteps, bpy.types.Operator):
             return {"CANCELLED"}
         return self.advance(context, "FINISHED" in result)
 
+    def prepare_corners(self, context):
+        """Take the light of the faces that no change has reached, and select the others."""
+        self.light, self.keys, fresh, area, self.fresh_area = {}, {}, [], 0, 0
+        for obj in self.targets:
+            mesh = obj.data
+            self.keys[mesh] = key = self.session.shape(obj, "corners", rebake.Session.place(obj))
+            stored, change = self.session.load("object", key)
+            points, counts = rebake.corners(mesh, obj.matrix_world)
+            normals = rebake.vectors(points, counts, np.concatenate([[0], np.cumsum(counts)[:-1]]).astype(np.int64))
+            size = np.linalg.norm(normals, axis=1)
+            area += size.sum()
+            part, ids = obj, slice(None)
+            if stored and (not self.occlusion or "sky" in stored) and not change.everything:
+                todo = change.faces_at(points, counts, normals / np.maximum(size, 1e-12)[:, None])
+                self.light[mesh] = stored["light"].astype(np.float32)
+                if self.occlusion:
+                    self.visibility[mesh] = stored["sky"].astype(np.float32)
+                if not todo.any():
+                    obj.select_set(False)
+                    continue
+                self.fresh_area += size[todo].sum()
+                if not todo.all():
+                    part = self.split(context, obj, todo)
+                    ids = np.empty(len(part.data.loops), dtype=np.int32)
+                    part.data.attributes[lightmaps.INDEX].data.foreach_get("value", ids)
+            else:
+                self.fresh_area += size.sum()
+                self.light[mesh] = np.zeros((len(points), 3), dtype=np.float32)
+                self.visibility[mesh] = np.ones((len(points), 1), dtype=np.float32)
+            fresh.append((mesh, part, ids))
+        self.stack.enter_context(lightmaps.lit_metals([part for _, part, _ in fresh]))
+        self.layers = [(mesh, part.data, self.stack.enter_context(scratch_layer(part.data)), ids)
+                       for mesh, part, ids in fresh]
+        self.fresh_share = self.fresh_area / max(area, 1e-9)
+        if fresh:
+            context.view_layer.objects.active = fresh[0][1]
+
+    def split(self, context, obj, todo):
+        """A copy with only the faces that need new light. It knows the corners that it comes from."""
+        ids = obj.data.attributes.new(lightmaps.INDEX, "INT", "CORNER")
+        name = ids.name
+        try:
+            ids.data.foreach_set("value", np.arange(len(obj.data.loops), dtype=np.int32))
+            part = lightmaps.split(context, self.stack, obj, todo)
+        finally:
+            obj.data.attributes.remove(obj.data.attributes[name])
+        obj.select_set(False)
+        part.select_set(True)
+        return part
+
+    def finish_corners(self, settings):
+        for mesh, part, name, ids in self.layers:
+            self.light[mesh][ids] = read_pass(part, name)[:, :3]
+            sky = {"sky": self.visibility[mesh].astype(np.float16)} if settings.bake_contact else {}
+            self.session.save("object", self.keys[mesh],
+                              light=np.minimum(self.light[mesh], 65000).astype(np.float16), **sky)
+        finish_bake(settings, self.light, self.visibility if settings.bake_contact else None)
+
+    def summary(self):
+        text = f"Baked lighting on {len(self.targets)} meshes"
+        if self.pages:
+            share = sum(page.fresh for page in self.pages) / len(self.pages)
+        else:
+            share = self.fresh_share
+        if share < 1:
+            text += f", {share:.0%} of it anew" if share else ". Nothing had changed"
+        return text
+
+    def warn(self, context):
+        """Names scenery that comes out black because it is the wrong way round."""
+        if rebake.held():
+            return  # a script of its own may bake many times; level.py check finds these too
+        from . import facecheck
+        found = facecheck.summary(facecheck.faults(context)[0])
+        if found:
+            self.report({"WARNING"}, found)
+
     def run_pass(self, context):
         self.done = False
+        for page in self.pages or ():
+            page.begin("sky" if self.occlusion else "light")
         passes = {"DIRECT", "INDIRECT"} if context.scene.obm.bake_indirect else {"DIRECT"}
         options = {"type": "AO"} if self.occlusion else {"type": "DIFFUSE", "pass_filter": passes}
         if self.pages:
@@ -343,7 +428,7 @@ class OBM_OT_bake_lighting(ReflectionSteps, bpy.types.Operator):
         else:
             options.update(target="VERTEX_COLORS")
         return bpy.ops.object.bake("INVOKE_DEFAULT" if self.interactive else "EXEC_DEFAULT",
-                                   use_selected_to_active=False, use_clear=True, **options)
+                                   use_selected_to_active=False, use_clear=not self.pages, **options)
 
     def modal(self, context, event):
         if self.probes:
@@ -354,12 +439,18 @@ class OBM_OT_bake_lighting(ReflectionSteps, bpy.types.Operator):
 
     def advance(self, context, success):
         try:
-            if success and self.occlusion:
+            if not self.fresh:
+                for page in self.pages or ():
+                    page.begin("light")
+                    if self.occlusion:
+                        page.visibility = page.stored["sky"].reshape(-1, 1).astype(np.float32)
+            elif success and self.occlusion:
                 if self.pages:
                     for page in self.pages:
                         page.visibility = lightmaps.pixels(page.image)[:, :1].copy()
                 else:
-                    self.visibility = {mesh: read_pass(mesh, name)[:, :1].copy() for mesh, name in self.layers.items()}
+                    for mesh, part, name, ids in self.layers:
+                        self.visibility[mesh][ids] = read_pass(part, name)[:, :1]
                 self.occlusion = False
                 result = self.run_pass(context)
                 if "RUNNING_MODAL" in result:
@@ -370,9 +461,11 @@ class OBM_OT_bake_lighting(ReflectionSteps, bpy.types.Operator):
                     self.report({"WARNING"}, "Bake cancelled. Previous lighting retained")
                     return {"CANCELLED"}
                 if self.pages:
+                    for page in self.pages:
+                        page.keep(self.session)
                     lightmaps.commit(context.scene.obm, self.pages, LAYER)
                 else:
-                    finish_bake(context.scene.obm, self.layers, self.visibility)
+                    self.finish_corners(context.scene.obm)
                     for o in self.targets:
                         lightmaps.clear(o)
             for o in self.targets:
@@ -381,9 +474,10 @@ class OBM_OT_bake_lighting(ReflectionSteps, bpy.types.Operator):
             self.stack.close()
             self.report({"ERROR"}, str(exc))
             return {"CANCELLED"}
-        text = f"Baked lighting on {len(self.targets)} meshes"
+        text = self.summary()
+        self.warn(context)
         if self.pages and reflections.wanted(context.scene.obm):
-            return self.start_probes(context, self.interactive, text + ". ")
+            return self.start_probes(context, self.interactive, text + ". ", self.session)
         self.report({"INFO"}, text)
         return {"FINISHED"}
 

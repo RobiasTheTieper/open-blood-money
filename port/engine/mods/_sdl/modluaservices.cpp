@@ -207,6 +207,7 @@ void ModLuaWatchFiles()
     if (!s.bWatchFiles || SDL_GetTicks() < s.lNextFilePoll)
         return;
     s.lNextFilePoll = SDL_GetTicks() + 500;
+    ModAnimationsWatch();
     for (int i = 0; i < s.lModCount; ++i) {
         auto &mod = s.aMods[i];
         auto info = ModLuaFindActiveMod(mod.szId);

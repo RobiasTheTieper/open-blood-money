@@ -66,6 +66,7 @@ ROLE_ITEMS = [
     ("SWITCH", "Switch", "Operate a door, lift or dynamic light"),
     ("CUTTER", "Opening", "Boolean operand excluded from the level"),
     ("STATION", "Interaction Point", "Position and facing for NPC routines"),
+    ("PERSON", "Person to Animate", "For making animations; not part of the level"),
 ]
 
 ZONE_ITEMS = [
@@ -251,6 +252,11 @@ class OBM_SceneSettings(bpy.types.PropertyGroup):
                                 description="Darken areas sheltered by nearby surfaces. Zero skips the occlusion pass")
     bake_distance: FloatProperty(name="Contact Distance", default=1.5, min=0.01, max=100, subtype="DISTANCE",
                                  description="How far to look for nearby surfaces that block ambient light")
+    bake_reuse: BoolProperty(name="Only What Changed", default=True,
+                             description="Keep the light of earlier bakes where nothing near it has changed. "
+                                         "Turn it off once for the last bake of a level")
+    bake_cache: StringProperty(name="Results", default="//bake_cache", subtype="DIR_PATH",
+                               description="Folder for the results of bakes, so that the next one takes less time")
     drop_role: EnumProperty(name="Drop characters as", default="WORKER", items=[
         ("WORKER", "Civilian", "Place a civilian"), ("GUARD", "Guard", "Place a guard"),
         ("TARGET", "Target", "Place a mission target"),

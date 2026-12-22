@@ -3,7 +3,8 @@
 A campaign mission is four scenes: the pre-mission briefing, the level, the debriefing
 and the newspaper. A custom level built from a recipe ([recipe-format.md](recipe-format.md))
 gets all four with its own content. This page explains how the game finds them, how the
-builder makes them, and what is still the base mission's.
+builder makes them, and what is still the base mission's. [Standalone
+levels](#standalone-levels) get them from the port instead.
 
 ## How the game names a mission's scenes
 
@@ -136,6 +137,35 @@ marble, planks and crates.
   follow the music controller's states.
 - **The briefing's 3D and voice**: the briefing has no voice for our paragraphs (the LOC
   entries carry no sound), and its weapon-selection models are the game's.
+
+## Standalone levels
+
+A [standalone level](packages.md) has the same scenes under the code `OBM`, but no recipe
+builds them and no mod contains them. The port makes them in memory from the player's
+installation when the game asks for them:
+
+| Scene | Made of | Files |
+| --- | --- | --- |
+| `OBM_Premission` | `M01_premission` | the objectives' photos, `menu/briefing.xml` (Back leaves for the launcher), and M01's interview and recordings taken out |
+| `OBM_Main` | the level | [architecture.md](architecture.md) |
+| `OBM_postmission` | `M01_postmission` | M01's wine cellar hidden, the level's picture behind the three pages of results |
+| `OBM_News` | `M13_news` | an empty front page put together from parts of the pages of M10, M05 and M02, the level's masthead printed on it in the game's own fonts, and its photo |
+
+1. Before the engine loads the first scene, the launcher calls `ModFrontPrepare`
+   (`port/engine/mods/_sdl/modfront.cpp`). It runs the level's mission file once,
+   takes the definition that `obm.mission.define` got, and drops everything else the
+   file registered.
+2. `lua/frontend.lua` turns that definition into texts under the game's own keys
+   (`OBM/MissionObjectives/…`, `OBM/MissionBriefing/…`, `NewsPaper/…`), pictures, voices
+   and rewards. `PortModLocaleLookup` answers with them before the game's own table, and
+   `ZMoneySystem::LoadSettings` with the rewards. The newspaper's texts are made when the
+   mission is completed, from its result.
+3. `world/front.cpp` patches the object tree, geometry and textures of the installed scene
+   and hands the files to the existing scene loader.
+
+If the briefing cannot be made, for lack of a file or because its format is unknown, the
+log says why and the level uses the [pages of its own](mission-script.md#pages-of-your-own)
+as before. The scenes were tried with the PC game and the Xbox 360 disc image.
 
 ## Failures and fixes
 

@@ -617,6 +617,26 @@ Bytes stacked() {
     check(half(result, 8) == 2 && half(result, 6) == 18, "unexpected floor partition");
     return result;
 }
+
+// The scenes around a level are made of installed ones. Without those, and with
+// files that are not what they should be, there is an error and no scene.
+void front() {
+    host.picture = [](const char *, size_t *) -> uint8 * { return nullptr; };
+    host.text = [](const char *) -> const char * { return nullptr; };
+    host.unit = [] { return 1.; };
+    bool (*const scenes[])(const Host &) = { BuildBriefing, BuildDebriefing, BuildNewspaper };
+    for (auto build : scenes) {
+        host.read = [](const char *, const char *, size_t *) -> uint8 * { return nullptr; };
+        SDL_ClearError();
+        check(!build(host) && *SDL_GetError(), "a scene without the game's files");
+        host.read = [](const char *, const char *, size_t *size) {
+            *size = 64;
+            return static_cast<uint8 *>(SDL_calloc(1, 64));
+        };
+        SDL_ClearError();
+        check(!build(host) && *SDL_GetError(), "a scene from broken files");
+    }
+}
 } // namespace
 int main(int argc, char **argv) {
     try {
@@ -629,6 +649,7 @@ int main(int argc, char **argv) {
         document();
         reflections();
         errors();
+        front();
         auto bytes = stacked();
         if (argc > 1)
             check(SDL_SaveFile(argv[1], bytes.data(), bytes.size()), "navigation output failed");

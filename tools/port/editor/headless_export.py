@@ -1,4 +1,4 @@
-"""Runs inside Blender for tools/port/level.py export. Not meant to be called directly."""
+"""Runs inside Blender for tools/port/level.py export and animations. Not meant to be called directly."""
 import json
 import math
 from pathlib import Path
@@ -32,12 +32,26 @@ def main():
     import addon_utils
     if not addon_utils.enable("openblood_blender", default_set=True):
         raise RuntimeError("the level editor add-on did not start")
+    from openblood_blender import repo_bridge
+    prefs = repo_bridge.get_prefs()
+    prefs.game_exe = plan["game"] or prefs.game_exe
+    if plan["data"]:
+        folder = Path(plan["data"]).is_dir()
+        prefs.pc_install, prefs.iso_path = (plan["data"], "") if folder else ("", plan["data"])
     if not is_blend:
         sys.path.insert(0, str(source.parent))
         sys.argv = [str(source), *plan["args"]]
         runpy.run_path(str(source), run_name="__main__")
     if plan["save"]:
         bpy.ops.wm.save_as_mainfile(filepath=plan["save"], copy=True)
+    if plan["animations"]:
+        from openblood_blender import animation
+        written = animation.write_animations(bpy.context, target)
+        if not written:
+            raise ValueError("no animation in it is part of a mod: set action.obm.export")
+        for path in written:
+            print("export:", path)
+        return
     from openblood_blender import builder_custom
     result = builder_custom.export_level_mod(bpy.context, target, allow_overwrite=True)
     views = camera_views(bpy.context.scene)

@@ -148,6 +148,7 @@ obm.ai.relations({}):snapshot()
 | `obm.ai.is_invulnerable(ref)` | `boolean` |
 | `obm.ai.knock_out(ref)` | `boolean` |
 | `obm.ai.make_ally(ref, on)` | — |
+| `obm.ai.noticed(ref)` | `obm.Notice?` |
 | `obm.ai.observe(ref)` | `obm.AiObservation?` |
 | `obm.ai.play_anim(ref, name, opts?)` | `boolean`, `string?`, `integer?` |
 | `obm.ai.relations(initial?)` | `obm.Relations` |

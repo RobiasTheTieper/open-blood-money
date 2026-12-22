@@ -18,7 +18,8 @@ enum EModQueuedEvent {
     MOD_EVENT_ACTOR_DAMAGED,
     MOD_EVENT_BODY_FOUND,
     MOD_EVENT_ACTION,
-    MOD_EVENT_EXPLOSION
+    MOD_EVENT_EXPLOSION,
+    MOD_EVENT_NOTICED
 };
 
 enum EModObjectiveState {
@@ -42,6 +43,7 @@ struct SModQueuedEvent {
     int32 lAction;
     int32 lActionType;
     float afPos[3];
+    SModNotice Notice;
 };
 
 struct SModEventsState {
@@ -187,6 +189,16 @@ void PortModOnExplosion(const float *pPos, float fRadius, REF rObject)
         SDL_memcpy(s_Events.aQueue[lBefore].afPos, pPos, sizeof(float) * 3);
 }
 
+void ModLuaQueueNotice(const SModNotice &Notice)
+{
+    if (!ModLuaHasListeners("noticed"))
+        return;
+    const int32 lBefore = s_Events.lQueueCount;
+    QueueEvent(MOD_EVENT_NOTICED, Notice.rPerson, Notice.rSource, 0.0f);
+    if (s_Events.lQueueCount != lBefore)
+        s_Events.aQueue[lBefore].Notice = Notice;
+}
+
 void PortModOnActorFired(REF rShooter, REF rWeapon)
 {
     ZGEOM *pShooter = ModRefToGeom(rShooter);
@@ -253,6 +265,10 @@ static void FireQueued(const SModQueuedEvent &Event)
         lua_pushnumber(L, Event.fAmount);
         PushRefOrNil(L, Event.rSubject);
         FireEvent("explosion", 5);
+    } else if (Event.eType == MOD_EVENT_NOTICED) {
+        PushActorOrRef(L, Event.rSubject);
+        ModPushNotice(L, Event.Notice);
+        FireEvent("noticed", 2);
     }
 }
 
@@ -693,4 +709,5 @@ void ModLuaEventsFrame()
 void ModLuaEventsReset()
 {
     SDL_zero(s_Events);
+    ModNoticesReset();
 }

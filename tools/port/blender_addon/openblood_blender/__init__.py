@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from . import (
+    animation,
     architecture,
     interior,
     lighting,
     review,
+    facecheck,
     kits,
     routines,
     surfaces,
@@ -55,8 +57,10 @@ MODULES = (
     live,
     studio,
     review,
+    facecheck,
     kits,
     panels,
+    animation,
 )
 
 

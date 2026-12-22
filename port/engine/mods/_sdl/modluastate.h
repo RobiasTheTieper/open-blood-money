@@ -6,6 +6,7 @@
 // have separate implementations. Per-mod lifetime data lives in modluacontext.h.
 
 #include "engine/mods/_sdl/modlua.h"
+#include "engine/mods/_sdl/modanimations.h"
 #include "engine/mods/_sdl/modluacontext.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/mods/_sdl/modjson.h"
@@ -381,6 +382,7 @@ float ModLuaHoldCover();
 void ModLuaLevelMissionEnsure(bool bSceneLoaded);
 void ModLuaLevelMissionUnload();
 bool ModLuaStageMission(const SModInfo &info, SLuaLevelMission &mission);
+void ModLuaPreviewMission(const SModLevelDef &level, int (*read)(lua_State *));
 // The loaded scene went away (after scene_unload): its mission goes with it.
 void ModLuaLevelMissionSceneUnloaded();
 // The scene's script module unloaded.
@@ -562,6 +564,25 @@ void PushRoom(lua_State *L, ZROOM *pRoom, const SModWorldZone *pZone = 0);
 const char *SuspicionLevelName(int lLevel);
 void ModLuaEventsFrame();
 void ModLuaEventsReset();
+// What a person last noticed, in modluanotice.cpp: the game's perception
+// message (its type, reason and interest level).
+struct SModNotice {
+    REF rPerson;
+    REF rSource;
+    int32 lType;
+    int32 lInfo;
+    int32 lLevel;
+    float fDistance;
+    float fTime;
+    float vPos[3];
+};
+const SModNotice *ModNoticeOf(REF rPerson);
+const char *ModNoticeReason(const SModNotice &Notice);
+const char *ModNoticeLevel(const SModNotice &Notice);
+float ModNoticeAge(const SModNotice &Notice);
+void ModPushNotice(lua_State *L, const SModNotice &Notice);
+void ModNoticesReset();
+void ModLuaQueueNotice(const SModNotice &Notice);
 void ModLuaInterceptReset();
 int LuaAiSetInvulnerable(lua_State *L);
 int LuaAiIsInvulnerable(lua_State *L);

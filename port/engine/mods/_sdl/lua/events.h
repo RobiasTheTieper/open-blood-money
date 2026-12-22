@@ -29,6 +29,7 @@ static const char *const s_events[] = {
     "player_damaged",
     "actor_damaged",
     "body_found",
+    "noticed",
     "alert_changed",
     "disguise_changed",
     "item_picked_up",

@@ -93,9 +93,9 @@ Use `local ok, reason = obm.mission.validate(def)` to check target entries, obje
 | `targets` | Up to 8 entries: an actor's name, or `{ name, actor, objective, on_killed }`. `name` is the name `obm.world.actors()` reports (an actor called `Ground` takes its group's name, so the actor of `ROOT\Level\Don\Ground` is `Don`); `actor` a different name or a scene path; `objective` the objective it completes (default: its position in the list). Several targets may share an objective, which completes when the last of them dies. The first 6 are registered with the level control (`Silevelcontrol__Settargetnum`), which keeps the weapon each was killed with for the debriefing. |
 | `exit` | `{ objects, message, cutsequence, cutsequence_message, objective, show, at, radius }`, or `false` for a mission that completes when the last target dies. `objects`: the exits (names or paths), hidden at the start and shown when the last target dies (`show = "always"` shows them at once, `"never"` leaves them alone: hide them in `start` with `mission:send_exits("ActionHide")`, or their actions are offered from the first second and do nothing, and call `mission:show_exits()` when they open). To close one of several, send it `"ActionHide"`: `obm.scripts.send(obm.mission.object("Exit_Roof"), "ActionHide")`. `message`: the message the exits' actions send (defaults to `WorldExit` and `M01_ExitPlane`; a list is allowed). `cutsequence`: the escape sequence to start (with `cutsequence_message`, default `CutSequence_StartScene2`); without it, using the exit completes the mission at once. `objective`: the exit's objective (default: the highest target objective + 1). `at` and `radius` (default 150): an object; once the exits are shown, 47 coming within `radius` of it in 3D (including height) counts as using the exit, for an exit without an action. |
 | `optional` | Optional objectives, checked when 47 uses the exit: a list of `{ type = "no_bodies_found" }`, `{ type = "no_witnesses" }`, `{ type = "suit_only" }` or `{ check = function(mission) ... end }`, each with `objective` (default: the exit objective + its position). |
-| `objectives` | What the briefing, the objectives page and the results say for each objective, by number: `{ [1] = "Eliminate the director", [2] = "Leave" }`. A target, the exit and an optional objective can also have a `text` of their own. Without either, the text comes from the target's name. |
-| `briefing` | Pages shown before the mission starts. See [Briefing and results](#briefing-and-results). |
-| `results` | What the results screen of a standalone level adds, or `false` for no results. |
+| `objectives` | What the briefing and the pause menu say for each objective, by number: `{ [1] = "Eliminate the director", [2] = "Leave" }`, or a table with a page of its own. A target, the exit and an optional objective can also have a `text` of their own. Without either, the text comes from the target's name. |
+| `briefing` | What the briefing says before the mission starts. See [Briefing and results](#briefing-and-results). |
+| `results` | The newspaper and the picture behind the results of a standalone level, or `false` for no results. |
 | `fail` | `{ protect = { names }, time_limit = seconds, reason = locale key }`: the mission fails when a protected actor dies or the time runs out. 47's death fails it through the engine as always. |
 | `on` | Events, below. |
 | `level`, `scene` | Only act while this custom level, or this scene (base name), is played. A level's own mission file does not need them. |
@@ -155,23 +155,26 @@ doors, lifts, switches, routines and event chains.
 
 ### Briefing and results
 
+A standalone level has the game's own briefing, results and newspaper, as a campaign mission does. The game opens the briefing before the level loads. After the mission come its three pages of results and a newspaper, then the launcher. Your mission file says what they show:
+
 ```lua
 obm.mission.define {
-  targets = { { name = "Director", text = "Eliminate the director" } },
+  targets = {
+    { name = "Director", text = "Eliminate the director", who = "Victor Hale", title = "hotel director", short = "Hale",
+      photo = "hale.png", age = 57, height = "1.78 m", weight = "91 kg", hair = "Grey",
+      detail = "Hale runs the Hotel Oriole and launders money through its casino." },
+  },
+  objectives = { [2] = { text = "Take the ledger", type = "retrieve", detail = "It is in the safe.", photo = "ledger.png" } },
   exit = { objects = { "Exit" }, text = "Leave by the service door" },
   briefing = {
     title = "Late Checkout",
-    place = "Hotel Oriole, 23:10",
-    pages = {
-      { text = "The director is in the bar.\n\nHe goes upstairs at midnight.",
-        camera = { from = { 0, 300, -900 }, to = { 0, 260, -700 }, at = "BarCounter", seconds = 9 } },
-      { title = "The Suite", image = "suite.png", voice = "suite.wav", text = "It has one door." },
-    },
+    pages = { "The director is in the bar.", { text = "He goes upstairs at midnight.", voice = "midnight.wav" } },
+    intel = { "The key to the suite hangs behind the bar." },
   },
   results = {
     newspaper = function(result)
       return {
-        name = "The Morning Oriole", date = "Tuesday", price = "10 cents",
+        name = "The Morning Oriole", date = "Tuesday", price = "10 cents", city = "Lisbon",
         headline = result.stats.witnesses == 0 and "Hotel director found dead" or "Gunman in hotel bar",
         text = "Police were called to the Hotel Oriole last night.\n\nGuests heard nothing.",
       }
@@ -180,13 +183,52 @@ obm.mission.define {
 }
 ```
 
-**Briefing.** The scene loads behind the first page and stands still until the player has read or skipped the pages. Then the mission starts and its clock with it. A page has `text`, where an empty line starts a paragraph, and optionally a `title`, a PNG `image`, a `voice` (WAV) and `seconds` after which it turns by itself. `camera` shows the level behind the text, from `from` towards `at`, moving to `to` and `at_to` over `seconds`. A place is `{ x, y, z }`, a marker's name or a ref. `music` beside `pages` names a WAV that repeats until the last page closes. The last page lists the objectives. Restarting the mission or loading a save leaves the briefing out.
+**The briefing** has a page for each of the first six objectives, the mission briefing in words, and the choice of weapons, from which the mission starts. **Back** returns to the launcher.
 
-**During the mission.** The game's Briefing button opens the same pages again, or the list of objectives in a level without a briefing.
+| Field | |
+| --- | --- |
+| `who`, `detail`, `photo`, `age`, `height`, `weight`, `hair` | An objective's page. They go in a target, in `exit`, in an entry of `optional` or in `objectives[n]`, which can be a table. The photo is a PNG and is printed in grey. A widescreen shows it about 3:2, other screens and the newspaper take the middle of it, so use a 3:2 picture with the face in the middle and room at both sides. A target without `detail` gets the text and `image` of the briefing page that has its name for a title. |
+| `type` | In `objectives[n]`: `"target"`, `"retrieve"`, `"escape"`, `"dispose"`, `"protect"` or `"optional"`. It decides the heading of the page. |
+| `reward` | What an objective pays, in dollars. A target pays 200,000 by default and anything else nothing. |
+| `briefing.pages` | The words under **Replay mission briefing**. A page is a text or a table with `text`. The pages follow each other as paragraphs, at most eleven. Each `voice` (WAV) plays after the one before. |
+| `briefing.intel` | Up to eight texts that the player can buy during the mission, $3,500 each. |
+| `briefing.title` | The mission's name in the menus and in saves. |
 
-**Results.** When the mission ends, the screen shows the reason for a failure, the rating, statistics and objectives. After a success the player continues to the launcher or plays again, after a failure they load their last save, restart or quit. `results` adds a `newspaper` (`name`, `date`, `price`, `headline`, `subhead`, `text`, `image`, `caption`), shown first after a success, a line of `text`, a background `image`, a `title`, and the `delay` before the screen opens. `text` and `newspaper` can be functions of the result, whose fields are `complete`, `reason`, `rating`, `time`, `stats`, `targets`, `targets_killed` and `objectives`. `on_close(choice, result)` runs with `"leave"`, `"restart"` or `"load"`, and returning `false` keeps the default from happening, for an ending of your own. The launcher returns unless the script keeps the level open with `obm.mission.stay`.
+**During the mission** the game's Briefing button opens the same briefing, with the state of the objectives and **Buy intel**. A failure or 47's death opens the game's own menu, with the reason that the mission gave, to restart, load or quit. Neither a restart nor a save goes through the briefing again.
 
-Files are looked up beside the mission file and then in the mod. `obm.mission.briefing(def, done)` and `obm.mission.results(def, mission)` show the same screens at any other moment, and `obm.mission.screen_open()` tells whether one is open.
+**The results** show the statistics, the rating and the money. `results.image` is a PNG behind them, by default the level's `picture`. **Restart** plays again.
+
+**The newspaper** follows a completed mission. `results.newspaper` is a table, a function of the result that returns one, or `false` for none. A function that returns nothing leaves it out too. The result has `complete`, `reason`, `rating`, `time`, `stats`, `targets`, `targets_killed` and `objectives`.
+
+| Field | |
+| --- | --- |
+| `name`, `date`, `price` | The head of the page. |
+| `headline`, `subhead`, `text`, `city` | The story. Without a headline and a text the game writes its own, as in the campaign: it depends on the rating, the witnesses, the shots and the weapon, and takes the names from the targets' `who`, `short` and `title`. |
+| `facts` | What else that story mentions: `location`, `location_prefix`, `hospital`, `police`, `police_article`, `police_chief_comment`, `time_of_murder`, `innocent`, `innocents`, `policeman`, `policemen` and `target1_background`. |
+| `image`, `caption` | A PNG, of which the paper prints a square. By default the first target's photo. Without one there is a silhouette, or the police's sketch of 47 once he is notorious. |
+| `articles` | The other stories on the page, `Story`, `FillerShortA`, `FillerLongA` and `FillerLongB`, each `{ headline, byline, text }`. The game's own small news stands there otherwise. |
+| `page` | A PNG of an empty page, 1280 × 1850, in place of the game's. The stories are printed on it. |
+
+The scenes come from the player's installation, with every name, text and picture of the campaign's mission taken out of them in memory. A mod holds none of the game's files. [Front-end scenes](front-end-scenes.md#standalone-levels) tells how.
+
+Texts are UTF-8. The game's fonts have the letters of Western Europe but no `€`.
+
+#### Pages of your own
+
+Three things have no place in the game's screens: a view of the level behind the text, music, and an ending that Lua decides. Pages drawn over the level have them.
+
+| | |
+| --- | --- |
+| `briefing = { native = false, … }` | The scene loads behind the first page and stands still until the player has read or skipped the pages. Then the mission starts. A page has `text`, and optionally `title`, `label`, a PNG `image`, `voice` and `seconds` after which it turns by itself. `camera` shows the level behind the text, from `from` towards `at`, moving to `to` and `at_to` over `seconds`. A place is `{ x, y, z }`, a marker's name or a ref. `place` is the small line over the title, and `music` a WAV that repeats until the last page closes. The last page lists the objectives. |
+| `results = { native = false, … }` | One page with the reason for a failure, the rating, statistics and objectives, after `newspaper` if there is one. `text`, `title`, `image` and `delay` change it. |
+| `results = { on_close = fn }` | The same page. `on_close(choice, result)` runs with `"leave"`, `"restart"` or `"load"`, and returning `false` keeps the default from happening. |
+| `briefing = false`, `results = false` | Neither the game's nor a page of your own. After the mission the launcher returns, unless the script keeps the level open with `obm.mission.stay`. |
+
+A briefing that was written with `camera`, `music` or `seconds` and does not say `native = false` opens as the game's briefing without them. Its texts and voices are all there.
+
+Files are looked up beside the mission file and then in the mod. `obm.mission.briefing(def, done)` and `obm.mission.results(def, mission)` show these pages at any other moment, and `obm.mission.screen_open()` tells whether one is open.
+
+The port reads the mission file once before the level loads, to fill in the briefing, and the mission starts from a second reading. While `obm.scene.name()` is not `OBM_Main` there are no people or objects. Code outside `on` and other handlers must not need any.
 
 ### Custom Lua in a Blender level
 
@@ -194,7 +236,7 @@ A level from the [Blender add-on](blender-addon.md) has a generated `mission.lua
 
 | Function | |
 | --- | --- |
-| `level.define(fields)` | Adds `briefing`, `results`, `objectives`, `optional`, `fail` and `on` to the generated mission. Handlers in `on` run after the level's own. |
+| `level.define(fields)` | Adds `briefing`, `results`, `objectives`, `optional`, `targets`, `fail` and `on` to the generated mission. Handlers in `on` run after the level's own. An entry in `targets`, such as `{ name = "Director", age = 57 }`, adds to the target of that name. |
 | `level.on_use(name, fn)` | `fn(item, player, action, state)` when 47 uses a door, switch, container, lift or other gadget. Return `false` to prevent what it does. |
 | `level.door(name [, action [, actor]])` | `"open"`, `"close"`, `"toggle"`, `"lock"` or `"unlock"`. Without an action: `locked`, `opened` and `ref`. |
 | `level.lift(name [, floor])`, `level.on_arrive(name, fn)` | Sends a lift to a floor, and `fn(floor, ridden)` when it gets there. |

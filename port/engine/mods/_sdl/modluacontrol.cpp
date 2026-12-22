@@ -836,7 +836,9 @@ static int LuaPlayerPlayAnim(lua_State *L)
     if (s_Control.fAnimTime > 0.0f || pHitman->IsDoingLinkActions() || pHitman->IsDragging() || pHitman->GetHumanShieldTarget() ||
         pHitman->IsCrouchingMode(true) || pHitman->IsCrouchSneakingMode(true))
         return PushFailure(L, "47 is busy or crouching");
-    Animation::Header *pAnim = pHitman->GetAnimHeaderFromHandleName(pszName);
+    Animation::Header *pAnim = ModAnimationFind(pszName);
+    if (!pAnim)
+        pAnim = pHitman->GetAnimHeaderFromHandleName(pszName);
     if (!pAnim || pAnim->m_Frames < 2)
         return PushFailure(L, "47 has no animation of that name");
     float fLast = static_cast<float>(pAnim->m_Frames - 1);

@@ -1,5 +1,6 @@
 #include "engine/drawing/_sdl/loadersequencesdl.h"
 #include "hitman3/hitman3/_sdl/launcherinternal.h"
+#include "engine/mods/_sdl/modfront.h"
 #include "engine/mods/_sdl/modlua.h"
 #include "engine/mods/_sdl/modcontracts.h"
 #include "engine/system/_sdl/portstring.h"
@@ -111,10 +112,11 @@ static void SetCustomLevelRow(const SModLevelDef *pCustom)
         ZLevelLinking::s_asLevelname[s_iSavedSlot][INTERVIEW] = s_apszSaved[1];
         s_iSavedSlot = -1;
     }
-    if (!pCustom || !pCustom->szSceneCode[0])
+    // A standalone level's scenes are OBM's: its texts must not be the slot's.
+    if (!pCustom || (!pCustom->szSceneCode[0] && !pCustom->szWorld[0]))
         return;
     const int iSlot = CustomLevelSlot(pCustom);
-    SDL_strlcpy(s_szCode, pCustom->szSceneCode, sizeof(s_szCode));
+    SDL_strlcpy(s_szCode, pCustom->szWorld[0] ? "OBM" : pCustom->szSceneCode, sizeof(s_szCode));
     SDL_snprintf(s_szPremission, sizeof(s_szPremission), "%s/%s_Premission", s_szCode, s_szCode);
     s_iSavedSlot = iSlot;
     s_apszSaved[0] = ZLevelLinking::s_asLevelname[iSlot][NAME];
@@ -127,18 +129,24 @@ static void SetCustomLevelRow(const SModLevelDef *pCustom)
 static bool QuickStartUsesBriefing(const SModLevelDef *pCustom)
 {
     const char *skip = SDL_getenv("OPENBLOOD_EDITOR_SKIP_BRIEFING");
-    return pCustom && pCustom->szSceneCode[0] && (!skip || SDL_strcmp(skip, "1") != 0);
+    return pCustom && (pCustom->szSceneCode[0] || ModFrontUses(MOD_FRONT_BRIEFING)) && (!skip || SDL_strcmp(skip, "1") != 0);
 }
 
 } // namespace LauncherUI
 
 const char *LauncherQuickStartScene()
 {
-    if (!s_bQuickStart)
+    if (!s_bQuickStart) {
+        // The campaign, perhaps after a level: nothing of it stays.
+        ModManagerSetActiveCustomLevel("");
+        ModFrontPrepare();
+        SetCustomLevelRow(0);
         return 0;
+    }
     static char szScene[96];
     if (const SModContract *pContract = ModContractsActive()) {
         ModManagerSetActiveCustomLevel("");
+        ModFrontPrepare();
         SetCustomLevelRow(0);
         SDL_strlcpy(szScene, pContract->szScene, sizeof(szScene));
         return szScene;
@@ -146,6 +154,7 @@ const char *LauncherQuickStartScene()
     const SModLevelDef *pCustom = CustomMissionAt(s_iMission);
     if (pCustom) {
         ModManagerSetActiveCustomLevel(pCustom->szId, pCustom->szModId);
+        ModFrontPrepare();
         if (pCustom->szWorld[0] && !LoaderPrepareWorldSDL()) {
             SDL_Log("quick play: cannot load world for %s", pCustom->szId);
             ModManagerSetActiveCustomLevel("");
@@ -163,6 +172,7 @@ const char *LauncherQuickStartScene()
         return szScene;
     }
     ModManagerSetActiveCustomLevel("");
+    ModFrontPrepare();
     SetCustomLevelRow(0);
     const char *pszId = ZLevelLinking::s_asLevelname[EffectiveMissionSlot()][NAME];
     SDL_snprintf(szScene, sizeof(szScene), "%s/%s_Main", pszId, pszId);

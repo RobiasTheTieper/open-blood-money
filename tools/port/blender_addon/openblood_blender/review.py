@@ -11,7 +11,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-from . import builder_custom as builder, coords, lighting, live, navigation, repo_bridge, routines
+from . import builder_custom as builder, coords, facecheck, lighting, live, meshcheck, navigation, repo_bridge, routines
 
 _job = None
 
@@ -187,6 +187,10 @@ def audit(context):
         blocked = sorted(set(clearance(door, solids)))
         if blocked:
             note(door, "Possible swing obstruction: " + ", ".join(blocked[:3]))
+    for fault in facecheck.faults(context)[0]:
+        if fault.area > facecheck.WORTH:
+            note(context.scene.objects[fault.name],
+                 f"{fault.area:.2f} m² of {fault.material} {meshcheck.WHY[fault.kind]}, so it gets no light")
     return issues
 
 
@@ -268,6 +272,7 @@ def controls(context, layout):
     row = layout.row(align=True)
     row.operator("obm.review_level", text="Inspect Scene").action="AUDIT"
     row.operator("obm.review_level", text="Stop Test" if _job else "Test Level", icon="PLAY").action="STOP" if _job else "RUN"
+    layout.operator("obm.turn_faces", icon="NORMALS_FACE")
     layout.prop(s,"test_seconds")
     layout.prop(s,"test_exit")
     if s.test_path:

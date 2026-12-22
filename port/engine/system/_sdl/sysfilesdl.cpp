@@ -750,7 +750,7 @@ IOFilesystem_t *ZSysFileSDL::GetZipFile(const char *pName)
     pName = ModWorldResource(pName, szResource, sizeof(szResource));
     IOFilesystem_t *pArchive = ZSysFile::GetZipFile(pName);
     const char *pszDot = pName ? strrchr(pName, '.') : 0;
-    if (!pArchive || (!PcDataActive() && !ModWorldActive()) || !pszDot || SDL_strcasecmp(pszDot, ".prp") != 0)
+    if (!pArchive || (!PcDataActive() && !ModWorldLevel()) || !pszDot || SDL_strcasecmp(pszDot, ".prp") != 0)
         return pArchive;
     // A slot whose archive is no longer mounted is free again: RemoveBig deletes
     // archives without telling the wrappers, and before this check the ninth

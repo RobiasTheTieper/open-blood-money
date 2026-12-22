@@ -5,7 +5,8 @@
 Windows only. The names come from the PDB beside the executable. The game is
 halted for a moment while its stack is read and then goes on. Without a process
 id it takes the running openbloodmoney.exe. level.py prints this by itself when
-the game stops answering.
+the game stops answering, and uses CrashWatch to see from outside where a game
+crashes: one that has overwritten its own stack cannot write a crash.txt.
 """
 import csv
 import ctypes
@@ -13,6 +14,7 @@ from ctypes import wintypes
 import io
 import subprocess
 import sys
+import threading
 import time
 
 THREAD_ALL_ACCESS = PROCESS_ALL_ACCESS = 0x1FFFFF
@@ -82,15 +84,37 @@ def _describe(helper, process, address):
     return name
 
 
-def stack(pid, symbols, limit=40):
-    """The busiest thread's calls, innermost first, or [] where this is not possible."""
-    if sys.platform != "win32":
-        return []
+def _libraries():
     kernel, helper = ctypes.WinDLL("kernel32"), ctypes.WinDLL("dbghelp")
     for function in (kernel.OpenProcess, kernel.OpenThread, kernel.CreateToolhelp32Snapshot):
         function.restype = wintypes.HANDLE
     helper.SymFunctionTableAccess64.restype = ctypes.c_void_p
     helper.SymGetModuleBase64.restype = U64
+    helper.SymSetOptions(0x2 | 0x4 | 0x10)  # UNDNAME, DEFERRED_LOADS, LOAD_LINES
+    return kernel, helper
+
+
+def _walk(kernel, helper, process, thread, limit):
+    """The calls of a halted thread, innermost first."""
+    memory = ctypes.create_string_buffer(CONTEXT_SIZE + 16)
+    context = (ctypes.addressof(memory) + 15) & ~15
+    ctypes.c_uint32.from_address(context + FLAGS).value = CONTEXT_FULL
+    kernel.GetThreadContext(thread, ctypes.c_void_p(context))
+    frame, calls = StackFrame(), []
+    for part, register in ((frame.pc, RIP), (frame.frame, RBP), (frame.stack, RSP)):
+        part.offset, part.mode = U64.from_address(context + register).value, FLAT
+    while len(calls) < limit and helper.StackWalk64(
+            IMAGE_AMD64, process, thread, ctypes.byref(frame), ctypes.c_void_p(context), None,
+            helper.SymFunctionTableAccess64, helper.SymGetModuleBase64, None) and frame.pc.offset:
+        calls.append(_describe(helper, process, U64(frame.pc.offset)))
+    return calls
+
+
+def stack(pid, symbols, limit=40):
+    """The busiest thread's calls, innermost first, or [] where this is not possible."""
+    if sys.platform != "win32":
+        return []
+    kernel, helper = _libraries()
     process = wintypes.HANDLE(kernel.OpenProcess(PROCESS_ALL_ACCESS, False, pid))
     threads = list(_threads(kernel, pid))
     if not process or not threads:
@@ -98,28 +122,114 @@ def stack(pid, symbols, limit=40):
     before = [_busy(kernel, thread) for thread in threads]
     time.sleep(.5)
     thread = max(zip(threads, before), key=lambda item: _busy(kernel, item[0]) - item[1])[0]
-    helper.SymSetOptions(0x2 | 0x4 | 0x10)  # UNDNAME, DEFERRED_LOADS, LOAD_LINES
-    helper.SymInitialize(process, str(symbols).encode(), True)
-    memory = ctypes.create_string_buffer(CONTEXT_SIZE + 16)
-    context = (ctypes.addressof(memory) + 15) & ~15
-    ctypes.c_uint32.from_address(context + FLAGS).value = CONTEXT_FULL
-    calls = []
-    kernel.SuspendThread(thread)
-    try:
-        kernel.GetThreadContext(thread, ctypes.c_void_p(context))
-        frame = StackFrame()
-        for part, register in ((frame.pc, RIP), (frame.frame, RBP), (frame.stack, RSP)):
-            part.offset, part.mode = U64.from_address(context + register).value, FLAT
-        while len(calls) < limit and helper.StackWalk64(
-                IMAGE_AMD64, process, thread, ctypes.byref(frame), ctypes.c_void_p(context), None,
-                helper.SymFunctionTableAccess64, helper.SymGetModuleBase64, None) and frame.pc.offset:
-            calls.append(_describe(helper, process, U64(frame.pc.offset)))
-    finally:
-        kernel.ResumeThread(thread)
-        helper.SymCleanup(process)
-        for handle in (*threads, process):
-            kernel.CloseHandle(handle)
-    return calls
+    with _naming:
+        helper.SymInitialize(process, str(symbols).encode(), True)
+        kernel.SuspendThread(thread)
+        try:
+            return _walk(kernel, helper, process, thread, limit)
+        finally:
+            kernel.ResumeThread(thread)
+            helper.SymCleanup(process)
+            for handle in (*threads, process):
+                kernel.CloseHandle(handle)
+
+
+class ExceptionRecord(ctypes.Structure):
+    _fields_ = [("code", wintypes.DWORD), ("flags", wintypes.DWORD), ("next", ctypes.c_void_p),
+                ("address", ctypes.c_void_p), ("count", wintypes.DWORD), ("pad", wintypes.DWORD), ("info", U64 * 15)]
+
+
+class DebugEvent(ctypes.Structure):
+    _fields_ = [("kind", wintypes.DWORD), ("process", wintypes.DWORD), ("thread", wintypes.DWORD),
+                ("pad", wintypes.DWORD), ("record", ExceptionRecord), ("first", wintypes.DWORD),
+                ("rest", ctypes.c_ubyte * 64)]
+
+
+EXCEPTION, CREATE_PROCESS, EXIT_PROCESS, LOAD_DLL = 1, 3, 5, 6
+CONTINUE, NOT_HANDLED = 0x10002, 0x80010001
+BREAKPOINT = 0x80000003
+FATAL = {0xc0000005: "access violation", 0xc00000fd: "stack overflow", 0xc0000409: "failed check",
+         0xc0000374: "heap corruption", 0xc000001d: "trap", 0xc0000094: "division by zero",
+         BREAKPOINT: "breakpoint"}
+
+
+# dbghelp serves one caller at a time, and tests watch several games.
+_naming = threading.Lock()
+
+
+class CrashWatch(threading.Thread):
+    """Attaches to a game as its debugger and keeps the stack of what ends it."""
+
+    def __init__(self, pid, symbols, limit=30):
+        super().__init__(daemon=True)
+        self.pid, self.symbols, self.limit = pid, symbols, limit
+        self.reason, self.calls = "", []
+        self.started = threading.Event()  # attached, or not possible
+
+    def run(self):
+        try:
+            if sys.platform == "win32":
+                self._debug()
+        except OSError:
+            pass  # the game goes on without a watcher
+        finally:
+            self.started.set()
+
+    def _debug(self):
+        kernel, helper = _libraries()
+        process = wintypes.HANDLE(kernel.OpenProcess(PROCESS_ALL_ACCESS, False, self.pid))
+        if not process or not kernel.DebugActiveProcess(self.pid):
+            return
+        kernel.DebugSetProcessKillOnExit(False)
+        event, named = DebugEvent(), False
+        # Windows announces a new process and a debugger with breakpoints of its own, in ntdll.
+        system = ctypes.WinDLL("ntdll")._handle
+        header = system + ctypes.c_uint32.from_address(system + 0x3C).value
+        system = range(system, system + ctypes.c_uint32.from_address(header + 0x50).value)
+        try:
+            while True:
+                if not kernel.WaitForDebugEvent(ctypes.byref(event), 500):
+                    continue
+                answer = CONTINUE
+                if event.kind == EXCEPTION:
+                    code = event.record.code
+                    if code == BREAKPOINT and (event.record.address or 0) in system:
+                        self.started.set()
+                    else:
+                        answer = NOT_HANDLED
+                        if code in FATAL:
+                            with _naming:
+                                if not named:
+                                    named = helper.SymInitialize(process, str(self.symbols).encode(), True)
+                                self._keep(kernel, helper, process, event, code)
+                elif event.kind in (CREATE_PROCESS, LOAD_DLL):
+                    image = ctypes.c_void_p.from_address(ctypes.addressof(event) + 16).value
+                    if image:
+                        kernel.CloseHandle(wintypes.HANDLE(image))
+                kernel.ContinueDebugEvent(event.process, event.thread, answer)
+                if event.kind == EXIT_PROCESS:
+                    return
+        finally:
+            if named:
+                with _naming:
+                    helper.SymCleanup(process)
+            kernel.CloseHandle(process)
+
+    def _keep(self, kernel, helper, process, event, code):
+        thread = wintypes.HANDLE(kernel.OpenThread(THREAD_ALL_ACCESS, False, event.thread))
+        calls = _walk(kernel, helper, process, thread, self.limit)
+        kernel.CloseHandle(thread)
+        # The crash handler can fail in turn on a broken stack. The first one is the cause.
+        if calls and not self.calls:
+            self.calls = calls
+            self.reason = FATAL[code]
+            if code == 0xc0000005:
+                verb = "writing" if event.record.info[0] == 1 else "reading"
+                self.reason += f" {verb} {event.record.info[1]:#x}"
+
+    def report(self):
+        """Lines that say where the game crashed, or [] when it did not."""
+        return [f"{self.reason}, in:", *self.calls] if self.calls else []
 
 
 def main():

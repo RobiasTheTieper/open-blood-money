@@ -4,6 +4,7 @@
 #include "engine/audio/soundengine/sound.h"
 #include "hitman3/levelcontrol/levelcontrolbase.h"
 #include "hitman3/gui/menu/windows/briefingstandalone.h"
+#include "openblood/replaceable.h"
 
 // 0x003d8bec: ZBriefingStandalone::ZBriefingStandalone (52 bytes)
 ZBriefingStandalone::ZBriefingStandalone(ZMenuElements *pMenuElements) : ZStandardWindow(pMenuElements) {
@@ -25,7 +26,7 @@ void ZBriefingStandalone::OpenWindow(ZResourceManager *pResourceManager, bool bP
 }
 
 // 0x003d8d2c: ZBriefingStandalone::CloseWindow (136 bytes)
-void ZBriefingStandalone::CloseWindow(ZResourceManager *pResourceManager, bool bPopWindow) {
+OBM_FN void ZBriefingStandalone::CloseWindow(ZResourceManager *pResourceManager, bool bPopWindow) {
     if (bPopWindow)
         GetHM3GameData()->GetBriefingControl()->StopSpeech();
     ZStandardWindow::CloseWindow(pResourceManager, bPopWindow);

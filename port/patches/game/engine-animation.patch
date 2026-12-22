@@ -1,6 +1,18 @@
 --- a/engine/animation/animation.cpp
 +++ b/engine/animation/animation.cpp
-@@ -118,7 +118,7 @@
+@@ -22,6 +22,11 @@
+ #include "engine/system/minmaxoperator.h"
+ #include "openblood/crt.h"
+ 
++// port/engine/mods/_sdl/modanimations.h
++Animation::Header *ModAnimationsAllocate(int32 lCount);
++void ModAnimationsLoad(Animation::Manager *pManager, Animation::Header *pHeaders);
++void ModAnimationsRestored(Animation::ActiveAnimation *pActive);
++
+ extern "C" void Animation_vnorm(float *vector, bool flip);
+ extern "C" void Animation_Transform(ZBone *pBone, const ZBone *pParentBone);
+ extern "C" void CosSin2_Asm(float *afResult, float v0, float v1);
+@@ -118,7 +123,7 @@
  int g_AnimNoBlend = 0;
  float g_YCEN = 20.0f;
  
@@ -9,27 +21,35 @@
  ZPoolAllocator Animation::ActiveAnimation::s_AnimationCallbackAllocator(s_AnimationCallbackBuffer, sizeof(s_AnimationCallbackBuffer), "Animation::ActiveAnimation::s_AnimationCallbackAllocator", false);
  
  typedef unsigned int DWORD;
-@@ -221,7 +221,10 @@
+@@ -221,7 +226,10 @@
      GetInt32(data, m_HumanQuatSize);
      GetInt32(data, m_QuatSize);
      GetInt32(data, m_PoseSize);
 -    m_Headers = GetArray<Header>(data, m_Animcount);
 +    const HeaderFileRecord *pFileHeaders = GetArray<HeaderFileRecord>(data, m_Animcount);
-+    m_Headers = new Header[m_Animcount ? m_Animcount : 1];
++    m_Headers = ModAnimationsAllocate(m_Animcount);
 +    for (int i = 0; i < m_Animcount; i++)
 +        memcpy(&m_Headers[i], pFileHeaders[i].m_Fields, sizeof(pFileHeaders[i].m_Fields));
      m_Data = GetArray<unsigned char>(data, m_Pos);
      m_BoneNames.m_Names = GetArray<char>(data, m_BoneNames.m_Size);
      m_AnimNames.m_Names = GetArray<char>(data, m_AnimNames.m_Size);
-@@ -913,6 +916,7 @@
+@@ -245,6 +253,7 @@
+         m_pMetaKeyDataStrings = static_cast<char *>(pChunkFile->FindChild(ANIMCHUNK_META_KEY_STRINGS)->Data());
+     }
+     m_Cache = 0;
++    ModAnimationsLoad(this, m_Headers);
+     return 0;
+ }
+ 
+@@ -912,6 +921,7 @@
+ 
  // 0x002308d4: Animation::Model::Model (280 bytes)
  Animation::Model::Model() {
 +    memset(m_finalPoseTicks, 0, sizeof(m_finalPoseTicks));
      m_LastFullBody.m_Id = -1;
      m_LastUpperBody.m_Id = -1;
      m_Banking[0] = 0.0f;
-     m_Banking[1] = 0.0f;
-@@ -1451,6 +1455,11 @@
+@@ -1451,6 +1461,11 @@
          } else {
              int states;
              float blendin;
@@ -41,7 +61,7 @@
              ikanim->DePackState(ikstate, frame, manager, bailAt);
              if (bailAt != 0x22 && ikanim->m_PoseDataOffset != -1 && m_Poses.m_PoseIdx) {
                  m_FaceAnimated = true;
-@@ -1459,6 +1468,7 @@
+@@ -1459,6 +1474,7 @@
              states = ikanim->m_States;
              if (m_ActiveAnims[c].mode & eMirror)
                  states = ikstate->Mirror(states);
@@ -49,7 +69,17 @@
              blendmask |= states;
              blendin = m_ActiveAnims[c].blend;
              uint32 seqNumber = GetSequenceNumber(m_ActiveAnims[c]);
-@@ -2667,4 +2677,7 @@
+@@ -2553,6 +2569,8 @@
+         stream.Exchange<float>("Frame", frame);
+         stream.Exchange<float>("StartFrame", startFrame);
+         stream.Exchange<float>("EndFrame", endFrame);
++        if (!saving)
++            ModAnimationsRestored(this);
+         stream.Exchange<float>("Blend", blend);
+         stream.Exchange<float>("DFrame", deltaframe);
+         stream.Exchange<int32>("SequenceId", sequenceId);
+@@ -2666,6 +2684,9 @@
+ 
  // 0x002364dc: Animation::ActiveAnimation::Destroy (340 bytes)
  void Animation::ActiveAnimation::Destroy(bool bUpdateAlways) {
 +    extern void ModNotifyAnimation(int32, bool);
@@ -57,6 +87,7 @@
 +        ModNotifyAnimation(sequenceId, bUpdateAlways);
      if (!m_prtCallBacks)
          return;
+     if (bUpdateAlways) {
 --- a/engine/animation/animation.h
 +++ b/engine/animation/animation.h
 @@ -4,6 +4,7 @@

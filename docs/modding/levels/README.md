@@ -9,7 +9,8 @@ what exists, why it is built the way it is, and where it is going.
 | --- | --- |
 | [knowledge-base.md](knowledge-base.md) | What we learned: the decisions and why, the dead ends, every non-obvious rule of the engine, the open questions, and how the work is tested. Read this before changing anything. |
 | [Standalone level mods](packages.md) | The format: `mod.json`, the GLB, its rooms, doors, glass, sky and map, and the limits. Start here to make a level. |
-| [Command line](command-line.md) | Export, photograph, test and measure a level without opening Blender |
+| [Command line](command-line.md) | Export, photograph, run and measure a level without opening Blender |
+| [Test a level](testing.md) | Find narrow doorways, stuck people and broken scripts by command, write tests of your own, and see what happened in a session you played |
 | [Runtime architecture](architecture.md) | How the engine loads authored worlds and shared resources |
 | [mission-script.md](mission-script.md) | Mission logic in Lua: how a level declares its `mission.lua`, what the scene needs, the mission library (`obm.mission.define`: targets, exits, objectives, events), the engine's limits and an example. |
 | [Legacy recipes](recipe-format.md) | Offline scene conversion for older mods |
@@ -36,8 +37,11 @@ Built levels go to a mod folder (`mod.json` plus `raw/SCENES/...`). The port's d
 
 | Tool | Purpose |
 | --- | --- |
-| [`tools/port/level.py`](command-line.md) | Exports a standalone level, takes its pictures, runs tests in it and plays it |
+| [`tools/port/level.py`](command-line.md) | Exports a standalone level, takes its pictures, checks it, runs tests in it and plays it |
+| `tools/port/level_check.py`, `level_test.py`, `level_report.py`, `playtest/` | What `level.py`'s [check, test and report](testing.md) do |
+| `tools/port/hang_stack.py` | The functions in which a running game hangs, or crashed |
 | `tools/port/scene/<type>.py` | Reader and writer for one scene member: `gms`, `buf`, `prp` (+ `prp_schema`), `oct`, `rooms`, `sgp`, `prm`, `tex`, `anm`, `snd`, `loc`, `small` |
+| `tools/port/scene/anim_stream.py`, `anim_pose.py`, `anim_file.py`, `anim_rig.py` | The packed animation streams, the body state and its bones, and the [animation files of mods](../animations.md) |
 | `tools/port/scene/roundtrip.py` | Rewrites every scene on the disc with every module and reports `N/M identical` |
 | `tools/port/scene/build_scene.py` | Builds a level mod from a JSON spec and the player's ISO |
 | `tools/port/scene/gltf_level.py`, `glb.py`, `navmesh.py` | The Blender path: a `.glb` plus a short spec |

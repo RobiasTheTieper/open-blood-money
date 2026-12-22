@@ -620,17 +620,42 @@ void ScriptCheckFree(const void *pBlock, const char *pszWho)
         ZScheduledScript *pThread = pFirst;
         for (int iThread = 0; pThread && iThread < 64; iThread++) {
             const ScriptStateInfo *pInfo = static_cast<const ScriptStateInfo *>(pThread->m_pStoredStack);
-            const char *apOwned[] = { reinterpret_cast<const char *>(pInfo),
-                pInfo ? reinterpret_cast<const char *>(pInfo->m_pRootScriptState) : 0 };
-            for (int i = 0; i < 2; i++) {
-                if (apOwned[i] && apOwned[i] >= pStart && apOwned[i] < pEnd && ++s_lScriptCheckReports <= 64) {
-                    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                        "Scripts: check: %s frees the %u-byte block %p (script %s, %llu script calls), which holds the %s "
-                        "%p of script %llx (%s) thread %d",
-                        pszWho, static_cast<unsigned>(pEnd - pStart), pBlock, ScriptRunningName(),
-                        static_cast<unsigned long long>(g_ScriptCallCount), i ? "root state" : "state info", apOwned[i],
-                        static_cast<unsigned long long>(s_aCheckedScripts[iScript]), s_apCheckedNames[iScript] ? s_apCheckedNames[iScript] : "-", iThread);
+            const char *pOwned = 0;
+            const char *pszOwned = "";
+            if (pInfo && reinterpret_cast<const char *>(pInfo) >= pStart && reinterpret_cast<const char *>(pInfo) < pEnd) {
+                pOwned = reinterpret_cast<const char *>(pInfo);
+                pszOwned = "state info";
+            }
+            // Besides the states, the frames they still run: a block freed twice may
+            // be another script's frame by the second time. A finished run frame has
+            // no controller and is replaced; a finished called state is unlinked
+            // right after its free.
+            const ScriptState *pState = pInfo ? pInfo->m_pRootScriptState : 0;
+            for (int iState = 0; pState && !pOwned && iState < 8; pState = pState->m_pAlienCall, iState++) {
+                if (iState && pState == pBlock && pState->m_pVariables && !pState->m_pVariables->m_pFunctionController)
+                    continue;
+                if (reinterpret_cast<const char *>(pState) >= pStart && reinterpret_cast<const char *>(pState) < pEnd) {
+                    pOwned = reinterpret_cast<const char *>(pState);
+                    pszOwned = iState ? "called state" : "root state";
+                    break;
                 }
+                int iFrame = 0;
+                for (const LocalVarEntry *pFrame = pState->m_pVariables; pFrame && iFrame < 64; pFrame = pFrame->m_pPrevVariables, iFrame++) {
+                    if (pFrame->m_pFunctionController && reinterpret_cast<const char *>(pFrame) >= pStart &&
+                        reinterpret_cast<const char *>(pFrame) < pEnd) {
+                        pOwned = reinterpret_cast<const char *>(pFrame);
+                        pszOwned = "frame";
+                        break;
+                    }
+                }
+            }
+            if (pOwned && ++s_lScriptCheckReports <= 64) {
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                    "Scripts: check: %s frees the %u-byte block %p (script %s, %llu script calls), which holds the %s "
+                    "%p of script %llx (%s) thread %d",
+                    pszWho, static_cast<unsigned>(pEnd - pStart), pBlock, ScriptRunningName(),
+                    static_cast<unsigned long long>(g_ScriptCallCount), pszOwned, pOwned,
+                    static_cast<unsigned long long>(s_aCheckedScripts[iScript]), s_apCheckedNames[iScript] ? s_apCheckedNames[iScript] : "-", iThread);
             }
             pThread = pThread->GetNextThread();
             if (pThread == pFirst)

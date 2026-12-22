@@ -373,6 +373,7 @@ void walls(Page &page, const vector<Edge> &pieces)
 void plan(Scene &scene)
 {
     auto &list = scene.storeys;
+    tally("floors of the map", list.size(), PAGES);
     check(list.size() <= PAGES, "the map has more than 8 floors");
     std::sort(list.begin(), list.end(), [](const Storey &a, const Storey &b) { return a.base < b.base; });
     Walk walk(scene.walk);

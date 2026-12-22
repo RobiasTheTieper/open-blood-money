@@ -211,6 +211,7 @@ void Builder::rooms(Node &root)
         openings += r.exits.size();
         if (counts[i] > counts[fullest])
             fullest = i;
+        tally("mesh batches in one room", counts[i], 4000);
         if (counts[i] > 4000)
             throw "room " + r.name + " holds " + decimal(counts[i]) + " mesh batches of at most 4000. Add room volumes " +
                 "or use fewer materials";
@@ -322,7 +323,7 @@ void Builder::instantiate()
         }
     for (auto n : lib.root->children) {
         const string &s = n->name;
-        if (s == "AllLevels/mainsceneincludes.zip" || s == "TrackLinkObjects" || s == "ZParticleController" ||
+        if ((host.picture && s == "M01/M01_Briefing.zip") || s == "AllLevels/mainsceneincludes.zip" || s == "TrackLinkObjects" || s == "ZParticleController" ||
             (starts(s, "CloneGroup_") && !starts(s, "CloneGroup_M01/")))
             root.insert(n);
     }
@@ -432,8 +433,41 @@ void fail(const char *message)
         used += SDL_snprintf(text + used, sizeof(text) - used, ", %s %s", s->kind, s->name);
     throw static_cast<const char *>(text);
 }
+// The limits in the order in which the loader came to them.
+struct Limit {
+    const char *what;
+    size_t amount, most;
+};
+static Limit s_limits[24];
+static int s_limitCount;
+void tally(const char *what, size_t amount, size_t most)
+{
+    int i = 0;
+    while (i < s_limitCount && SDL_strcmp(s_limits[i].what, what))
+        i++;
+    if (i == s_limitCount) {
+        if (i == SDL_arraysize(s_limits))
+            return;
+        s_limits[s_limitCount++] = { what, amount, most };
+    }
+    s_limits[i].amount = std::max(s_limits[i].amount, amount);
+}
+// A level that breaks a limit logs what it took of the ones before.
+static void logLimits()
+{
+    string text;
+    for (int i = 0; i < s_limitCount; i++)
+        text += (i ? "; " : "") + string(s_limits[i].what) + " " + decimal(s_limits[i].amount) + " of " + decimal(s_limits[i].most);
+    if (s_limitCount)
+        SDL_Log("world: limits %s", text.c_str());
+    s_limitCount = 0;
+}
 bool Build(const Host &host, const SModJson *document, const uint8 *binary, size_t size)
 {
+    s_limitCount = 0;
+    struct AtTheEnd {
+        ~AtTheEnd() { logLimits(); }
+    } atTheEnd;
     try {
         report(host, 0);
         Builder builder(host);

@@ -38,7 +38,37 @@ A level can also be built by a Python script and exported, photographed and test
 3. Select a room's floors and walls and click **Bake Selected**. Other visible scenery casts shadows and contributes bounced light. **Bake Visible** processes all eligible scenery. The add-on separates non-shadow-casting receivers and splits oversized groups across atlases. Bake separate selections for more detail in large levels. Ceilings hidden by Interior View still participate. Moving doors, navigation, room boxes and character previews stay out of the bake.
 4. Save the Blender file and use **Playtest Mod** to check the full-resolution lighting with the original materials, normal maps and emission. **View Lighting** shows a fast corner-sampled preview. The Image Editor can display the packed `OBM GI` images. **Export Mod** embeds each atlas once in the GLB. A 2048 atlas uses 16 MiB of the decoded texture budget and a 4096 atlas uses 64 MiB. Players need no baking tools.
 
-The add-on unwraps a temporary copy of the editable mesh and stores the result in `OBM Baked UV`. For topology-changing modifiers, apply them to a static copy first. Rebake affected rooms after moving lights or scenery. **Clear** removes the selected objects' lightmap bindings, generated UVs and `OBM Baked Light` colours. Other users of the same atlas keep their lighting. It also removes the reflections of selected room volumes, or all of them with **Selected Only** off.
+The add-on unwraps a temporary copy of the editable mesh and stores the result in `OBM Baked UV`. For topology-changing modifiers, apply them to a static copy first. **Clear** removes the selected objects' lightmap bindings, generated UVs and `OBM Baked Light` colours. Other users of the same atlas keep their lighting. It also removes the reflections of selected room volumes, or all of them with **Selected Only** off.
+
+#### Bake again after a change
+
+A bake keeps its results in a folder named `bake_cache` beside the Blender file, so save the file first. The next bake compares the scene with the one it kept and renews only the light that a change can have reached: surfaces that see something that came, went or moved, surfaces whose way to a lamp it crossed, what a changed lamp lights, and what those surfaces light in turn. The rest keeps its light. The message at the end tells how much was baked, such as `38% of it anew` or `Nothing had changed`.
+
+- Bake the whole level again after an edit. There is no need to select the rooms it affects.
+- Changes that make less than about 1% of the light in a place are left out, and new and old light have different noise. Turn **Only What Changed** off for the last bake of a level.
+- Other settings, such as the samples or the sky, start over. So does a change of a quarter of the level's surface.
+- **Bake Cache** names another folder. It never holds more than 4 GB, and it can be deleted at any time.
+
+A script that bakes a scene in several steps can compare it once for all of them, and use the same test for light that it bakes itself:
+
+```python
+from bl_ext.user_default.openblood_blender import lighting, rebake
+
+with rebake.hold(bpy.context, list(lighting.surfaces(bpy.context))) as session:
+    for room in rooms:
+        select(room)
+        bpy.ops.obm.bake_lighting(selected_only=True)
+    # Loose faces: the corners of all, how many each face has, a normal for each corner and for each face.
+    known = session.loose("small things", corners, counts, normals, face_normals, "what else decides the light")
+    known.light[...] = my_bake(known.todo)   # only the faces in todo need it
+    known.save()
+```
+
+Nothing in the scene may change inside `hold`.
+
+#### Faces that come out black
+
+The game draws the faces of a level from both sides, but light falls on their front alone. A face that is the wrong way round is black in a bake, although it looks right in Blender. A warning at the end of a bake names such objects, and **Diagnostics → Inspect Scene** lists them. **Turn Wrong Faces** turns those of the selected objects. With a navmesh in the scene only faces that can be seen from it count.
 
 #### Reflections
 
@@ -68,7 +98,7 @@ Select one static mesh and choose **Bake Lighting → Bake Active to Texture** f
 
 ### Playtest diagnostics
 
-Use **Diagnostics → Inspect Scene** for checks in Blender. Select a door and enable **Preview swing and clearance** to scrub both directions. The overlay leaves the original mesh in place. The obstruction check samples the swing against scenery and can flag intentional intersections. Use **Show Collision** to see solid geometry.
+Use **Diagnostics → Inspect Scene** for checks in Blender. Select a door and enable **Preview swing and clearance** to scrub both directions. The overlay leaves the original mesh in place. The obstruction check samples the swing against scenery and can flag intentional intersections. Use **Show Collision** to see solid geometry. [`level.py check`](testing.md#check) finds more in the exported level: doorways that are too narrow for 47, places he cannot get to and how close the level is to the engine's limits.
 
 **Test Level** exports a disposable copy and launches the configured port with a separate profile and a local debug server. Choose how many seconds to observe NPC patrols. Longer periods help with long routes and can also serve as a stability test. The runner takes inventory and map readings, observes actors, teleports to interaction points, records the available actions and exercises door controllers. Its optional escape check simulates target events inside the test mission only, then tries the real exit. Required extra objectives can prevent escape. These checks do not establish that a normal playthrough can reach each point or complete every objective.
 
@@ -204,7 +234,7 @@ In **Selected Object → Waypoint actions**, click a numbered stop to set a wait
 Under **Create & Place → Interactions**, select a type, then edit it under **Selected Object**.
 
 - Place an **Outfit** from the library to create a clothing bundle. The game supplies its pickup name and change animation. A marker without a chosen outfit holds 47's own suit, which he can put on only after changing out of it. Use `obm.world.place_disguise(outfit, x, y, z)` to place another bundle from Lua. The older `obm.player.set_disguise` applies an immediate costume change.
-- Place a **Door** in an opening. New doors swing away from whoever opens them; **Swings** keeps a door such as a vault or a cupboard to one side. Under **Opening**, choose **Left hinge** (local −X), **Right hinge** (+X) or **Double doors**. Centre the mesh on the opening. For a pair, model both leaves in one mesh with a seam at local X = 0. Keep each handle and panel on its own side. The engine rotates each leaf and its collision together.
+- Place a **Door** in an opening. New doors swing away from whoever opens them; **Swings** keeps a door such as a vault or a cupboard to one side, which also helps where the open leaf would block a passage. Under **Opening**, choose **Left hinge** (local −X), **Right hinge** (+X) or **Double doors**. Centre the mesh on the opening. For a pair, model both leaves in one mesh with a seam at local X = 0. Keep each handle and panel on its own side. The engine rotates each leaf and its collision together.
 - Existing sliding doors keep **Sliding** and their signed local X travel. All doors support a starting state and automatic closing delay. Approaching actors can open unlocked doors. Closing waits until the doorway clears. Set **On Use Lua** to intercept the action before it starts.
 - Add a **Switch** and use the target eyedropper to connect a door, dynamic light or elevator. **Links** shows the connection in the viewport. For a locked door, select **Unlock and Open**. **One Use** disables the switch after success.
 - Place an **Elevator** at its lowest landing and set the floor count, spacing and travel speed. Leave the shaft clear and provide a walkable landing at each stop. Use the nearest prompt to call or ride the cab. The add-on makes a plain cab. Parent meshes to the elevator to use your own: they are modelled at the lowest landing and replace it.
@@ -255,6 +285,10 @@ The example uses game coordinates in centimetres, with Y pointing up. See the [L
 #### Write larger scripts
 
 For more than a snippet, keep your Lua modules in a folder and name it under **Mission Studio & Overlays → Mod Files**. It is copied into every export and playtest, with sounds and pictures. **Custom Lua Snippet** then only starts them, with `require("story").start(level)`. `level` reaches the doors, lights, switches, people and objectives that you placed in Blender by name. [Custom Lua in a Blender level](mission-script.md#custom-lua-in-a-blender-level) describes it, and the [scripted level](../../../tools/port/scene/examples/scripted_level/scene.py) uses it.
+
+#### Animate people
+
+**Animations** in the sidebar adds 47 with the game's skeleton, copies the game's animations onto him to look at, and makes new ones for him and everybody else. The level's export writes them into the mod's `animations` folder. See [Animations](../animations.md).
 
 ### Workflow C — Port an External Game Level (e.g. `de_dust2`, CS/Source, FBX, OBJ, glTF)
 

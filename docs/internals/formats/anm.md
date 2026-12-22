@@ -103,6 +103,76 @@ For each block the decoder runs through the channels in order, and for each chan
 
 State streams (`ZHumanState`, 104 floats): ids 0–9 are the ten quaternions (`EQuatIds`, type 3, slot 4·id), ids 10–73 the 64 floats (slot id + 30; `ZHumanState::m_Names`: pelvis, feet and hand positions are type 2, every joint angle is type 0). On the PS2 quaternions 0, 7 and 9 have 14 bits and the rest 10 (`SetCompressionRatio`'s precisions: 14 for pelvis and the two clavicles); type 0 channels have 11 bits; type 2 channels 6 to 14. Quaternion streams use types 4–6 (and 1 for pose weights), ground streams types 4–6 with the one id 56.
 
+### Packing streams
+
+`tools/port/scene/anim_stream.py` reads and writes this format. `check FILE.ANM` packs every stream of a scene again from its decoded integers: all of the 11,390 streams of six PC scenes come back bit for bit, but for the padding bits between parts, which hold leftovers of the original tool. What the original tool does, and the encoder with it:
+
+- A track that never changes is one base value with the constant bit.
+- Otherwise the base value is the smallest sample of the track, and `band` has the bits of the largest sample above it.
+- `local` is one width for a track's deltas in a block: the bits of the largest step and one for the sign, or 0 when nothing moves there. It has 4 bits, so a step can have 14 at most. A delta is a difference of quantised integers, so no error adds up.
+- The axis code changes from frame to frame when it has to. While it does, bits 1–3 in the header hold the smallest code, which nothing reads.
+- The key frames and the deltas of a block each fill whole 16-bit words, and so does the header stream.
+- `offsets` are 16-bit, so a stream holds up to 65,535 words of key data, and `size` allows 255 channels.
+
+## The body state (`Animation::Model::StateFit`)
+
+Nearly all animations of people hold no bones. A state stream describes a pose by a few places and turns, and `StateFit` (`animation.cpp`) works out the bones for the skeleton at hand, so a tall man and a short woman share animations. `anim_pose.py` has the same steps in both directions: `fit` from state to bones, `unfit` from bones to state.
+
+Conventions: centimetres, y up, a person faces −z, their left is +x. A bone's x axis points along it to the next one. A bone's rotation and position are in its parent's space, `parent rotation × child`. `GROUND` (56) is the person's place in the world and comes from the ground stream; everything else is relative to it. Bone ids 0 to 59 are `Animation::EBoneID` in every scene. Higher ones belong to the scene.
+
+| State ids | Meaning |
+|---|---|
+| 0 | pelvis rotation |
+| 1 | chest (`SPINE_2`) rotation relative to the pelvis. The spine bones take a third of the angle each |
+| 2, 3 | `NECK` and `HEAD`, relative to their parents |
+| 4, 5 | left and right foot, relative to the calf |
+| 6, 8 | left and right hand, relative to the forearm |
+| 7, 9 | left and right clavicle, relative to its rest rotation |
+| 10–12 | pelvis position x, y, z, divided by the hip scale: half the summed lengths of both thighs and calves |
+| 13–15 | chest position in the pelvis' space, cm. The spine bones between lie on a curve |
+| 16–18, 21–23 | left and right ankle x, z, y, cm |
+| 19, 24 | turn of the leg about the line from hip to ankle: where the knee points |
+| 20, 25 | bend of the toes |
+| 26–28, 30–32 | left and right wrist x, z, y in the chest's space, in metres |
+| 29, 33 | turn of the arm about the line from shoulder to wrist: where the elbow points |
+| 34–53, 54–73 | left and right fingers 1, 2, 3, 4 and the thumb, four angles each: x, y and z of the first joint, and one curl for both others |
+
+Arms and legs are two bones reaching for a point (`PositionJointQuat`). It has two special cases: a target beyond the full length gives a straight limb pointing at it, and an impossible triangle gives a limb folded up completely. Within rounding of the full length the first test can fail and the second succeed, and the hand jumps to the shoulder for a frame. The game's own animations keep the targets of straight limbs a little out of reach. An encoder has to do the same: `anim_pose.py` moves a target that lies within 0.015 cm of the reach to 0.03 cm beyond it.
+
+The forearm twist bones follow the hand's roll by a fixed share. A quaternion stream then sets bones directly, over the result: hand attachers, cameras, clothes, hair and the scene's other bones. A pose stream holds weights of the face's shapes.
+
+`Header::m_States` says which parts an animation moves. The others stay with the animation under it.
+
+| Bit | Part | State ids |
+|---|---|---|
+| 0x001 | torso | 0, 10–12 |
+| 0x002 | spine | 1, 13–15 |
+| 0x004 | head | 2, 3 |
+| 0x008, 0x010 | left, right leg | 4, 16–20; 5, 21–25 |
+| 0x020, 0x040 | left, right arm | 6, 7, 26–29; 8, 9, 30–33 |
+| 0x080, 0x100 | left, right hand | 34–53; 54–73 |
+
+`m_Frames` samples cover `m_Frames − 1` frames at 25 a second: the animation clock runs at 25 whatever `m_RealFPS` says, which only matters with `HEADERMASK_DiscreteFrames`. `m_BlendFrames` is how many it takes to blend in. `m_CycleDist` is how far the ground moves from the first to the last frame.
+
+Checked against the running game. A temporary build wrote the bones that `StateFit` made for people in four scenes, 2,964 animations in all. The Python bones differ by at most 0.047 cm and 0.12°. Encoded again from bones and fitted by the engine, 258 animations of M05 differ from the originals by 0.013 cm and 0.018° in the median. The largest differences are 0.78 cm and 1.1° on limbs that are almost straight, and 1.43 cm and 3.6° on two helper bones for muscles and clothes.
+
+## Animations of mods
+
+`animations/*.anm` in a mod ([guide](../../modding/animations.md)) is this container with chunks 4, 8 and 9 only, written by `tools/port/scene/anim_file.py`. Chunk 8 is one empty event list that all headers point at. The name lists hold the first 60 bones, then the names of any others the file uses, and its faces' shapes. Streams, `m_States` and masks are as above, with these rules:
+
+- Compressed streams only: neither `HEADERMASK_HasUncompressed` nor `HEADERMASK_DiscreteFrames`.
+- A whole-body animation has a ground stream, also when it stays in place, as all of the game's do.
+- An animation that moves neither torso nor legs is marked for the upper body (`m_Mask` 0x8, `m_OldControl` 0x10).
+
+`modanimfile.cpp` (`port/engine/mods/_sdl/`) checks a file with `PcCheckAnimations` and the channel types against what they write to. `modanimations.cpp` puts the animations into the scene's `Animation::Manager`, so the engine plays, blends and saves them like its own:
+
+- `LoadDataBlock` allocates `max(m_Animcount, 4096) + 2048` headers. The scene's come first, at their own indices. The 2,048 places behind them are for mods. `m_Animcount` stays as it was, so nothing that walks the scene's animations sees them.
+- An animation's place is the FNV-1a hash of its lower-case name, `animations/office.anm#knock`, or the next free one. Saved games hold header indices, and this index is the same after other mods come or go, unless two names want one place. A free place holds an animation of 2 frames that moves nothing. A saved game that names one gets a person who goes on to their next animation.
+- The streams are appended to a copy of `m_Data`. Bone and face ids from the file are changed to the scene's by name; one the scene does not have becomes an id nothing uses.
+- `ActiveAnimation::LoadSave` calls `ModAnimationsRestored` after loading, which brings the frame numbers into a changed animation's range.
+
+`mod_animations_test.cpp` decodes a file with the engine's `DePackVector` and compares it with what the encoder meant, and reads thousands of damaged copies. `mod_animation_test.py` covers the Python side.
+
 ## Chunk 6: animation variation buffers
 
 The data is the collection name, NUL-padded to 4 bytes, then a `ZAnimVariationBuffer` (`zanimfile.cpp`):
@@ -218,6 +288,6 @@ build/pc-only/anm/pc_animations_test.exe --merge build/pc-only/corpus-pc build/p
 
 ## Unknown
 
-- `subset` still cannot compact `m_Data`. The stream format is known now (above), and so are the stream extents (header, tables and key data), but a header's streams are not one contiguous range (1,235 headers have a stream beyond `min(offsets) + m_Size`), and headers share streams.
+- `subset` does not compact `m_Data`. It could: `anim_stream.decode` gives a stream's length. It would have to copy each distinct stream once, because a header's streams are not one contiguous range (1,235 headers have a stream beyond `min(offsets) + m_Size`) and headers share streams.
 - What `m_SizeUncompressed`, `m_HumanQuatSize` and `m_QuatSize` count. Nothing reads them.
 - Chunk 5's 158 lists that do not equal the flattened pairs, and the crowd animation headers (`Manager::m_pCrowdHeaders`), which are not set from this file.

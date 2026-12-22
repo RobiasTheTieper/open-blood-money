@@ -240,6 +240,96 @@ print("WORLD_OK")
 """
             self.assertIn("WORLD_OK", _run_blender(self.blender, code).stdout)
 
+    def test_animations(self):
+        """An invented person: a stock animation and back, a new one, and both ways to export."""
+        if not self.blender:
+            self.skipTest("Blender 4.2+ executable not found")
+        with tempfile.TemporaryDirectory(prefix="obm-animation-") as tmp:
+            code = f"""
+import bpy, json, zipfile
+import numpy as np
+from pathlib import Path
+from mathutils import Matrix, Quaternion
+bpy.ops.preferences.addon_enable(module='bl_ext.user_default.openblood_blender')
+from bl_ext.user_default import openblood_blender as addon
+animation = addon.animation
+addon.repo_bridge.get_prefs(bpy.context).repo_root = {str(ROOT)!r}
+from tools.port.scene import anim_pose, anm
+from tools.port.tests import mod_animation_test
+person, folder = mod_animation_test.person(), Path({tmp!r})
+bones = person.skeleton
+bpy.ops.obm.new_empty_level()
+assert not bpy.ops.obm.new_animation.poll()
+rig = animation.add_person(bpy.context, person)
+assert bpy.context.scene.render.fps == 25 and rig.obm.role == "PERSON"
+
+def differences(a, b):
+    (aq, ap), (bq, bp) = (anim_pose.world(bones, *pose) for pose in (a, b))
+    body = [bones.index[i] for i in range(56)]
+    return np.linalg.norm(ap - bp, axis=-1)[:, body].max(), np.degrees(anim_pose.qangle(aq, bq)[:, body]).max()
+
+def played(name):
+    database = anm.parse((folder / name).read_bytes()).database
+    header, = database.headers
+    return header, anim_pose.sample(database, header, person.stand)
+
+# A stock animation comes back as it was, and is not part of the mod by itself.
+stock = person.find("Hero/Hero#Wave")
+wave = animation.import_animation(bpy.context, rig, "Hero/Hero#Wave", person)
+assert not animation.exported_actions() and wave.frame_range[:] == (1, 26)
+assert bpy.ops.obm.export_animations.poll()
+wave.obm.export, wave.obm.file_name = True, "wave_copy"
+path, = animation.write_animations(bpy.context, folder)
+header, clip = played("wave_copy.anm")
+distance, angle = differences(person.bones_of(stock)[:2], anim_pose.pose(bones, clip))
+print("WAVE", distance, angle)
+assert distance < .3 and angle < .3 and header["name"] == "wave_copy"
+assert abs(header["m_CycleDist2"] + 80) < .1 and not header["m_Mask"] & 8
+wave.obm.in_place = True
+animation.write_animations(bpy.context, folder)
+assert abs(played("wave_copy.anm")[0]["m_CycleDist2"]) < 1e-3
+
+# A new one: the right hand goes where its control goes, and nothing but the arm is in the file.
+assert bpy.ops.obm.new_animation(name="raise", body="RIGHT_ARM") == {{"FINISHED"}}
+action = bpy.data.actions["raise"]
+assert action.obm.export and rig.animation_data.action == action
+control = rig.pose.bones["RIGHT_HAND_CONTROL"]
+place = (-.45, -.2, 1.5)
+control.matrix = Matrix.LocRotScale(place, control.matrix.to_quaternion(), None)
+control.keyframe_insert("location", frame=11)
+animation.write_animations(bpy.context, folder, actions=[action])
+header, clip = played("raise.anm")
+assert header["m_Frames"] == 11 and header["m_States"] == 0x140 and header["m_Mask"] & 8
+_, at = anim_pose.world(bones, *anim_pose.pose(bones, clip))
+hand = at[-1, bones.names.index("RIGHT_HAND")]
+print("HAND", hand)
+assert np.abs(hand - (-45, 150, -20)).max() < 1
+
+# Without the controls the arm follows its own bones.
+assert bpy.ops.obm.limb_controls() == {{"FINISHED"}} and not animation.controls_on(rig)
+rig.pose.bones["RIGHT_UPPER_ARM"].rotation_quaternion = Quaternion((0, 0, 1), 1.0)
+bpy.context.view_layer.update()
+assert (rig.pose.bones["RIGHT_HAND"].matrix.translation - control.matrix.translation).length > .1
+assert bpy.ops.obm.limb_controls() == {{"FINISHED"}} and animation.controls_on(rig)
+
+# An Action of one key has no length. The level's own export writes the animations, not the person.
+animation.new_animation(bpy.context, rig, "still")
+try:
+    animation.write_animations(bpy.context, folder)
+    raise SystemExit("an animation without length was written")
+except ValueError as exc:
+    assert "has no length" in str(exc)
+bpy.data.actions["still"].obm.export = False
+assert bpy.ops.obm.export_level_mod(directory=str(folder / "level"), package=True) == {{"FINISHED"}}
+with zipfile.ZipFile(next((folder / "level").glob("*.zip"))) as archive:
+    names = archive.namelist()
+    level, = json.loads(archive.read("mod.json"))["levels"]
+    assert {{"animations/wave_copy.anm", "animations/raise.anm"}} <= set(names), names
+    assert b"Person" not in archive.read(level["world"]) and b"PERSON" not in archive.read(level["mission"])
+print("ANIMATION_OK")
+"""
+            self.assertIn("ANIMATION_OK", _run_blender(self.blender, code).stdout)
+
     def test_indexed_surface_export(self):
         if not self.blender:
             self.skipTest("Blender 4.2+ executable not found")
@@ -460,6 +550,154 @@ assert colors["Paint"].data[0].color[0] == 1
 print("LIGHTING_OK")
 """
             self.assertIn("LIGHTING_OK", _run_blender(self.blender, code).stdout)
+
+    def test_partial_bake(self):
+        if not self.blender:
+            self.skipTest("Blender 4.2+ executable not found")
+        with tempfile.TemporaryDirectory(prefix="obm-rebake-") as tmp:
+            code = f"""
+import bpy
+import numpy as np
+from pathlib import Path
+bpy.ops.preferences.addon_enable(module='bl_ext.user_default.openblood_blender')
+from bl_ext.user_default import openblood_blender as addon
+ctx = bpy.context
+addon.repo_bridge.get_prefs(ctx).repo_root = {str(ROOT)!r}
+addon.repo_bridge.ensure_sys_path(ctx)
+rebake, facecheck = addon.lighting.rebake, addon.facecheck
+bpy.ops.obm.new_empty_level()
+scene = ctx.scene
+s = scene.obm
+for obj in list(scene.objects):
+    if obj.type in {{'MESH', 'LIGHT'}}:
+        bpy.data.objects.remove(obj)
+s.detailed_surfaces, s.reflections = True, False
+s.lightmap_size, s.bake_samples, s.bake_bounces, s.bake_contact = '256', 16, 3, 0
+s.light_scale, s.default_ambient = 60, (0, 0, 0)
+s.lightmap_denoise = False  # it looks at the whole page
+scene.world = None
+
+def cube(name, lo, hi):
+    lo, hi = np.array(lo), np.array(hi)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=tuple((lo + hi) / 2), scale=tuple(hi - lo))
+    ctx.object.name, ctx.object.obm.role = name, 'MESH'
+    bpy.ops.object.transform_apply(location=False, rotation=False)
+    return ctx.object
+
+# Two closed rooms of 4 m, each with a lamp of its own. Their walls are single slabs with many faces.
+for room, x in enumerate((0, 6)):
+    for name, lo, hi in (('floor', (0,0,-.1), (4,4,0)), ('top', (0,0,3), (4,4,3.1)), ('west', (-.1,0,0), (0,4,3)),
+                         ('east', (4,0,0), (4.1,4,3)), ('south', (0,-.1,0), (4,0,3)), ('north', (0,4,0), (4,4.1,3))):
+        obj = cube(f'{{name}}{{room}}', np.array(lo) + (x,0,0), np.array(hi) + (x,0,0))
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.mesh.subdivide(number_cuts=5)
+        bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.ops.object.light_add(type='POINT', location=(x+2, 2, 2.7))
+    ctx.object.name, ctx.object.data.energy = f'lamp{{room}}', 3
+crate = cube('crate', (.5, 1.5, .01), (1.3, 2.3, .9))
+ctx.view_layer.update()
+
+def light(name):
+    # Of the upper sides alone: the others are dark, and an atlas fills those from their neighbours.
+    obj = scene.objects[name]
+    top = [p.normal.z > .9 for p in obj.data.polygons]
+    if s.bake_method == 'VERTEX':
+        values = np.empty(len(obj.data.loops) * 4, np.float32)
+        obj.data.color_attributes[addon.lighting.LAYER].data.foreach_get('color', values)
+        return np.sqrt(values.reshape(-1, 4, 4)[top, :, :3])
+    image = obj.obm.lightmap
+    pixels = np.array(image.pixels[:], np.float32).reshape(image.size[1], image.size[0], 4)
+    uv = np.array([v.vector[:] for v in obj.data.uv_layers[addon.lightmaps.UV_NAME].uv]).reshape(-1, 4, 2).mean(1)
+    at = np.clip((uv * image.size[0]).astype(int), 0, image.size[0] - 1)
+    return 2 * pixels[at[:, 1], at[:, 0], :3][top]
+
+def same(a, b):
+    return np.abs(a - b).max() < .01  # less than the noise of a new bake
+
+changes = []
+begin = rebake.Change.__init__
+def watched(self, *args):
+    begin(self, *args)
+    changes.append(self)
+rebake.Change.__init__ = watched
+
+for method in ('VERTEX', 'LIGHTMAP'):
+    s.bake_method = method
+    s.bake_cache = str(Path({tmp!r}) / method)
+    assert bpy.ops.obm.bake_lighting() == {{'FINISHED'}}
+    first = {{name: light(name) for name in ('floor0', 'floor1', 'crate')}}
+    assert first['floor0'].max() > .2, method
+    # The noise would be another one if anything were baked.
+    scene.cycles.seed += 1
+    assert bpy.ops.obm.bake_lighting() == {{'FINISHED'}} and not changes
+    assert all(same(light(name), old) for name, old in first.items()), method
+    # What moves in one room does not reach the other.
+    crate.location.x += 1.8
+    ctx.view_layer.update()
+    assert bpy.ops.obm.bake_lighting() == {{'FINISHED'}}
+    change, = changes
+    changes.clear()
+    assert change.faces == 12 and not change.lamps and not change.everything
+    boxes = change.now.groups
+    known = (boxes['lo'][change.known], boxes['hi'][change.known])
+    assert change.known.any() and known[1][:, 0].max() < 5, "the light went through the wall"
+    partial = {{name: light(name) for name in first}}
+    assert np.abs(partial['floor0'] - first['floor0']).max() > .05
+    assert same(partial['floor1'], first['floor1']), method
+    # A complete bake finds the same light, but for its noise.
+    s.bake_reuse = False
+    assert bpy.ops.obm.bake_lighting() == {{'FINISHED'}} and not changes
+    s.bake_reuse = True
+    for name in ('floor0', 'floor1'):
+        apart = light(name) - partial[name]
+        assert abs(apart.mean()) < .02 and np.median(np.abs(apart)) < .06, (method, name, apart.mean())
+    assert not same(light('floor1'), partial['floor1'])
+    # A lamp reaches its room alone.
+    before = light('floor1')
+    scene.objects['lamp0'].data.energy = 1.5
+    assert bpy.ops.obm.bake_lighting() == {{'FINISHED'}}
+    change, = changes
+    changes.clear()
+    assert change.lamps == 2 and not change.faces and same(light('floor1'), before)
+    assert light('floor0').mean() < partial['floor0'].mean() * .9
+    # Other settings start over.
+    s.bake_bounces = 2
+    assert bpy.ops.obm.bake_lighting() == {{'FINISHED'}} and changes and all(c.everything for c in changes)
+    changes.clear()
+    s.bake_bounces, scene.objects['lamp0'].data.energy = 3, 3
+    crate.location.x -= 1.8
+    ctx.view_layer.update()
+
+# A script can bake loose faces of its own.
+geometry = list(addon.lighting.surfaces(ctx))
+points = np.array([(1, 1, .001), (2, 1, .001), (1, 2, .001), (7, 1, .001), (8, 1, .001), (7, 2, .001)], dtype=np.float32)
+up = np.tile((0, 0, 1.), (6, 1))
+def loose():
+    with rebake.hold(ctx, geometry) as session:
+        return session.loose('mine', points, np.array([3, 3]), up, up[:2], 'about')
+mine = loose()
+assert mine.todo.all()
+mine.light[:] = .5
+mine.save()
+mine = loose()
+assert not mine.todo.any() and np.allclose(mine.light, .5)
+crate.location.x += 1.8
+ctx.view_layer.update()
+assert loose().todo.tolist() == [True, False]
+
+# A crate that is inside out is found and turned.
+bpy.ops.object.select_all(action='DESELECT')
+crate.select_set(True)
+assert not facecheck.faults(ctx)[0]
+crate.data.flip_normals()
+found, _ = facecheck.faults(ctx)
+assert [(f.name, f.kind) for f in found] == [('crate', 'inside out')] and 'crate has faces' in facecheck.summary(found)
+assert any(i['object'] == 'crate' and 'is inside out' in i['message'] for i in addon.review.audit(ctx))
+assert bpy.ops.obm.turn_faces() == {{'FINISHED'}} and not facecheck.faults(ctx)[0]
+print("REBAKE_OK")
+"""
+            self.assertIn("REBAKE_OK", _run_blender(self.blender, code).stdout)
 
     def test_cycles_lightmap(self):
         if not self.blender:

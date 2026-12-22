@@ -170,6 +170,7 @@ void ModRuntimeReload()
     g_ModLua.bReloading = true;
     ModRuntimeShutdown();
     ModManagerRefresh();
+    ModAnimationsRefresh();
     ModRuntimeInit();
     g_ModLua.bWatchFiles = watchFiles;
     if (g_ModLua.L && bWasLoaded && szCurrentScene[0]) {

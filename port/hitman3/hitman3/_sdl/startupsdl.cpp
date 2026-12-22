@@ -318,7 +318,9 @@ int OpenBloodMain(int argc, char **argv)
 #endif
     if (!SDL_getenv("ASAN_OPTIONS"))
         InstallCrashHandler();
-    if (!SDL_Init(SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
+    // Tests leave a connected controller alone: its drift would change the prompts.
+    const SDL_InitFlags lGamepads = SDL_getenv("OPENBLOOD_NO_GAMEPADS") ? 0 : SDL_INIT_GAMEPAD;
+    if (!SDL_Init(SDL_INIT_EVENTS | lGamepads)) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return 1;
     }

@@ -214,20 +214,13 @@ int frame(lua_State *L)
         eachJob(jobs, [&](Value job) { update(job, dt); });
     return 0;
 }
-void listen(Value state, const char *action)
-{
-    auto f = obm(state.L)[action];
-    f.run("frame", state["frame"]);
-    f.run("scene_unload", state["reset"]);
-    f.run("shutdown", state["reset"]);
-}
+// Part of the mod's cleanup, when a scene goes or the mod does.
 int reset(lua_State *L)
 {
     auto state = scheduler(L);
     eachJob(state["jobs"], [](Value job) { cancel(job, "reset"); });
     state.set("objects", Value::table(L));
-    listen(state, "off");
-    state.set("listening", false);
+    obm(L)["off"].run("frame", state["frame"]);
     return 0;
 }
 int define(lua_State *L)
@@ -270,10 +263,10 @@ int define(lua_State *L)
             return luaL_error(L, "expected animation name for %s", phase);
         o.set(phase, name);
     }
-    if (!state["listening"]) {
-        listen(state, "on");
-        state.set("listening", true);
-    }
+    // Anew each time: the listener belongs to whoever defines, and goes with a
+    // level's mission. A flag would outlive it.
+    obm(L)["off"].run("frame", state["frame"]);
+    obm(L)["on"].run("frame", state["frame"]);
     objects.set(id, o);
     return 0;
 }
@@ -385,7 +378,7 @@ int setEnabled(lua_State *L)
 }
 const luaL_Reg interactionFunctions[] = OBM_REG_interactionFunctions;
 } // namespace
-void ModLuaRegisterInteractions(lua_State *L)
+int ModLuaRegisterInteractions(lua_State *L)
 {
     // Closures share one private scheduler per mod. Storing ticket and actor
     // references in Lua keeps them under the owning mod's heap limit.
@@ -399,11 +392,13 @@ void ModLuaRegisterInteractions(lua_State *L)
         return Value::top(L);
     };
     state.set("frame", bind(frame));
-    state.set("reset", bind(reset));
+    bind(reset);
+    const int resetRef = luaL_ref(L, LUA_REGISTRYINDEX);
     Value interactions = Value::table(L);
     api.push();
     state.push();
     luaL_setfuncs(L, interactionFunctions, 2);
     api.set("interactions", interactions);
     lua_settop(L, api.index);
+    return resetRef;
 }

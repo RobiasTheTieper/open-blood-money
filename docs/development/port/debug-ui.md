@@ -302,6 +302,7 @@ mission, difficulty, notoriety and loadout (`quick play:`, in the form
 | `OPENBLOOD_DEBUG_UI=1` | Open the debug window when the game starts. |
 | `OPENBLOOD_DEBUG_UI=closed` | Start with the debug window closed, as it does by default. |
 | `OPENBLOOD_DEBUG_UI_TAB=<0-4>` | Tab in front the first time the window is drawn (0 performance, 1 scenarios, 2 save states, 3 mods, 4 log), including when opened with F10 or Shift+F1. |
+| `OPENBLOOD_NO_GAMEPADS=1` | Ignore connected controllers, so that a test run is not steered by one that lies on the desk. |
 | `OPENBLOOD_CONSOLE=1` | Windows: as `--console`, show the log in a terminal (Log, above). |
 | `OPENBLOOD_CRASH_TEST=<frame>` | Write through a null pointer at that game frame, to try the crash report, the minidump and the crash dialog (Crash reports, below). |
 | `OPENBLOOD_NO_CRASH_DIALOG=1` | Windows: end a crash without the message box (Crash reports, below). |

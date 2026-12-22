@@ -9,6 +9,7 @@
 #include "engine/geomsbase/zgroup.h"
 #include "engine/geomsbase/zroom.h"
 #include "openblood/crt.h"
+#include "openblood/replaceable.h"
 #include "engine/system/sysinterface.h"
 
 const char *ZHM3BriefingControl::s_asHiddenObjectives[3][7] = {
@@ -46,7 +47,7 @@ ZHM3BriefingControl::~ZHM3BriefingControl() {
 }
 
 // 0x00404790: ZHM3BriefingControl::Update (468 bytes)
-void ZHM3BriefingControl::Update() {
+OBM_FN void ZHM3BriefingControl::Update() {
     if (!m_iSpeaking) {
         return;
     }
@@ -287,7 +288,7 @@ int8 ZHM3BriefingControl::GetNumberOfTargetObjectives(int32 iLevelNum) {
 }
 
 // 0x0040541c: ZHM3BriefingControl::PlaySpeech (548 bytes)
-void ZHM3BriefingControl::PlaySpeech(bool bForcePlay) {
+OBM_FN void ZHM3BriefingControl::PlaySpeech(bool bForcePlay) {
     if (bForcePlay) {
         m_bSpoken = false;
     }
@@ -336,7 +337,7 @@ void ZHM3BriefingControl::PlaySpeech(bool bForcePlay) {
 }
 
 // 0x00405640: ZHM3BriefingControl::StopSpeech (124 bytes)
-void ZHM3BriefingControl::StopSpeech() {
+OBM_FN void ZHM3BriefingControl::StopSpeech() {
     m_iSpeaking = 0;
     for (int32 i = 0; m_aiSoundRefs[i]; i++) {
         ZSoundObject *pSound = g_pEngineData->SRefToPtr(m_aiSoundRefs[i]);

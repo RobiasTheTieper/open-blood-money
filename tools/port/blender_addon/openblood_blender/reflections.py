@@ -12,7 +12,7 @@ try:
 except ImportError:  # Not every supported Blender comes with it.
     oiio = None
 
-from . import lightmaps
+from . import lightmaps, rebake
 
 EYE = 1.6
 # The renderer reads the same numbers in port/shaders/world.hlsl.
@@ -431,19 +431,38 @@ def pack(name, picture):
 class Bake:
     """Renders a probe for each call of step, and keeps the old ones until all are done."""
 
-    def __init__(self, context, objects, geometry):
-        geometry = [obj for obj in geometry if not obj.hide_render]
+    def __init__(self, context, objects, geometry, session):
+        self.context = context
+        self.geometry = [obj for obj in geometry if not obj.hide_render]
         self.settings = context.scene.obm
-        self.probes = plan(context, objects, geometry)
+        self.session = session
+        self.probes = plan(context, objects, self.geometry)
         self.images = []
-        self.renderer = Renderer(context, geometry) if self.probes else None
+        self.kept = 0
+        self.renderer = None
+
+    def picture(self, room, point):
+        """The levels of a probe, from an earlier bake if it would look the same."""
+        settings = self.settings
+        size = int(settings.reflection_size)
+        bounds = box(room) if room else None
+        key = rebake.digest(np.round(point, 3) + 0., size, settings.light_scale, tuple(settings.default_ambient),
+                            np.round(sky(self.context, np.float32((-1, 0, 1))), 5) + 0., bool(oiio))
+        stored, change = self.session.load("probe", key)
+        if stored and not change.around(point, bounds):
+            self.kept += 1
+            return stored["picture"].astype(np.float32)
+        if not self.renderer:
+            self.renderer = Renderer(self.context, self.geometry)
+        picture = levels(self.renderer.panorama(point), size)
+        self.session.save("probe", key, picture=np.minimum(picture, 65000).astype(np.float16))
+        return picture
 
     def step(self):
         """Returns whether anything is left to do."""
         if len(self.images) < len(self.probes):
             room, point = self.probes[len(self.images)]
-            picture = levels(self.renderer.panorama(point), self.renderer.size)
-            self.images.append(pack(f"OBM Reflections · {room.name if room else 'outside'}", picture))
+            self.images.append(pack(f"OBM Reflections · {room.name if room else 'outside'}", self.picture(room, point)))
             return True
         for (room, point), image in zip(self.probes, self.images):
             owner = room.obm if room else self.settings

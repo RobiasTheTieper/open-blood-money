@@ -18,7 +18,7 @@ from pathlib import Path
 import bpy
 from mathutils import Vector
 
-from . import coords, external_wizard, ops_create, repo_bridge, surface_types
+from . import animation, coords, external_wizard, ops_create, repo_bridge, surface_types
 
 _TRIGGER_EDGE_MAP = {
     "interact": "use",
@@ -1106,6 +1106,8 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
             door = dict(width=item["width"], height=item["height"], angle=math.degrees(math.atan2(-dx, dz)))
             if item.get("hinge"):
                 door["hinge"] = item["hinge"]
+                if item.get("side"):
+                    door["side"] = item["side"]
             gallery.set_marker(writer, "object_Door_" + item["id"], [item["x"], item["y"], item["z"]],
                                0, dict(door=door))
     if live:
@@ -1335,6 +1337,7 @@ def export_level_mod(context, destination: Path, start_override=None, allow_over
         manifest = dict(schema_version=1, id=mod_id, name=title, version="1.0.0", category="level", levels=[level])
         (staging / "mod.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         _copy_mod_files(scene.obm.mod_files, staging)
+        animation.write_animations(context, staging / "animations")
         _swap_dir_atomically(staging, destination)
     except Exception:
         shutil.rmtree(staging, ignore_errors=True)

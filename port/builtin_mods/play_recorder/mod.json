@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "openblood.play_recorder",
+  "name": "Play recorder",
+  "version": "1.0.0",
+  "author": "Open Blood Money",
+  "category": "developer",
+  "description": "Writes down where 47 goes and what happens to him, for tools/port/level.py report.",
+  "toggle": "record",
+  "settings": [
+    {
+      "key": "record", "label": "RECORD PLAY", "type": "bool", "default": false,
+      "help": "Keep a record of every mission in the mod's save folder. Nothing leaves this device."
+    }
+  ]
+}

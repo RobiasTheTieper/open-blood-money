@@ -252,7 +252,7 @@
       "ZGui::ClassFrameUpdate": {
         "port": "port/hitman3/gui/_sdl/guioverridesdl.cpp",
         "source_hash": "9981105ddc54b1bf",
-        "port_hash": "28fa00d769714860"
+        "port_hash": "bca0d665157181ae"
       }
     },
     "src/hitman3/gui/infodisplay.cpp": {
@@ -533,6 +533,30 @@
         "port_hash": "92c380eb86a03fcc"
       }
     },
+    "src/hitman3/gui/menu/windows/briefingstandalone.cpp": {
+      "ZBriefingStandalone::CloseWindow": {
+        "port": "port/hitman3/gui/_sdl/briefingwindowoverridesdl.cpp",
+        "source_hash": "07d38e9e59528f3a",
+        "port_hash": "b73014b89cf407f9"
+      }
+    },
+    "src/hitman3/levelcontrol/briefingcontrol.cpp": {
+      "ZHM3BriefingControl::Update": {
+        "port": "port/hitman3/levelcontrol/_sdl/briefingcontroloverridesdl.cpp",
+        "source_hash": "083f2a5233592671",
+        "port_hash": "4ea0bd503d3165b1"
+      },
+      "ZHM3BriefingControl::PlaySpeech": {
+        "port": "port/hitman3/levelcontrol/_sdl/briefingcontroloverridesdl.cpp",
+        "source_hash": "fd1d2a0d38957c09",
+        "port_hash": "85e0e609b1e444bc"
+      },
+      "ZHM3BriefingControl::StopSpeech": {
+        "port": "port/hitman3/levelcontrol/_sdl/briefingcontroloverridesdl.cpp",
+        "source_hash": "fe036fc950609531",
+        "port_hash": "754fb0f53a2139a4"
+      }
+    },
     "src/hitman3/levelcontrol/levelcontrolbase.cpp": {
       "ZHM3LevelControl::MissionCompleted": {
         "port": "port/hitman3/levelcontrol/_sdl/levelcontroloverridesdl.cpp",
@@ -563,6 +587,13 @@
         "port": "port/hitman3/characters/_sdl/eventsoverridesdl.cpp",
         "source_hash": "3a7bd0362002ab5e",
         "port_hash": "8b2d948b8cb0211d"
+      }
+    },
+    "src/hitman3/levelcontrol/money.cpp": {
+      "ZMoneySystem::LoadSettings": {
+        "port": "port/hitman3/levelcontrol/_sdl/moneyoverridesdl.cpp",
+        "source_hash": "f2ffb3c08f4c7ff3",
+        "port_hash": "97073a8c75df691d"
       }
     },
     "src/engine/fysix/ragdoll.cpp": {
@@ -1148,7 +1179,7 @@
       "ZScene::Load": {
         "port": "port/engine/enginedata/_sdl/sceneoverridesdl.cpp",
         "source_hash": "527f78e5c9984372",
-        "port_hash": "9e1bcab5e5f1ab0f"
+        "port_hash": "800448f71ea9fc09"
       }
     }
   },

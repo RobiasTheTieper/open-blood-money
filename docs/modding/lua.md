@@ -42,7 +42,7 @@ When the port runs a mod's scripts, what a script may do, and what happens when 
 | `objective_changed` | objective number (1 to 6), `"open"`, `"completed"` or `"hidden"` | When an objective of the briefing is completed, hidden, shown again or added |
 | `pause_menu` | `open` | When the in-game pause menu opens (`true`) or closes (`false`) |
 | `movie_start` | movie name, `is_intro` | When a movie is about to play: the file's base name without extension (`"Eidos"`, `"M00_Intro"`), and whether it is one of the logo movies before the main menu. `obm.movies.skip()` here skips it. |
-| `briefing_menu` | none | When the player presses the game's Briefing button in a standalone level. The mission library shows the briefing or the objectives. |
+| `briefing_menu` | none | When the player presses the game's Briefing button in a standalone level that does not use the game's own briefing. The mission library shows the level's pages or the objectives. |
 | `game_saving` | none | Before a save is written. `obm.save.keep` collects its values here. |
 | `game_saved` | slot: `"quick"` or the slot number | After a save is written: a quick save, the pause menu's Save or `obm.save.save` |
 | `game_loaded` | slot: `"quick"` or the slot number | The first frame after a loaded save's scene is in place, after its `scene_loaded`. `obm.save.get_data()` already returns the save's values. |
@@ -51,6 +51,7 @@ When the port runs a mod's scripts, what a script may do, and what happens when 
 | `recorded_changed` | `recorded` | When security footage of 47 comes to exist (`true`) or is destroyed (`false`), as `obm.world.player().recorded` |
 | `spotted` | actor table | When a person starts to see 47 |
 | `lost_sight` | actor table | When a person who saw 47 no longer does |
+| `noticed` | actor table (or ref), the table of [`obm.ai.noticed`](api.md) | When something catches a person's attention: 47 where he should not be, a weapon, a body, a noise, a call for help |
 | `actor_knocked_out` | actor table | When a person is knocked out or sedated |
 | `actor_woke` | actor table | When a knocked-out or sedated person comes to |
 | `frisk_started` | actor table (or ref) of the guard | When a guard starts to frisk 47 |

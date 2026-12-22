@@ -67,6 +67,8 @@ inline void check(bool ok, const char *message)
     if (!ok)
         fail(message);
 }
+// Notes how much of a limit the level takes, for the log. The fullest of several counts.
+void tally(const char *what, size_t amount, size_t most);
 inline string decimal(long long n)
 {
     char text[24];
@@ -295,6 +297,7 @@ struct Blocks {
     Bytes get(uint32 id) const;
     uint32 add(const Bytes &bytes);
     void update(uint32 id, const Bytes &bytes);
+    void replace(uint32 id, const Bytes &bytes); // gives an installed handle other contents
     void finish(const Host &host, uint32 handle, const IdMap &relocate = {});
 };
 
@@ -306,6 +309,7 @@ struct Node {
     string name, path;
     Bytes record, props;
     uint32 type = 0, flags = 0, light = 0, source = 0, ref = 0;
+    size_t recordAt = 0, propsAt = 0; // in Library::bank and Library::properties
     vector<Node *> children;
     vector<Control> controls;
     Node *insert(Node *child)
@@ -321,6 +325,7 @@ struct Node {
 };
 struct Library {
     Bytes bank, names, defines;
+    Bytes properties; // the PRP itself, of the scenes that are patched where they stand
     deque<Node> storage;
     vector<string> strings;
     map<string, uint32> ids;
@@ -417,6 +422,20 @@ private:
     void face(int room, const Box &box, int axis, int side);
     bool holds(int outer, int room) const;
     void connect(int a, int b, const array<Vec, 4> &corners, bool glass, bool door);
+};
+struct Textures {
+    Blocks tex;
+    set<uint32> used;
+    Bytes handles;
+    uint32 next = 1;
+    size_t total = 0;
+    explicit Textures(const Host &host, const string &mission = "M01");
+    uint32 reserve();
+    void add(Material &mat);
+    uint32 image(uint32 w, uint32 h, const Bytes &pixels, uint32 surface = 1); // RGBA
+    void define(uint32 id, uint32 w, uint32 h, const Bytes &pixels, uint32 surface);
+    Bytes record(uint32 id);
+    void finish(const Host &host);
 };
 struct Mesh {
     Material *mat = nullptr;
@@ -527,4 +546,6 @@ vector<Mesh> shatter(const Pane &pane);
 void loadModel(const Host &host, Scene &scene, Json doc, const uint8 *binary, size_t size);
 Bytes navigation(const Scene &scene, const Host &host);
 void appearance(Node *node, Appearance model);
+// Puts the level's photographs into the briefing that opens during the mission.
+void photographs(const Host &host, Library &lib, Blocks &prims, Textures &textures);
 } // namespace World

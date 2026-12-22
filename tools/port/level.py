@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Export, run, photograph and measure a standalone level from the command line.
+"""Export, run, photograph, test and measure a standalone level from the command line.
 
   python tools/port/level.py export my-level/scene.py build/levels/my_level --overlay my-level/mod
   python tools/port/level.py shots build/levels/my_level
   python tools/port/level.py run build/levels/my_level --lua my-level/tests/exits.lua
+  python tools/port/level.py check build/levels/my_level
+  python tools/port/level.py test build/levels/my_level --tests my-level/tests
   python tools/port/level.py play build/levels/my_level
+  python tools/port/level.py report
+  python tools/port/level.py campaign
 
 export runs the add-on's exporter in headless Blender. The source is a .blend
 file or a Python script that builds the scene with bpy; --overlay copies
@@ -17,6 +21,16 @@ A view is {"name", "at": [x, y, z], "to": [x, y, z], "fov": degrees} in game
 units. Cameras in the Blender scene become views on export. --show draws the
 rooms, openings, walkable floor and people over the game. When the game stands
 still, the run ends and reports where it hangs.
+
+check looks for faults without playing: places 47 cannot get to, faces that
+bake black and limits of the engine that are nearly used up.
+
+play writes down the way you take, and report shows the last session: a map,
+where nobody got through, who noticed 47 and why.
+
+test plays a level many times, three games at once: every room on foot, players
+without a plan and the level's own tests. campaign loads every mission of the
+game, for after a change to the engine.
 
 docs/modding/levels/command-line.md describes everything.
 
@@ -43,22 +57,28 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.port.editor.playtest import request  # noqa: E402
-from tools.port.hang_stack import stack  # noqa: E402
+from tools.port.hang_stack import CrashWatch, stack  # noqa: E402
 
 GAMEPLAY_SECONDS = 180
-# Longer than any scene takes to load, which keeps the game loop busy too.
+# The same with a player who reads the briefing first.
+BRIEFING_SECONDS = 3600
+# Longer than a scene of the campaign takes to load, which keeps the game loop busy too.
 HANG_SECONDS = 25
+LOADING_TURNS = 5  # so many times that long for one that still writes to its log
 SETTLE_FRAMES = 45
+# The scenes before and after a level's own: its briefing, its results and its newspaper.
+PAGES = re.compile(r"premission|postmission|news", re.I)
+RECORDER = "openblood.play_recorder"
 CAMPAIGN = re.compile(r"M\d\d", re.I)
-PARTS = ("rooms", "openings", "nav", "people")
+PARTS = ("rooms", "openings", "nav", "people", "sight")
 # Missions fade in from black.
 FADE_SECONDS = 2.5
 EYE = 165
 # Log lines that mean the level or one of its scripts is broken.
 PROBLEM = re.compile(r"^(world: |mods?: .*(error|fail|invalid|missing|could not)|lua: |(WARNING|ERROR|CRITICAL): \[mod:|"
-                     r".*script error)", re.I)
+                     r".*script error|ERROR: Scripts: )", re.I)
 # "stock mission fail" says that the player lost.
-HARMLESS = re.compile(r"^(world: (loaded|uploaded|budget|room |map floor )|mods: stock mission )", re.I)
+HARMLESS = re.compile(r"^(world: (loaded|uploaded|budget|limits|room |map floor )|mods: stock mission )", re.I)
 
 
 def first_file(paths):
@@ -80,13 +100,18 @@ def find_game():
                        build / "cmake/OpenBloodMoney.app/Contents/MacOS/openbloodmoney"])
 
 
-def user_config():
+def user_folder():
     base = os.environ.get("APPDATA")
     folders = [os.environ.get("OPENBLOOD_USER_DIR"), Path(base) / "Open Blood Money" if base else None,
                Path.home() / "Library/Application Support/Open Blood Money",
                Path.home() / ".local/share/Open Blood Money"]
     path = first_file([Path(f) / "obm.config.json" for f in folders if f])
-    return json.loads(Path(path).read_text(encoding="utf-8")) if path else {}
+    return Path(path).parent if path else None
+
+
+def user_config():
+    folder = user_folder()
+    return json.loads((folder / "obm.config.json").read_text(encoding="utf-8")) if folder else {}
 
 
 def read_manifest(mod):
@@ -147,7 +172,7 @@ class Game:
     """One isolated run of the game with the debug server. Without a mod it plays the campaign."""
 
     def __init__(self, exe, mod, level, out, *, hidden=True, size=(1280, 720), settings=(), config=None, args=(),
-                 briefing=False):
+                 briefing=False, gamepads=False, prompts="", watch=True, check_scripts=False):
         self.exe, self.mod, self.level, self.out = Path(exe), mod and Path(mod).resolve(), level, Path(out)
         self.hidden, self.size, self.settings, self.args = hidden, size, list(settings), list(args)
         self.config = config or {}
@@ -155,6 +180,10 @@ class Game:
         self.started = 0
         self.overlay = False  # pictures with what mods draw over the game
         self.briefing = briefing  # start with the level's briefing instead of in it
+        self.gamepads = gamepads  # a controller left on would change the prompts of an unattended run
+        self.prompts = prompts  # "keyboard" or "pad" fixes what they show
+        self.watch = watch  # leave the game to another debugger
+        self.check_scripts = check_scripts  # look for damaged script memory after every script
 
     def __enter__(self):
         self.out.mkdir(parents=True, exist_ok=True)
@@ -181,6 +210,12 @@ class Game:
         env = {k: v for k, v in os.environ.items() if k not in ("OPENBLOOD_CONFIG", "OPENBLOOD_USER_DIR")}
         env.update(OPENBLOOD_NO_CRASH_DIALOG="1", OPENBLOOD_WORLD_ROOMS="1",
                    OPENBLOOD_EDITOR_SKIP_BRIEFING="0" if self.briefing else "1")
+        if not self.gamepads:
+            env["OPENBLOOD_NO_GAMEPADS"] = "1"
+        if self.prompts:
+            env["OPENBLOOD_PROMPTS"] = self.prompts
+        if self.check_scripts:
+            env["OPENBLOOD_SCRIPT_CHECK"] = "1"
         # A build folder may hold older copies of the mods that ship with the port.
         env.setdefault("OPENBLOOD_BUILTIN_MODS_DIR", str(ROOT / "port/builtin_mods"))
         env.setdefault("OPENBLOOD_BUNDLED_MODS_DIR", str(ROOT / "port/bundled_mods"))
@@ -188,6 +223,9 @@ class Game:
         self.started = time.monotonic()
         with self.log_path.open("wb") as log:
             self.proc = subprocess.Popen(command, cwd=self.exe.parent, env=env, stdout=log, stderr=log)
+        self.crash = CrashWatch(self.proc.pid, self.exe.parent)
+        if self.watch:
+            self.crash.start()
         return self
 
     def __exit__(self, *_):
@@ -198,13 +236,28 @@ class Game:
             except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
                 self.proc.kill()
                 self.proc.wait()
+        # What the play recorder wrote.
+        saves = self.profile / "mod_saves"
+        for path in saves.glob(f"**/{RECORDER}/*.json") if saves.is_dir() else ():
+            if path.stem != "list":
+                folder = self.out / "recordings"
+                folder.mkdir(exist_ok=True)
+                shutil.copy2(path, folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{path.name}")
         # Pictures and dumps a test asked for by name.
         for path in (self.profile / "debugserver").glob("*"):
             shutil.copy2(path, self.out)
         crash = self.profile / "crash.txt"
         if crash.exists():
             shutil.copy2(crash, self.out / "crash.txt")
+        elif self.crash_report():
+            (self.out / "crash.txt").write_text("\n    ".join(self.crash_report()) + "\n", encoding="utf-8")
         shutil.rmtree(self.profile, ignore_errors=True)
+
+    def crash_report(self):
+        """Where a game that ended by itself crashed, as seen from outside."""
+        if self.crash.is_alive() and self.proc.poll() is not None:
+            self.crash.join(timeout=10)
+        return self.crash.report() if self.proc.poll() else []
 
     def call(self, endpoint, body="", timeout=60):
         if self.proc.poll() is not None:
@@ -234,40 +287,50 @@ class Game:
             return f"the game did not answer: {exc}"
         reason = {0xc0000005: "access violation", 0xc00000fd: "stack overflow", 0xc0000409: "failed check",
                   0xc0000374: "heap corruption"}.get(code)
-        return f"the game ended with code {code:#x}" + (f", {reason}" if reason else "") + f"; see {self.log_path}"
+        text = f"the game ended with code {code:#x}" + (f", {reason}" if reason else "") + f"; see {self.log_path}"
+        return "\n    ".join([text, *self.crash_report()])
 
     def _watch(self, done, stuck):
         """End a game whose loop stands still, with where it hangs, rather than wait for a script's timeout."""
+        still = 0
         while not done.wait(5):
+            written = self.log_path.stat().st_size if self.log_path.exists() else 0
             try:
                 request(self.port, f"status?timeout={HANG_SECONDS}", timeout=HANG_SECONDS + 5)
+                still = 0
             except (OSError, ValueError, RuntimeError, http.client.HTTPException):
                 if done.is_set() or self.proc.poll() is not None:
                     return
+                still += 1
+                # A large level on a busy computer loads for longer, but it tells the log what it reads.
+                if still < LOADING_TURNS and self.log_path.stat().st_size > written:
+                    continue
                 calls = stack(self.proc.pid, self.exe.parent)
-                stuck.append("\n    ".join([f"the game stood still for {HANG_SECONDS} s" + (", in:" if calls else ""), *calls]))
+                stuck.append("\n    ".join([f"the game stood still for {HANG_SECONDS * still} s" + (", in:" if calls else ""), *calls]))
                 self.proc.kill()
                 return
 
     def frames(self, count):
         self.call(f"wait?frames={count}")
 
-    def wait_for_level(self, limit=GAMEPLAY_SECONDS):
-        """Seconds from starting the program to 47 standing in the level."""
+    def wait_for_level(self, limit=GAMEPLAY_SECONDS, briefing=False):
+        """Seconds from starting the program to 47 standing in the level, or to the game's briefing."""
         deadline = time.monotonic() + limit
         while time.monotonic() < deadline:
             time.sleep(.25)
             if self.proc.poll() is not None:
                 last = next((line for line in reversed(self.lines()) if line.strip()), "no output")
-                raise RuntimeError(f"the game exited with code {self.proc.returncode} while loading: {last}\n"
-                                   f"See {self.log_path}")
+                raise RuntimeError("\n    ".join([f"the game exited with code {self.proc.returncode} while loading: {last}",
+                                                  f"See {self.log_path}", *self.crash_report()]))
             try:
                 status = request(self.port, "status", timeout=3)
             except (OSError, ValueError, RuntimeError):
                 continue
             if any("cannot load world" in line for line in self.lines()):
                 raise RuntimeError("the level did not load")
-            if status.get("gameplay"):
+            # The game's own briefing is a scene of its own before the level's.
+            before = briefing and status.get("scene_loaded") and "premission" in str(status.get("scene")).lower()
+            if status.get("gameplay") or before:
                 active = self.lua("return obm.level.active()") if self.mod else None
                 if self.mod and (not active or active[0] != self.level["id"]):
                     raise RuntimeError(f"another level loaded: {active}")
@@ -278,6 +341,17 @@ class Game:
                 time.sleep(FADE_SECONDS)
                 return elapsed
         raise RuntimeError(f"the level did not start within {limit} seconds; see {self.log_path}")
+
+    def wait_for_play(self, limit=60):
+        """Let a restart or a load that the last script asked for finish, or a finished mission reach its next page."""
+        self.frames(30)
+        deadline = time.monotonic() + limit
+        while time.monotonic() < deadline:
+            status = self.call("status")
+            if status.get("scene_loaded", True) and (status.get("gameplay") or PAGES.search(str(status.get("scene")))):
+                return True
+            time.sleep(.2)
+        return False  # some other scene: the next script decides what that means
 
     def view(self, view):
         """Look from a view and return its picture and cost."""
@@ -361,6 +435,18 @@ def game_config(args):
     return config
 
 
+def editor_data(args):
+    """What Blender needs to read the player's own copy of the game, for a scene with people to animate."""
+    game = dict(user_config().get("game", {}))
+    data = args.data or game.get("pc_install") or game.get("disc") or ""
+    # The scene tools read a Steam folder or a PS2 image, not an Xbox 360 one.
+    if data and Path(data).is_file() and is_xbox_image(Path(data)):
+        if args.data:
+            raise ValueError("the level editor reads a Steam installation or a PS2 disc image, not an Xbox 360 one")
+        data = ""
+    return dict(data=data and str(Path(data).resolve()), game=args.game or find_game())
+
+
 def export(args):
     blender = args.blender or find_blender()
     if not blender:
@@ -368,12 +454,13 @@ def export(args):
     source, target = Path(args.source).resolve(), Path(args.mod).resolve()
     if not source.is_file():
         raise ValueError(f"no such file: {source}")
-    overlay = Path(args.overlay).resolve() if args.overlay else None
+    overlay = Path(args.overlay).resolve() if getattr(args, "overlay", None) else None
     if overlay and not overlay.is_dir():
         raise ValueError(f"no such folder: {overlay}")
     target.parent.mkdir(parents=True, exist_ok=True)
+    only_animations = args.command == "animations"
     plan = dict(source=str(source), target=str(target), root=str(ROOT), args=args.args,
-                save=str(Path(args.save).resolve()) if args.save else "")
+                save=str(Path(args.save).resolve()) if args.save else "", animations=only_animations, **editor_data(args))
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "plan.json"
         path.write_text(json.dumps(plan), encoding="utf-8")
@@ -391,6 +478,8 @@ def export(args):
         for line in lines:
             if line.startswith("export:") or "warning" in line.lower():
                 print(line)
+    if only_animations:
+        return 0
     if overlay:
         shutil.copytree(overlay, target, dirs_exist_ok=True)
     manifest = read_manifest(target)
@@ -402,6 +491,13 @@ def export(args):
     return 0
 
 
+def game_path(args):
+    exe = args.game or find_game()
+    if not exe:
+        raise ValueError("Game not found. Build the port, set OPENBLOOD_GAME or pass --game.")
+    return exe
+
+
 def run(args):
     if CAMPAIGN.fullmatch(args.mod) and not Path(args.mod).exists():
         mod, level = None, dict(id=args.mod.upper())
@@ -410,9 +506,7 @@ def run(args):
         manifest = read_manifest(mod)
         check_alone(mod, manifest)
         level = pick_level(manifest, args.level)
-    exe = args.game or find_game()
-    if not exe:
-        raise ValueError("Game not found. Build the port, set OPENBLOOD_GAME or pass --game.")
+    exe = game_path(args)
     out = Path(args.out).resolve() if args.out else ROOT / "build/level-runs" / level["id"]
     views = []
     if args.command == "shots":
@@ -439,17 +533,21 @@ def run(args):
         extra += ["--enable-mod", name if "." in name else "openblood." + name]
     if args.command == "play":
         config = game_config(args)
+        if not args.no_record:
+            config.setdefault("mods", {}).setdefault("configs", {}).setdefault(RECORDER, {}).setdefault("record", True)
         with Game(exe, mod, level, out, hidden=False, settings=settings, config=config, args=extra,
-                  briefing=True) as game:
+                  briefing=True, gamepads=True) as game:
             if args.show:
                 try:
-                    game.wait_for_level()
+                    game.wait_for_level(limit=BRIEFING_SECONDS)
                     game.show(args.show)
                 except (RuntimeError, OSError) as exc:
                     print("error:", exc)
             game.proc.wait()
             for line in game.problems():
                 print("log:", line)
+            for line in game.crash_report():
+                print("crash:", line)
         return 0
     # Measure work per frame rather than the display's refresh.
     if not any(k.startswith("display.") for k, _ in settings):
@@ -457,9 +555,10 @@ def run(args):
     failed = False
     report = dict(level=level["id"], views=[], tests=[])
     with Game(exe, mod, level, out, hidden=not args.visible, size=args.size, settings=settings,
-              config=game_config(args), args=extra, briefing=args.briefing) as game:
+              config=game_config(args), args=extra, briefing=args.briefing, gamepads=args.gamepad,
+              prompts=args.prompts, watch=not args.keep) as game:
         try:
-            report["load_seconds"] = round(game.wait_for_level(), 1)
+            report["load_seconds"] = round(game.wait_for_level(briefing=args.briefing), 1)
             print(f"{level['id']}: in the level after {report['load_seconds']} s")
             for line in game.lines():
                 if "world: loaded" in line or "world: budget" in line:
@@ -530,13 +629,20 @@ def main(argv=None):
         argv, extra = argv[:cut], argv[cut + 1:]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    sub = commands.add_parser("export", help="build a mod from a .blend file or a scene script")
-    sub.add_argument("source")
-    sub.add_argument("mod", help="mod folder to write; an earlier export there is replaced")
-    sub.add_argument("--overlay", help="folder to copy over the export: mod.json, a written mission, sounds")
-    sub.add_argument("--save", help="also save the scene as this .blend file")
-    sub.add_argument("--log", help="write everything Blender and the scene script print to this file")
-    sub.add_argument("--blender")
+    for name, text in (("export", "build a mod from a .blend file or a scene script"),
+                       ("animations", "write the animations of a .blend file or a scene script to a folder")):
+        sub = commands.add_parser(name, help=text)
+        sub.add_argument("source")
+        if name == "export":
+            sub.add_argument("mod", help="mod folder to write; an earlier export there is replaced")
+            sub.add_argument("--overlay", help="folder to copy over the export: mod.json, a written mission, sounds")
+        else:
+            sub.add_argument("mod", metavar="folder", help="where the .anm files go, a mod's animations folder")
+        sub.add_argument("--save", help="also save the scene as this .blend file")
+        sub.add_argument("--log", help="write everything Blender and the scene script print to this file")
+        sub.add_argument("--blender")
+        sub.add_argument("--game", help="game executable, which reads Steam data for a scene with people to animate")
+        sub.add_argument("--data", help="Steam installation folder or PS2 disc image, for the same")
     for name, text in (("shots", "take a picture from every view and measure it"),
                        ("run", "load the level, run Lua tests and check the log"),
                        ("play", "play the level in a normal window with a throwaway profile")):
@@ -556,10 +662,13 @@ def main(argv=None):
         sub.add_argument("--user-settings", action="store_true", default=name == "play",
                          help="use your saved display, graphics and control settings")
         if name == "play":
+            sub.add_argument("--no-record", action="store_true", help="do not write down the way you take, for level.py report")
             continue
         sub.add_argument("--briefing", action="store_true", help="start with the level's briefing, which is otherwise skipped")
         sub.add_argument("--size", type=picture_size, default=(1280, 720))
         sub.add_argument("--visible", action="store_true", help="show the window")
+        sub.add_argument("--gamepad", action="store_true", help="let connected controllers play, which are otherwise ignored")
+        sub.add_argument("--prompts", choices=("keyboard", "pad"), default="", help="show the buttons of one of them")
         sub.add_argument("--keep", action="store_true", help="leave the game running with its debug server")
         sub.add_argument("--lua", action="append", default=[], metavar="FILE",
                          help="run a Lua file in the level; an error fails the run")
@@ -570,10 +679,62 @@ def main(argv=None):
             sub.add_argument("--only", metavar="REGEX", help="limit the views by name")
             sub.add_argument("--hud", dest="hide_hud", action="store_false",
                              help="keep the HUD in the pictures, with what mods draw")
+    sub = commands.add_parser("check", help="look for places 47 cannot get to, faces that look the wrong way and used up limits")
+    sub.add_argument("mod", help="mod folder")
+    sub.add_argument("--level", help="level id, for a mod with several")
+    sub.add_argument("--parts", metavar="PARTS", help="only some of places,faces,limits; limits loads the level in the game")
+    sub.add_argument("--ignore", action="append", default=[], metavar="REGEX", help="leave out findings whose text this matches")
+    sub.add_argument("--most", type=int, default=40, metavar="N", help="lines to print of each kind, 40 by default")
+    sub.add_argument("--blender")
+    sub.add_argument("--game", help="game executable")
+    sub.add_argument("--data", help="Steam installation folder, or an Xbox 360 or PS2 disc image")
+    sub.add_argument("--out", help="where the log and the list of findings go")
+    sub.set_defaults(user_settings=False, mod_set=[])
+    sub = commands.add_parser("report", help="show what happened in a recorded session")
+    sub.add_argument("recording", nargs="?", help="a recording or a folder with some; without it, those of level.py play and your own")
+    sub.add_argument("--number", type=int, default=1, metavar="N", help="1 for the latest, 2 for the one before")
+    sub.add_argument("--list", action="store_true", help="only list the recordings, the latest first")
+    sub.add_argument("--out", help="the page to write, beside the recording by default")
+    sub.add_argument("--open", action="store_true", help="open the page in the browser")
+    for name, text in (("test", "play the level many times: every room on foot, random players and its own tests"),
+                       ("campaign", "load, play, save and load every mission of the campaign")):
+        sub = commands.add_parser(name, help=text)
+        if name == "test":
+            sub.add_argument("mod", help="mod folder")
+            sub.add_argument("names", nargs="*", metavar="NAME", help="only these tests; * stands for anything")
+            sub.add_argument("--level", help="level id, for a mod with several")
+            sub.add_argument("--tests", metavar="DIR", help="folder with the level's own tests")
+            sub.add_argument("--random", type=int, default=3, metavar="N", help="games with a random player, 3 by default")
+            sub.add_argument("--seed", type=int, default=1, help="the first random player's seed")
+            sub.add_argument("--list", action="store_true", help="print the tests' names")
+        else:
+            sub.add_argument("missions", nargs="*", metavar="MISSION", help="mission codes such as M01; all without any")
+            sub.add_argument("--random", type=int, default=0, metavar="SECONDS", help="a random player for so long as well")
+            sub.add_argument("--seed", type=int, default=1, help="the random player's seed")
+        sub.add_argument("--games", type=int, default=3, metavar="N", help="games at once, 3 by default")
+        sub.add_argument("--game", help="game executable")
+        sub.add_argument("--data", help="Steam installation folder, or an Xbox 360 or PS2 disc image")
+        sub.add_argument("--out", help="where the logs, reports and pictures go")
+        sub.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override a setting")
+        sub.add_argument("--mod-set", action="append", default=[], metavar="ID:KEY=VALUE", help="set an option of a mod")
+        sub.add_argument("--with", dest="with_mod", action="append", default=[], metavar="ID", help="also enable another mod")
+        sub.add_argument("--user-settings", action="store_true", help="use your saved display and graphics settings")
     args = parser.parse_args(argv)
     args.args = extra
     try:
-        return export(args) if args.command == "export" else run(args)
+        if args.command in ("export", "animations"):
+            return export(args)
+        if args.command == "report":
+            from tools.port import level_report
+            return level_report.report(sys.modules[__name__], args)
+        if args.command == "check":
+            from tools.port import level_check
+            wants_game = "limits" in (args.parts or "limits")
+            return level_check.check(sys.modules[__name__], args, game_path(args) if wants_game else "")
+        if args.command in ("test", "campaign"):
+            from tools.port import level_test
+            return getattr(level_test, args.command)(sys.modules[__name__], args, game_path(args))
+        return run(args)
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         print("error:", exc, file=sys.stderr)
         return 1

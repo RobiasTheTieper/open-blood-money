@@ -64,6 +64,33 @@ void ModLuaLevelMissionScriptsUnloaded()
         g_ModLua.LevelMission.bScriptsUnloaded = true;
 }
 
+// Runs the mission file of a level whose scene has not been opened, for `read`
+// to see what the file has defined. What it registered and what the mod's
+// library keeps for it go again, as when the scene is left.
+void ModLuaPreviewMission(const SModLevelDef &level, int (*read)(lua_State *))
+{
+    lua_State *L = g_ModLua.L;
+    const SModInfo *pMod = ModLuaFindActiveMod(level.szModId);
+    if (!L || !pMod || !pMod->pPackage)
+        return;
+    ModLuaLevelMissionUnload();
+    SLuaLevelMission Mission;
+    SDL_zero(Mission);
+    Mission.lEnvRef = LUA_NOREF;
+    SDL_strlcpy(Mission.szLevelId, level.szId, sizeof(Mission.szLevelId));
+    SDL_strlcpy(Mission.szModId, level.szModId, sizeof(Mission.szModId));
+    SDL_strlcpy(Mission.szFile, level.szMission, sizeof(Mission.szFile));
+    SDL_strlcpy(Mission.szScene, "its briefing", sizeof(Mission.szScene));
+    if (ModLuaStageMission(*pMod, Mission)) {
+        lua_pushcfunction(L, read);
+        ProtectedCall(L, 0, 0, level.szModId, "level briefing");
+        luaL_unref(L, LUA_REGISTRYINDEX, Mission.lEnvRef);
+    }
+    ClearLevelRegistrations();
+    if (ModContext *pRecord = FindModRecord(level.szModId))
+        ModLuaResetLibrary(*pRecord, false);
+}
+
 void ModLuaLevelMissionEnsure(bool bSceneLoaded)
 {
     lua_State *L = g_ModLua.L;
