@@ -1,3 +1,4 @@
+#define WORLD_REFLECTIONS
 #include "surface.hlsl"
 
 // glTF world meshes use linear factors and lighting. The game's render target
@@ -14,6 +15,10 @@ SamplerState MetalSampler : register(s2, space2);
 Texture2D<float4> Lightmap : register(t3, space2);
 [[vk::combinedImageSampler]] [[vk::binding(3, 2)]]
 SamplerState LightSampler : register(s3, space2);
+[[vk::combinedImageSampler]] [[vk::binding(4, 2)]]
+Texture2D<float4> Probe : register(t4, space2);
+[[vk::combinedImageSampler]] [[vk::binding(4, 2)]]
+SamplerState ProbeSampler : register(s4, space2);
 
 struct WorldVaryings
 {
@@ -55,6 +60,39 @@ float3 Specular(float3 n, float3 v, float3 l, float3 f0, float rough)
     return fresnel * (a2 * nl / max(0.000001, 6.2831853 * d*d * vis));
 }
 
+// What a room looks like in a direction, blurred for a roughness. The map is an
+// octahedron unfolded round its top, in glTF axes. A border of 1/32 repeats the
+// texels across the fold, so that no level needs special care at the edges.
+static const float PROBE_SMOOTH = .12, PROBE_ROUGH = .75;
+float3 Surroundings(float3 at, float3 r, float rough, float finest)
+{
+    if (ProbeHigh.w > 0) {
+        // Aim from the probe at the spot on the room's walls that the ray meets.
+        at = clamp(at, ProbeLow.xyz, ProbeHigh.xyz);
+        r += .0002 * (1 - step(.0001, abs(r)));
+        float3 far = max((ProbeLow.xyz - at) / r, (ProbeHigh.xyz - at) / r);
+        r = at + r * min(far.x, min(far.y, far.z)) - ProbeCentre.xyz;
+    }
+    r.z = -r.z;
+    r /= max(.0001, abs(r.x) + abs(r.y) + abs(r.z));
+    float2 side = float2(r.x < 0 ? -1 : 1, r.z < 0 ? -1 : 1);
+    float2 uv = .5 + 15. / 32 * (r.y < 0 ? (1 - abs(r.zx)) * side : r.xz);
+    float level = clamp(max((rough - PROBE_SMOOTH) / (PROBE_ROUGH - PROBE_SMOOTH) * ProbeCentre.w, finest), 0, ProbeCentre.w);
+    // The sampler only blends between levels with the mipmap setting on.
+    float below = floor(level);
+    float4 a = Probe.SampleLevel(ProbeSampler, uv, below), b = Probe.SampleLevel(ProbeSampler, uv, below + 1);
+    // The lightmap's encoding. Alpha extends it from 4 to 64 for lamps.
+    return lerp(a.rgb * a.rgb * (64 - 60 * a.a), b.rgb * b.rgb * (64 - 60 * b.a), level - below);
+}
+
+// Split-sum factors for f0 and for white (Karis's fit for mobile hardware).
+float2 EnvironmentScale(float rough, float nv)
+{
+    float4 r = rough * float4(-1, -.0275, -.572, .022) + float4(1, .0425, 1.04, -.04);
+    float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    return float2(-1.04, 1.04) * a + r.zw;
+}
+
 float4 PSWorld(WorldVaryings Input) : SV_Target0
 {
     // Reuse general.hlsl's fragment block. World surfaces have no bone lights.
@@ -81,6 +119,8 @@ float4 PSWorld(WorldVaryings Input) : SV_Target0
     float det = dot(dx,tx);
     float signDet = det < 0 ? -1 : 1;
     float3 tangent = NormalMap.Sample(NormalSampler, Input.UV).xyz*2-1;
+    if (tangent.z == -1) // BC5 has no blue
+        tangent.z = sqrt(saturate(1-dot(tangent.xy,tangent.xy)));
     if (maps.x != 0)
         n = SafeNormalize(n*tangent.z + maps.x*signDet*(SafeNormalize(t)*tangent.x + SafeNormalize(b)*tangent.y));
     float height = dot(texel, float3(.2126,.7152,.0722))*maps.y;
@@ -99,17 +139,43 @@ float4 PSWorld(WorldVaryings Input) : SV_Target0
         light = encoded * encoded;
     }
     float3 f0 = lerp(.04,albedo,metal);
-    float3 color = light * albedo * (1 - .52*metal);
-    // Broad ground/sky reflection, softened on rough finishes. Baked
-    // occlusion attenuates the environment and key light indoors.
-    float horizon = reflect(-v,n).y;
-    float3 sky = lerp(float3(.14,.11,.08),float3(.64,.74,.91),
-                      smoothstep(-.18-.6*rough,.18+.6*rough,horizon));
-    float3 fresnel = f0+(1-f0)*pow(1-saturate(dot(n,v)),5);
-    float reflection = lerp(.42,1,metal) * (1-.85*rough);
-    float3 shine = light*(sky*fresnel*reflection
-        + .42*Specular(n,v,sun,f0,rough)
-        + finish.z*.35*Specular(n,v,sun,.04,max(.12,finish.w)));
+    float3 color, shine;
+    if (ProbeCentre.w > 0) {
+        float3 r = reflect(-v, n);
+        // Curved and bumpy surfaces cover several texels with a pixel.
+        float3 rx = ddx(r), ry = ddy(r);
+        float finest = .5 * log2(max(1e-9, max(dot(rx,rx), dot(ry,ry)))) + 2.25 + ProbeCentre.w;
+        // A spot darker than the room is sheltered from what the probe sees.
+        // Rough finishes gather from all sides, like the baked light itself.
+        float share = cutoff < 0 ? 1 : saturate(dot(light, float3(.2126,.7152,.0722)) * ProbeLow.w * lerp(6, 1.5, saturate(rough * 1.5)));
+        float nv = saturate(dot(n,v)), blur = smoothstep(.55, PROBE_ROUGH, rough);
+        float3 room = light;
+        [branch] if (blur < 1)
+            room = lerp(Surroundings(Input.World, r, rough, finest) * share, light, blur);
+        float2 scale = EnvironmentScale(rough, nv);
+        float3 mirror = f0 * scale.x + scale.y;
+        color = light * albedo * (1 - metal) * (1 - mirror);
+        shine = room * mirror;
+        [branch] if (finish.z > 0) {
+            float varnish = max(.12, finish.w);
+            scale = EnvironmentScale(varnish, nv);
+            float coat = finish.z * (.04 * scale.x + scale.y);
+            color *= 1 - coat;
+            shine = shine * (1 - coat) + coat * share * Surroundings(Input.World, r, varnish, finest);
+        }
+    } else {
+        color = light * albedo * (1 - .52*metal);
+        // Broad ground/sky reflection, softened on rough finishes. Baked
+        // occlusion attenuates the environment and key light indoors.
+        float horizon = reflect(-v,n).y;
+        float3 sky = lerp(float3(.14,.11,.08),float3(.64,.74,.91),
+                          smoothstep(-.18-.6*rough,.18+.6*rough,horizon));
+        float3 fresnel = f0+(1-f0)*pow(1-saturate(dot(n,v)),5);
+        float reflection = lerp(.42,1,metal) * (1-.85*rough);
+        shine = light*(sky*fresnel*reflection
+            + .42*Specular(n,v,sun,f0,rough)
+            + finish.z*.35*Specular(n,v,sun,.04,max(.12,finish.w)));
+    }
     for (int i=0;i<LightCount.x;i++) {
         SurfaceLight lamp = Lamps[i];
         float3 delta = lamp.PositionRadius.xyz-Input.World;
@@ -130,7 +196,7 @@ float4 PSWorld(WorldVaryings Input) : SV_Target0
         shine /= max(alpha,.001);
     }
     color += shine + BoneColor[1].rgb * texel * texel;
-    if (maps.w > 0) {
+    if (maps.w > 0 || ProbeCentre.w > 0) {
         float3 highlight = max(0, color - .75);
         color = min(color, .75) + highlight / (1 + 4 * highlight);
     }

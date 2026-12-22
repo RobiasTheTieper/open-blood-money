@@ -18,11 +18,49 @@ def _remove(collection, item):
         pass
 
 
+def _light_metals(mat):
+    """Cycles finds no diffuse light on pure metal. Make half of it diffuse while baking."""
+    tree = mat.node_tree
+    for node in [n for n in tree.nodes if n.type == "BSDF_PRINCIPLED"]:
+        metal = node.inputs["Metallic"]
+        if metal.is_linked:
+            limit = tree.nodes.new("ShaderNodeMath")
+            limit.operation = "MINIMUM"
+            limit.inputs[1].default_value = .5
+            tree.links.new(metal.links[0].from_socket, limit.inputs[0])
+            tree.links.new(limit.outputs[0], metal)
+        else:
+            metal.default_value = min(metal.default_value, .5)
+
+
+@contextmanager
+def lit_metals(targets):
+    """Swap the metals of vertex-baked objects for copies that can show the light on them."""
+    with ExitStack() as cleanup:
+        copies = {}
+        for obj in targets:
+            for slot in obj.material_slots:
+                source = slot.material
+                if not source or not source.node_tree or not any(
+                        n.type == "BSDF_PRINCIPLED" and (n.inputs["Metallic"].is_linked
+                                                         or n.inputs["Metallic"].default_value > .5)
+                        for n in source.node_tree.nodes):
+                    continue
+                if source not in copies:
+                    copies[source] = source.copy()
+                    cleanup.callback(_remove, bpy.data.materials, copies[source])
+                    _light_metals(copies[source])
+                cleanup.callback(setattr, slot, "material", source)
+                slot.material = copies[source]
+        yield
+
+
 def _material(source, image):
     mat = source.copy() if source else bpy.data.materials.new("OBM Bake Source")
     if not mat.node_tree:
         mat.use_nodes = True
         mat.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value = mat.diffuse_color
+    _light_metals(mat)
     nodes = mat.node_tree.nodes
     target = nodes.new("ShaderNodeTexImage")
     target.image = image
@@ -178,6 +216,41 @@ def pixels(image):
     return data
 
 
+def fill(rgb, covered, size, margin):
+    """Continue the light past the edges of each island.
+
+    Filtering reads texels next to an island, and more of them in smaller
+    mip levels. Anything dark there shows as streaks along the seams.
+    """
+    rgb = rgb.reshape(size, size, 3).copy()
+    known = covered.reshape(size, size).astype(np.float32)
+    rgb *= known[:, :, None]
+    for _ in range(margin):
+        total, weight = np.zeros_like(rgb), np.zeros_like(known)
+        for y in (-1, 0, 1):
+            for x in (-1, 0, 1):
+                into = (slice(max(0, y), size + min(0, y)), slice(max(0, x), size + min(0, x)))
+                out = (slice(max(0, -y), size + min(0, -y)), slice(max(0, -x), size + min(0, -x)))
+                total[into] += rgb[out]
+                weight[into] += known[out]
+        new = (known == 0) & (weight > 0)
+        rgb[new] = total[new] / weight[new][:, None]
+        known[new] = 1
+    # Wider gaps take the average of what surrounds them.
+    levels = [(rgb * known[:, :, None], known)]
+    while levels[-1][1].shape[0] > 1:
+        colour, weight = levels[-1]
+        n = weight.shape[0] // 2
+        colour = colour.reshape(n, 2, n, 2, 3).sum(axis=(1, 3))
+        weight = weight.reshape(n, 2, n, 2).sum(axis=(1, 3))
+        levels.append((colour / np.maximum(weight, 1)[:, :, None], np.minimum(weight, 1)))
+    wide = levels[-1][0]
+    for colour, weight in reversed(levels[:-1]):
+        wide = wide.repeat(2, axis=0).repeat(2, axis=1)
+        wide = np.where(weight[:, :, None] > 0, colour, wide)
+    return wide.reshape(-1, 3)
+
+
 def denoise(image):
     """Run Blender's compositor denoiser on linear radiance, before packing.
 
@@ -232,7 +305,13 @@ def denoise(image):
 def _encode(settings, page):
     image = page.image
     size = image.size[0]
-    values = denoise(image) if settings.lightmap_denoise else pixels(image)
+    values = pixels(image)
+    covered = values[:, :3].max(axis=1) > 0
+    if settings.lightmap_denoise and covered.any():
+        values[:, :3] = fill(values[:, :3], covered, size, page.margin)
+        image.pixels.foreach_set(values.ravel())
+        image.update()
+        values = denoise(image)
     rgb = values[:, :3]
     if rgb.max() <= 0:
         raise ValueError("Empty GI lightmap. Check static lights, normals and UVs")
@@ -241,6 +320,7 @@ def _encode(settings, page):
     if page.visibility is not None:
         blocked = 1 - np.clip(page.visibility, 0, 1)
         rgb *= np.square(1 - settings.bake_contact * blocked ** 1.5)
+    rgb[:] = fill(rgb, covered, size, page.margin)
     rgb += np.square(np.asarray(settings.default_ambient, dtype=np.float32))
     # Square-root encode [0,4] in an 8-bit, non-colour PNG. The surface
     # shader decodes before applying albedo, specular and dynamic lighting.

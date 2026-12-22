@@ -108,6 +108,9 @@ struct SModLevelDef {
     // Native levels own their world. Both files are relative to the owning
     // mod, whether it is unpacked or in a ZIP.
     char szWorld[192];
+    // A PNG in the mod, on the level's launcher card and behind the loading
+    // bar of a standalone level, or "".
+    char szPicture[160];
     // The level's own row in the level table ("scene_code", up to 5
     // characters): its scenes are SCENES/<code>/<code>_main, _premission,
     // _postmission and _News, and its text sits under <code>/ in their LOCs

@@ -112,6 +112,53 @@
      return bHit;
  }
  
+--- a/engine/collision/old/_ps2/zcollisionps2.cpp
++++ b/engine/collision/old/_ps2/zcollisionps2.cpp
+@@ -150,6 +150,18 @@
+     return CalcLineColi_(pImpact, eGTT, vPos, vVect, bBothSides, GeomConMask, bCheckStatic, bCheckDynamic);
+ }
+ 
++// The game's meshes have at most 512 entries. Those of modded levels can have more.
++struct SUnpackBuffer {
++    float Small[2048];
++    float *pVertices;
++    explicit SUnpackBuffer(uint32 lNrEntries) : pVertices(lNrEntries > 512 ? new float[lNrEntries * 4] : Small) {}
++    ~SUnpackBuffer()
++    {
++        if (pVertices != Small)
++            delete[] pVertices;
++    }
++};
++
+ // 0x00155a34: ZCollisionPS2::CheckSphereCollision (600 bytes)
+ bool ZCollisionPS2::CheckSphereCollision(uint32 lPrim, uint8 lColiMask, const float *vSpherePosition, const float *vSphereMatrix, const float *vSphereDimensions) const {
+     M33 vScaledSphereMatrix;
+@@ -161,9 +173,9 @@
+         lPrim = pStrips->lNextPrim;
+         if ((pStrips->lColiBits & lColiMask) != 0) {
+             const ZPrimChunk *pPrimChunks = reinterpret_cast<const ZPrimChunk *>(ResolvePrim(pStrips->lPrimChunks));
+-            float VerticesUnpack[2048];
+-            static_cast<ZPrimControlPS2 *>(g_pRenderDll->m_pPrimControl)->UnpackVertices(VerticesUnpack, pStrips);
+-            float *pVertices = VerticesUnpack;
++            SUnpackBuffer Buffer(pStrips->lNrEntries);
++            static_cast<ZPrimControlPS2 *>(g_pRenderDll->m_pPrimControl)->UnpackVertices(Buffer.pVertices, pStrips);
++            float *pVertices = Buffer.pVertices;
+             uint32 c;
+             for (c = 0; c != pStrips->lNrChunks; c++) {
+                 uint32 lNrStrips = pPrimChunks->m_lNrStrips;
+@@ -219,9 +231,9 @@
+         pNewStrips->pLengths = new uint32[lTotalNrStrips];
+         pNewStrips->lColiBits = pStrips->lColiBits;
+         float *pDstVertices = pNewStrips->pVertices;
+-        float VerticesUnpack[2048];
+-        static_cast<ZPrimControlPS2 *>(g_pRenderDll->m_pPrimControl)->UnpackVertices(VerticesUnpack, pStrips);
+-        float *pSrcVertices = VerticesUnpack;
++        SUnpackBuffer Buffer(pStrips->lNrEntries);
++        static_cast<ZPrimControlPS2 *>(g_pRenderDll->m_pPrimControl)->UnpackVertices(Buffer.pVertices, pStrips);
++        float *pSrcVertices = Buffer.pVertices;
+         uint32 lStripNr = 0;
+         uint32 lEntryNr = 0;
+         if (pStrips->lNrChunks > STRIP_ID_CHUNK_MASK) {
 --- a/engine/collision/old/zcollisionbaseold.cpp
 +++ b/engine/collision/old/zcollisionbaseold.cpp
 @@ -232,8 +232,10 @@

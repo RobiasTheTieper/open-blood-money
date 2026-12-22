@@ -17,6 +17,7 @@ from pathlib import Path
 from tools.port.editor import pickups
 from tools.port.editor.mission_logic import lua_table
 from tools.port.editor.project import valid_id
+from tools.port.editor.sandbox_meshes import closet_door
 from tools.port.editor.zones import ROOM_ZONES
 
 SANDBOX_KINDS = ("Disguise", "SecurityCamera", "Container", "Climbable", "Device", "Accident", "Elevator")
@@ -352,6 +353,8 @@ def script(project, mission_items=None, mission_outfits=None, telemetry_file="")
                 style=o.get("style", "Crate"), capacity=int(o.get("capacity", 2)),
                 allowPlayerHide=bool(o.get("allowPlayerHide", o.get("style") == "Closet")),
             ))
+            if containers[-1]["allowPlayerHide"] and project.get("mode") == "new-world":
+                containers[-1]["door"] = closet_door(o["id"])
         elif kind == "Climbable":
             climbables.append(dict(
                 id=o["id"], name=o["name"], x=o["x"], y=o["y"], z=o["z"], yaw=o["yaw"],

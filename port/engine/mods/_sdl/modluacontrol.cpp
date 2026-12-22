@@ -2,6 +2,7 @@
 #include "engine/mods/_sdl/modcontrol.h"
 #include "engine/pathfinder4/pf4interface.h"
 #include "hitman3/camera/hm3camerabase.h"
+#include "hitman3/camera/hm3overlaycameraclass.h"
 #include "hitman3/characters/zhitman3movementcontrol.h"
 #include "hitman3/gui/ingamemenus.h"
 #include "engine/zwindows/zlineobj.h"
@@ -16,6 +17,7 @@ enum {
 // Use gameplay seconds so pausing and changing the render cap cannot
 // shorten a command. These are the original durations at 30 updates/s.
 static const float CONTROL_FACE_SECONDS = 3.0f;
+static const float CONTROL_BACK_SECONDS = 0.5f;
 static const float CONTROL_AIM_SECONDS = 2.0f;
 static const float CONTROL_REQUEST_SECONDS = 1.0f;
 
@@ -56,6 +58,7 @@ struct SControlState {
     int32 lRepaths;
     float fBestDist;
     float fStuckTime;
+    float fBackTime;
     SControlTarget Face;
     float fFaceTime;
     bool bAiming;
@@ -71,12 +74,15 @@ struct SControlState {
     bool bHasLastPos;
     float vLastPos[3];
     float vVelocity[3];
+    float fAnimTime;
 };
 
 static SControlState s_Control;
 
 OBM_PRIVATE_MEMBER(ControlCameraYaw, ZHM3CameraBaseFunc, float, m_fAngleYaw);
 OBM_PRIVATE_MEMBER(ControlCameraPitch, ZHM3CameraBaseFunc, float, m_fAnglePitch);
+
+static void UpdateMovementLock(ZHitman3 *pHitman, float fDt);
 
 static ZHitman3 *ControllableHitman()
 {
@@ -289,11 +295,22 @@ static void UpdateWalk(ZHitman3 *pHitman, const float *pPos, float fDt)
             FinishCommand("stuck");
             return;
         }
-        PlanRoute(pHitman);
-        return;
+        // The pathfinder may place 47 beyond a gap that is too narrow for him,
+        // and then every route begins there. A step back frees him.
+        s_Control.fBackTime = CONTROL_BACK_SECONDS;
+        s_Control.fStuckTime = 0.0f;
     }
-    const float fX = Waypoint.vPos[0] - pPos[0];
-    const float fZ = Waypoint.vPos[2] - pPos[2];
+    float fX = Waypoint.vPos[0] - pPos[0];
+    float fZ = Waypoint.vPos[2] - pPos[2];
+    if (s_Control.fBackTime > 0.0f) {
+        s_Control.fBackTime -= fDt;
+        if (s_Control.fBackTime <= 0.0f) {
+            PlanRoute(pHitman);
+            return;
+        }
+        fX = -fX;
+        fZ = -fZ;
+    }
     SetStick(fX / SDL_max(fDist, 0.001f), fZ / SDL_max(fDist, 0.001f), s_Control.bRun ? 1.0f : 0.8f);
 }
 
@@ -464,6 +481,7 @@ void ModLuaControlFrame(float fDt)
     s_Control.bStick = false;
     if (g_pEngineData && g_pEngineData->IsPaused())
         return;
+    UpdateMovementLock(pHitman, fDt);
     if (s_Control.bAiming) {
         if (ControllableHitman())
             UpdateAim(pHitman, fDt);
@@ -579,6 +597,7 @@ static int LuaPlayerWalkTo(lua_State *L)
     SDL_memcpy(s_Control.vGoal, vGoal, sizeof(vGoal));
     s_Control.bRun = bRun;
     s_Control.lRepaths = 0;
+    s_Control.fBackTime = 0.0f;
     s_Control.lCommand = CONTROL_WALK;
     PlanRoute(pHitman);
     lua_pushboolean(L, 1);
@@ -787,6 +806,117 @@ static int LuaPlayerFire(lua_State *L)
     return 1;
 }
 
+static int LuaPlayerPush(lua_State *L)
+{
+    ZGEOM *pGeom = ModRefToGeom(static_cast<REF>(luaL_checkinteger(L, 1)));
+    ZHitman3 *pHitman = ControllableHitman();
+    if (!pHitman)
+        return PushFailure(L, "47 cannot be controlled now");
+    ZHM3Actor *pActor = pGeom && IsGeomType<ZHM3Actor>(pGeom) ? static_cast<ZHM3Actor *>(pGeom) : 0;
+    if (!pActor || pActor->m_eActorSpecies != eHuman || pActor->GetActorState() != ZActor::ACTORSTATE_AWAKE)
+        return PushFailure(L, "not a living person");
+    if (pHitman->CurrentLnkActionId() || pHitman->GetHumanShieldTarget() || pActor->IsBeingPushed() || pActor->m_eBodyPosition != ZHM3Actor::eNormal || !pActor->IsInInterruptableState() || !pHitman->CheckCloseCombatPossible(pActor, true))
+        return PushFailure(L, "47 cannot push that person now");
+    int iDirection;
+    const bool bFalls = pHitman->FallCheck(pActor, iDirection);
+    pHitman->StartActionPushActor(pActor, bFalls, iDirection, false);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+// Not StartActionPlayAnim, which the campaign has for this: a game saved while
+// that action runs cannot be loaded.
+static int LuaPlayerPlayAnim(lua_State *L)
+{
+    const char *pszName = luaL_checkstring(L, 1);
+    const float fWanted = lua_isnoneornil(L, 2) ? 0.0f : static_cast<float>(ModCheckFinite(L, 2));
+    ZHitman3 *pHitman = ControllableHitman();
+    if (!pHitman || pHitman->IsInCutsequence())
+        return PushFailure(L, "47 cannot be controlled now");
+    if (s_Control.fAnimTime > 0.0f || pHitman->IsDoingLinkActions() || pHitman->IsDragging() || pHitman->GetHumanShieldTarget() ||
+        pHitman->IsCrouchingMode(true) || pHitman->IsCrouchSneakingMode(true))
+        return PushFailure(L, "47 is busy or crouching");
+    Animation::Header *pAnim = pHitman->GetAnimHeaderFromHandleName(pszName);
+    if (!pAnim || pAnim->m_Frames < 2)
+        return PushFailure(L, "47 has no animation of that name");
+    float fLast = static_cast<float>(pAnim->m_Frames - 1);
+    if (fWanted > 0.0f)
+        fLast = SDL_clamp(fWanted * 25.0f, 1.0f, fLast);
+    pHitman->ActivateAnimSegment(pAnim, ANIMCON_StopMatching, 0.0f, fLast, 1.0f);
+    pHitman->m_bDisableMovement = true;
+    s_Control.fAnimTime = fLast * 0.04f;
+    lua_pushboolean(L, 1);
+    lua_pushnumber(L, s_Control.fAnimTime);
+    return 2;
+}
+
+// Saves carry the lock but not the time left, so a loaded game ends it here.
+static void UpdateMovementLock(ZHitman3 *pHitman, float fDt)
+{
+    s_Control.fAnimTime = SDL_max(s_Control.fAnimTime - fDt, 0.0f);
+    if (s_Control.fAnimTime <= 0.0f && pHitman->m_bDisableMovement && !pHitman->CurrentLnkActionId())
+        pHitman->m_bDisableMovement = false;
+}
+
+// The move the game makes at a dumpster. It takes no container, so a level
+// can have containers of its own.
+static int LuaPlayerThrowBody(lua_State *L)
+{
+    ZHitman3 *pHitman = ControllableHitman();
+    if (!pHitman)
+        return PushFailure(L, "47 cannot be controlled now");
+    const REF rBody = pHitman->GetDragTarget();
+    if (!rBody)
+        return PushFailure(L, "47 drags nobody");
+    if (pHitman->CurrentLnkActionId())
+        return PushFailure(L, "47 is busy");
+    pHitman->StartActionDropDeadBody(ZHM3ActionControl::eDisposeBodyToCrate, rBody, 0);
+    lua_pushinteger(L, static_cast<lua_Integer>(rBody));
+    return 1;
+}
+
+// The game's own closet, at any place. The object stands for the closet's
+// door: the view looks out through it, and the game hides it meanwhile.
+static int LuaPlayerHideIn(lua_State *L)
+{
+    ZGEOM *pDoor = ModRefToGeom(static_cast<REF>(luaL_checkinteger(L, 1)));
+    V3 vPos;
+    for (int i = 0; i < 3; i++)
+        vPos[i] = static_cast<float>(luaL_checknumber(L, 2 + i));
+    const float fYaw = static_cast<float>(luaL_optnumber(L, 5, 0)) * 0.01745329f;
+    if (!pDoor)
+        return PushFailure(L, "no object with that ref");
+    ZHitman3 *pHitman = ControllableHitman();
+    if (!pHitman || pHitman->IsInCloset() || pHitman->CurrentLnkActionId() || pHitman->GetHumanShieldTarget() || !pHitman->CameraControl())
+        return PushFailure(L, "47 cannot hide now");
+    ZHM3OverlayCameraClass *pOverlay = pHitman->CameraControl()->GetOverlayCamera();
+    REF rOverlay = 0;
+    if (pOverlay)
+        pOverlay->GetCloset(rOverlay);
+    if (pOverlay && !rOverlay) {
+        // A scene without closets still has keyholes to look through.
+        pOverlay->GetKeyhole(rOverlay);
+        if (rOverlay)
+            pOverlay->SetCloset(rOverlay);
+    }
+    if (!rOverlay)
+        return PushFailure(L, "this scene has no view from a closet");
+    // Its middle comes to the place, whatever its own origin is.
+    M33 m;
+    V3 vFront, vMiddle, vOrigin;
+    vset(vFront, -SDL_sinf(fYaw), 0.0f, -SDL_cosf(fYaw));
+    vset(vOrigin, 0.0f, 0.0f, 0.0f);
+    createmat(m, vFront, 0);
+    pDoor->SetRootTM(m, vOrigin);
+    pDoor->GetCen(vMiddle);
+    pDoor->GetRootPoint(vMiddle);
+    vsub(vOrigin, vPos, vMiddle);
+    pDoor->SetRootTM(m, vOrigin);
+    pHitman->OnHideClosetEnter(pDoor);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
 static const char *MovementName(uint32 lType)
 {
     switch (lType) {
@@ -874,6 +1004,7 @@ static int LuaPlayerState(lua_State *L)
     SetBoolField(L, "crouching", bCrouching);
     SetBoolField(L, "turning", (lStatus & PLAYER_STATUS_Turning) != 0);
     SetBoolField(L, "dragging", pHitman->IsDragging());
+    SetBoolField(L, "hiding", pHitman->IsInCloset());
     SetBoolField(L, "aiming", pHitman->IsAiming());
     SetBoolField(L, "firing", pHitman->IsFiringWeapon());
     SetBoolField(L, "on_ladder", pHitman->IsOnLadder());

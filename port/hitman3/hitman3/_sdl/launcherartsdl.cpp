@@ -1,6 +1,8 @@
 #include "hitman3/hitman3/_sdl/launcherartsdl.h"
 #include "engine/drawing/old/_sdl/renderdllsdl.h"
 #include "engine/drawing/zprimcontrolbase.h"
+#include "engine/mods/_sdl/modmanager.h"
+#include "engine/mods/_sdl/modzip.h"
 #include "engine/system/_sdl/disc.h"
 #include "engine/system/_sdl/pczip.h"
 #include "engine/system/_sdl/settingssdl.h"
@@ -13,7 +15,9 @@ namespace {
 
 enum {
     ART_MIPS = 6,
-    ART_MAX_TILES = 240
+    ART_MAX_TILES = 240,
+    ART_MAX_LEVELS = 32,
+    ART_MAX_SIDE = 4096
 };
 
 struct SCpuImage {
@@ -39,6 +43,11 @@ struct SArtJob {
     SCpuImage aMissions[LAUNCHER_ART_MISSIONS];
 };
 
+struct SLevelArt {
+    char szLevel[160];
+    SLauncherImage Image;
+};
+
 struct SArtState {
     SDL_GPUDevice *pDevice;
     char szLoadedPath[SETTINGS_PATH_MAX];
@@ -46,6 +55,8 @@ struct SArtState {
     SArtJob *pJob;
     SDL_AtomicInt lWorkerDone;
     SLauncherImage aMissions[LAUNCHER_ART_MISSIONS];
+    SLevelArt aLevels[ART_MAX_LEVELS];
+    int32 lNrLevels;
 };
 
 static SArtState s_Art;
@@ -287,7 +298,7 @@ static void ReleaseAll()
         Release(&s_Art.aMissions[i]);
 }
 
-static void Upload(SDL_GPUCommandBuffer *pCmd, const SCpuImage &Image, SLauncherImage *pOut)
+static void Upload(SDL_GPUDevice *pDevice, SDL_GPUCommandBuffer *pCmd, const SCpuImage &Image, SLauncherImage *pOut)
 {
     if (!Image.pPixels)
         return;
@@ -300,23 +311,23 @@ static void Upload(SDL_GPUCommandBuffer *pCmd, const SCpuImage &Image, SLauncher
     Info.height = Image.lHeight;
     Info.layer_count_or_depth = 1;
     Info.num_levels = Image.lMips;
-    SDL_GPUTexture *pTexture = SDL_CreateGPUTexture(s_Art.pDevice, &Info);
+    SDL_GPUTexture *pTexture = SDL_CreateGPUTexture(pDevice, &Info);
     if (!pTexture)
         return;
     SDL_GPUTransferBufferCreateInfo TransferInfo;
     SDL_zero(TransferInfo);
     TransferInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
     TransferInfo.size = Image.lBytes;
-    SDL_GPUTransferBuffer *pTransfer = SDL_CreateGPUTransferBuffer(s_Art.pDevice, &TransferInfo);
-    void *pMap = pTransfer ? SDL_MapGPUTransferBuffer(s_Art.pDevice, pTransfer, false) : 0;
+    SDL_GPUTransferBuffer *pTransfer = SDL_CreateGPUTransferBuffer(pDevice, &TransferInfo);
+    void *pMap = pTransfer ? SDL_MapGPUTransferBuffer(pDevice, pTransfer, false) : 0;
     if (!pMap) {
         if (pTransfer)
-            SDL_ReleaseGPUTransferBuffer(s_Art.pDevice, pTransfer);
-        SDL_ReleaseGPUTexture(s_Art.pDevice, pTexture);
+            SDL_ReleaseGPUTransferBuffer(pDevice, pTransfer);
+        SDL_ReleaseGPUTexture(pDevice, pTexture);
         return;
     }
     memcpy(pMap, Image.pPixels, Image.lBytes);
-    SDL_UnmapGPUTransferBuffer(s_Art.pDevice, pTransfer);
+    SDL_UnmapGPUTransferBuffer(pDevice, pTransfer);
     SDL_GPUCopyPass *pCopy = SDL_BeginGPUCopyPass(pCmd);
     for (uint32 m = 0; m != Image.lMips; m++) {
         SDL_GPUTextureTransferInfo Src;
@@ -333,7 +344,7 @@ static void Upload(SDL_GPUCommandBuffer *pCmd, const SCpuImage &Image, SLauncher
         SDL_UploadToGPUTexture(pCopy, &Src, &Dst, false);
     }
     SDL_EndGPUCopyPass(pCopy);
-    SDL_ReleaseGPUTransferBuffer(s_Art.pDevice, pTransfer);
+    SDL_ReleaseGPUTransferBuffer(pDevice, pTransfer);
     pOut->pTexture = pTexture;
     pOut->lWidth = Image.lWidth;
     pOut->lHeight = Image.lHeight;
@@ -345,7 +356,7 @@ static void UploadJob(const SArtJob *pJob)
     if (!pCmd)
         return;
     for (uint32 i = 0; i != LAUNCHER_ART_MISSIONS; i++)
-        Upload(pCmd, pJob->aMissions[i], &s_Art.aMissions[i]);
+        Upload(s_Art.pDevice, pCmd, pJob->aMissions[i], &s_Art.aMissions[i]);
     SDL_SubmitGPUCommandBuffer(pCmd);
 }
 
@@ -385,6 +396,8 @@ void LauncherArtShutdown()
 {
     WaitAndClear();
     ReleaseAll();
+    for (int32 i = 0; i != s_Art.lNrLevels; i++)
+        Release(&s_Art.aLevels[i].Image);
     SDL_zero(s_Art);
 }
 
@@ -439,4 +452,56 @@ bool LauncherArtMission(int32 lSlot, SLauncherImage *pImage)
         return false;
     *pImage = s_Art.aMissions[lSlot];
     return true;
+}
+
+bool LevelPictureLoad(SDL_GPUDevice *pDevice, const SModLevelDef &Level, SLauncherImage *pImage)
+{
+    SDL_zerop(pImage);
+    if (!pDevice || !Level.szPicture[0])
+        return false;
+    size_t lSize = 0;
+    void *pPng = nullptr;
+    for (int32 i = 0; i < ModManagerActiveOrderCount() && !pPng; i++) {
+        const SModInfo *pMod = ModManagerActiveOrderGet(i);
+        if (pMod && !SDL_strcmp(pMod->szId, Level.szModId))
+            pPng = ModPackageReadFile(pMod->pPackage, Level.szPicture, &lSize);
+    }
+    SDL_Surface *pLoaded = pPng ? SDL_LoadPNG_IO(SDL_IOFromConstMem(pPng, lSize), true) : nullptr;
+    SDL_free(pPng);
+    SDL_Surface *pPixels = pLoaded && pLoaded->w <= ART_MAX_SIDE && pLoaded->h <= ART_MAX_SIDE ? SDL_ConvertSurface(pLoaded, SDL_PIXELFORMAT_RGBA32) : nullptr;
+    SDL_DestroySurface(pLoaded);
+    SCpuImage Image;
+    SDL_zero(Image);
+    if (pPixels && pPixels->pitch == pPixels->w * 4)
+        BuildImage(&Image, static_cast<const uint8 *>(pPixels->pixels), pPixels->w, pPixels->h, ART_MIPS);
+    SDL_DestroySurface(pPixels);
+    SDL_GPUCommandBuffer *pCmd = Image.pPixels ? SDL_AcquireGPUCommandBuffer(pDevice) : nullptr;
+    if (pCmd) {
+        Upload(pDevice, pCmd, Image, pImage);
+        SDL_SubmitGPUCommandBuffer(pCmd);
+    }
+    free(Image.pPixels);
+    if (!pImage->pTexture)
+        SDL_Log("mods: cannot show the picture %s of level %s", Level.szPicture, Level.szId);
+    return pImage->pTexture != nullptr;
+}
+
+bool LauncherArtLevel(const SModLevelDef &Level, SLauncherImage *pImage)
+{
+    if (!Level.szPicture[0])
+        return false;
+    char szLevel[sizeof(SLevelArt::szLevel)];
+    SDL_snprintf(szLevel, sizeof(szLevel), "%s/%s", Level.szModId, Level.szId);
+    int32 lFound = 0;
+    while (lFound != s_Art.lNrLevels && SDL_strcmp(s_Art.aLevels[lFound].szLevel, szLevel))
+        lFound++;
+    if (lFound == s_Art.lNrLevels) {
+        if (lFound == ART_MAX_LEVELS)
+            return false;
+        s_Art.lNrLevels++;
+        SDL_strlcpy(s_Art.aLevels[lFound].szLevel, szLevel, sizeof(szLevel));
+        LevelPictureLoad(s_Art.pDevice, Level, &s_Art.aLevels[lFound].Image);
+    }
+    *pImage = s_Art.aLevels[lFound].Image;
+    return pImage->pTexture != nullptr;
 }

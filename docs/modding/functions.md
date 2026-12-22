@@ -952,18 +952,22 @@ obm.player.get()
 | `obm.player.give_money(delta)` | `integer` |
 | `obm.player.grant_item(template, remaining?)` | `obm.Ref?`, `"no_inventory"\|"unavailable"\|"refused"\|"unsupported"\|nil` |
 | `obm.player.heal(amount?)` | `boolean` |
+| `obm.player.hide_in(ref, x, y, z, yaw?)` | `boolean`, `string?` |
 | `obm.player.holster()` | `boolean`, `string?` |
 | `obm.player.interaction_targets()` | `obm.Ref[]` |
 | `obm.player.inventory()` | `obm.InventoryItem[]` |
 | `obm.player.is_walking()` | `boolean` |
 | `obm.player.last_stand()` | `obm.LastStand?` |
 | `obm.player.outfit()` | `obm.Outfit?` |
+| `obm.player.play_anim(name, seconds?)` | `boolean`, `number\|string` |
+| `obm.player.push(ref)` | `boolean`, `string?` |
 | `obm.player.remove_item(ref)` | `boolean` |
 | `obm.player.set_ammo(magazine, reserve?)` | `boolean` |
 | `obm.player.set_disguise(ref_or_name)` | `boolean` |
 | `obm.player.set_health(hp)` | `boolean` |
 | `obm.player.state()` | `obm.PlayerState?` |
 | `obm.player.stop()` | — |
+| `obm.player.throw_body()` | `obm.Ref\|false`, `string?` |
 | `obm.player.use(ref)` | `boolean`, `string?` |
 | `obm.player.walk_to(x, y, z, run?)` | `boolean`, `integer\|string` |
 | `obm.player.weapon_state()` | `obm.WeaponState?` |
@@ -1235,7 +1239,7 @@ obm.world.player()
 | `obm.world.actor_items(ref)` | `obm.ActorItem[]?` |
 | `obm.world.actors(options?)` | `obm.Actor[]` |
 | `obm.world.actors_near(x, y, z, radius)` | `obm.Ref[]` |
-| `obm.world.bind_hinged_door(ref, locked, opened, scripted?)` | `boolean` |
+| `obm.world.bind_hinged_door(ref, locked, opened, scripted?, side?)` | `boolean` |
 | `obm.world.bind_sliding_door(ref, locked, opened)` | `boolean` |
 | `obm.world.bone_link(child, parent, bone, x?, y?, z?)` | `boolean` |
 | `obm.world.cameras()` | `obm.SecurityCamera[]` |
@@ -1295,6 +1299,7 @@ obm.world.player()
 | `obm.world.set_yaw(ref, degrees)` | `boolean` |
 | `obm.world.spawn_item(template, x, y, z, yaw?)` | `obm.Ref?` |
 | `obm.world.sphere_cast(x, y, z, x2, y2, z2, radius, height?, depth?)` | `obm.CastHit?` |
+| `obm.world.stow_body(ref)` | `boolean` |
 | `obm.world.swap_items(ref_a, ref_b)` | `boolean` |
 | `obm.world.tag(ref, tag, enabled?)` | `boolean`, `string?` |
 | `obm.world.take_actor_item(ref, item)` | `boolean` |

@@ -227,7 +227,6 @@ void ModRuntimeSceneUnload()
     g_ModLua.bBlackout = false;
     g_ModLua.bFlashlight = false;
     g_ModLua.lWeatherType = 0;
-    g_ModLua.fDialogTimer = 0.0f;
     g_ModLua.lNearestAction = -1;
     for (auto &mod : g_ModLua.aMods) {
         mod.bRecordingGhost = false;
@@ -344,8 +343,6 @@ void ModRuntimeFrame()
     g_ModLua.fSceneElapsed += fDt;
     if (g_ModLua.fShakeTimer > 0.0f)
         g_ModLua.fShakeTimer = SDL_max(0.0f, g_ModLua.fShakeTimer - fDt);
-    if (g_ModLua.fDialogTimer > 0.0f)
-        g_ModLua.fDialogTimer = SDL_max(0.0f, g_ModLua.fDialogTimer - fDt);
 
     // Update weather particles.
     if (g_ModLua.lWeatherType) {

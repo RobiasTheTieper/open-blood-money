@@ -4,7 +4,7 @@ from contextlib import contextmanager, ExitStack
 import bpy
 import numpy as np
 
-from . import interior, lightmaps
+from . import interior, lightmaps, reflections
 
 LAYER = "OBM Baked Light"
 
@@ -178,18 +178,111 @@ def validate(targets):
             raise ValueError(f"Rename the existing {LAYER} attribute on {obj.name}")
 
 
-class OBM_OT_bake_lighting(bpy.types.Operator):
+class ReflectionSteps:
+    """Bakes one probe for each timer event, so that Blender redraws in between and Esc works."""
+    probes = None
+    handled = False
+
+    @classmethod
+    def poll(cls, context):
+        return (context.mode == "OBJECT" and context.scene.obm.mode == "CUSTOM"
+                and not bpy.app.is_job_running("OBJECT_BAKE"))
+
+    def start_probes(self, context, interactive, done):
+        """The scenery that done describes is already baked."""
+        self.done_before = done
+        self.stack = ExitStack()
+        try:
+            geometry = list(surfaces(context))
+            targets = [o for o in geometry if not self.selected_only or o.select_get()]
+            if not targets:
+                raise ValueError("Choose visible static scenery in Object Mode")
+            self.stack.enter_context(interior.complete_shells(context))
+            self.probes = reflections.Bake(context, targets, geometry)
+            self.stack.callback(self.probes.close)
+            if interactive:
+                wm = context.window_manager
+                self.timer = wm.event_timer_add(.1, window=context.window)
+                self.stack.callback(wm.event_timer_remove, self.timer)
+                self.stack.callback(context.workspace.status_text_set, None)
+                self.show_progress(context)
+                self.handle(context)
+                return {"RUNNING_MODAL"}
+            while self.probes.step():
+                pass
+        except Exception as exc:
+            return self.fail_probes(exc)
+        return self.finish_probes()
+
+    def handle(self, context):
+        if not self.handled:
+            context.window_manager.modal_handler_add(self)
+            self.handled = True
+
+    def show_progress(self, context):
+        done, count = len(self.probes.images), len(self.probes.probes)
+        context.workspace.status_text_set(f"Baking reflections: {done} of {count}. Esc stops")
+
+    def step_probes(self, context, event):
+        if event.type == "ESC":
+            self.stack.close()
+            self.report({"WARNING"}, f"{self.done_before}Reflections cancelled. Previous ones retained")
+            return {"FINISHED"} if self.done_before else {"CANCELLED"}
+        if event.type != "TIMER":
+            return {"RUNNING_MODAL"}
+        try:
+            if self.probes.step():
+                self.show_progress(context)
+                return {"RUNNING_MODAL"}
+        except Exception as exc:
+            return self.fail_probes(exc)
+        return self.finish_probes()
+
+    def fail_probes(self, exc):
+        self.stack.close()
+        self.report({"ERROR"}, f"{self.done_before}{exc}")
+        return {"FINISHED"} if self.done_before else {"CANCELLED"}
+
+    def finish_probes(self):
+        count = len(self.probes.probes)
+        self.stack.close()
+        self.report({"INFO"}, f"{self.done_before}Baked reflections from {count} places")
+        return {"FINISHED"}
+
+    def cancel(self, context):
+        self.stack.close()
+
+
+class OBM_OT_bake_reflections(ReflectionSteps, bpy.types.Operator):
+    bl_idname = "obm.bake_reflections"
+    bl_label = "Bake Reflections"
+    bl_description = "Render what the rooms look like from their middle for polished surfaces and glass. Keeps the baked light"
+    bl_options = {"UNDO", "BLOCKING"}
+
+    selected_only: bpy.props.BoolProperty(
+        name="Selected Only", default=False, description="Only the rooms that the selected scenery is in")
+
+    @classmethod
+    def poll(cls, context):
+        return super().poll(context) and reflections.wanted(context.scene.obm)
+
+    def invoke(self, context, event):
+        return self.start_probes(context, True, "")
+
+    def execute(self, context):
+        return self.start_probes(context, False, "")
+
+    def modal(self, context, event):
+        return self.step_probes(context, event)
+
+
+class OBM_OT_bake_lighting(ReflectionSteps, bpy.types.Operator):
     bl_idname = "obm.bake_lighting"
     bl_label = "Bake Lighting"
     bl_description = "Use Cycles to bake static light and shadows into the level. Visible scenery casts shadows"
     bl_options = {"UNDO", "BLOCKING"}
 
     selected_only: bpy.props.BoolProperty(name="Selected Only", default=False)
-
-    @classmethod
-    def poll(cls, context):
-        return (context.mode == "OBJECT" and context.scene.obm.mode == "CUSTOM"
-                and not bpy.app.is_job_running("OBJECT_BAKE"))
 
     def invoke(self, context, event):
         return self.start(context, True)
@@ -210,6 +303,7 @@ class OBM_OT_bake_lighting(bpy.types.Operator):
             if settings.detailed_surfaces and settings.bake_method == "LIGHTMAP":
                 self.pages = self.stack.enter_context(lightmaps.prepare(context, targets, int(settings.lightmap_size)))
             else:
+                self.stack.enter_context(lightmaps.lit_metals(targets))
                 self.layers = {o.data: self.stack.enter_context(scratch_layer(o.data)) for o in targets}
             self.visibility = None
             self.occlusion = bool(context.scene.obm.bake_contact)
@@ -231,7 +325,7 @@ class OBM_OT_bake_lighting(bpy.types.Operator):
                 wm = context.window_manager
                 self.timer = wm.event_timer_add(.2, window=context.window)
                 self.stack.callback(wm.event_timer_remove, self.timer)
-                wm.modal_handler_add(self)
+                self.handle(context)
                 return {"RUNNING_MODAL"}
         except Exception as exc:
             self.stack.close()
@@ -244,20 +338,19 @@ class OBM_OT_bake_lighting(bpy.types.Operator):
         passes = {"DIRECT", "INDIRECT"} if context.scene.obm.bake_indirect else {"DIRECT"}
         options = {"type": "AO"} if self.occlusion else {"type": "DIFFUSE", "pass_filter": passes}
         if self.pages:
-            options.update(target="IMAGE_TEXTURES", uv_layer=lightmaps.UV_NAME,
-                           margin=self.pages[0].margin, margin_type="EXTEND")
+            # The gaps are filled after the last pass, see lightmaps.fill.
+            options.update(target="IMAGE_TEXTURES", uv_layer=lightmaps.UV_NAME, margin=0)
         else:
             options.update(target="VERTEX_COLORS")
         return bpy.ops.object.bake("INVOKE_DEFAULT" if self.interactive else "EXEC_DEFAULT",
                                    use_selected_to_active=False, use_clear=True, **options)
 
     def modal(self, context, event):
+        if self.probes:
+            return self.step_probes(context, event)
         if event.type == "TIMER" and not bpy.app.is_job_running("OBJECT_BAKE"):
             return self.advance(context, self.done)
         return {"PASS_THROUGH"} if event.type in {"ESC", "TIMER"} else {"RUNNING_MODAL"}
-
-    def cancel(self, context):
-        self.stack.close()
 
     def advance(self, context, success):
         try:
@@ -288,7 +381,10 @@ class OBM_OT_bake_lighting(bpy.types.Operator):
             self.stack.close()
             self.report({"ERROR"}, str(exc))
             return {"CANCELLED"}
-        self.report({"INFO"}, f"Baked lighting on {len(self.targets)} meshes")
+        text = f"Baked lighting on {len(self.targets)} meshes"
+        if self.pages and reflections.wanted(context.scene.obm):
+            return self.start_probes(context, self.interactive, text + ". ")
+        self.report({"INFO"}, text)
         return {"FINISHED"}
 
 
@@ -325,7 +421,7 @@ class OBM_OT_preview_lighting(bpy.types.Operator):
 class OBM_OT_clear_lighting(bpy.types.Operator):
     bl_idname = "obm.clear_lighting"
     bl_label = "Clear Baked Lighting"
-    bl_description = "Remove only the plugin's lighting layer and return to in-game lighting"
+    bl_description = "Remove only the plugin's lighting and reflections, and return to in-game lighting"
     bl_options = {"UNDO"}
 
     selected_only: bpy.props.BoolProperty(name="Selected Only", default=True)
@@ -355,13 +451,18 @@ class OBM_OT_clear_lighting(bpy.types.Operator):
             lightmaps.clear(obj)
             obj.pop("obm_bake_pose", None)
             mesh.update()
+        for room in reflections.rooms(context):
+            if room.select_get() or not self.selected_only:
+                reflections.clear(room.obm)
+        if not self.selected_only:
+            reflections.clear(context.scene.obm)
         if context.space_data and previewing(context.space_data):
             bpy.ops.obm.preview_lighting()
         self.report({"INFO"}, f"Cleared lighting on {len(targets)} meshes")
         return {"FINISHED"}
 
 
-CLASSES = (OBM_OT_bake_lighting, OBM_OT_preview_lighting, OBM_OT_clear_lighting)
+CLASSES = (OBM_OT_bake_lighting, OBM_OT_bake_reflections, OBM_OT_preview_lighting, OBM_OT_clear_lighting)
 
 
 def register():

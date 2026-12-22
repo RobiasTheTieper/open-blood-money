@@ -5,6 +5,7 @@ Bakes real, visible, multi-part 3D geometry into both:
   2. New-world custom builds (.GLB meshes in gallery.add_static_objects)
 """
 
+import hashlib
 import math
 
 from tools.port.scene import prm, tex
@@ -74,6 +75,8 @@ def entity_parts(item):
     """Return list of colored local-space box primitives describing the entity's 3D mesh."""
     kind = item.get("kind")
     parts = []
+    if item.get("ownModel"):
+        return parts
 
     if kind == "Disguise":
         parts.append(_box_part(-26, 0, -18, 26, 14, 18, "cloth_main"))
@@ -285,6 +288,23 @@ def build_campaign_prim(builder, item, texture_cache, solid=False, coli_bits=246
     return prm.link(builder.prims, handles)
 
 
+def closet_door(ident):
+    """The mover id of a closet's door."""
+    return hashlib.md5(f"closet:{ident}".encode()).hexdigest()
+
+
+def _add_closet_door(writer, item, materials):
+    """An object of its own that obm.player.hide_in moves to the eye; too small to be seen."""
+    if "sb_closet_trim" not in materials:
+        materials["sb_closet_trim"] = writer.add_material("sb_closet_trim", colour=tuple(v / 255.0 for v in PALETTE.get("closet_trim", (160, 160, 160, 255))))
+    from tools.port.editor.gallery import gltf_position
+    positions, _, uvs, tris = _box_mesh_data((-.1, -.1, -.1), (.1, .1, .1))
+    points = [gltf_position((item["x"] + x, item["y"] + 100 + y, item["z"] + z)) for x, y, z in positions]
+    name = f"Sandbox_Closet_{item['id']}"
+    mesh = writer.add_mesh(name, [(materials["sb_closet_trim"], points, None, uvs, [(a, c, b) for a, b, c in tris])])
+    writer.add_node(name, mesh=mesh, extras=dict(collide=False, obm_mover=closet_door(item["id"])))
+
+
 def add_gltf_sandbox_meshes(writer, project, materials):
     """Append visible 3D meshes for all Sandbox/Accident/Elevator entities into a new-world GLB writer."""
     from tools.port.editor.gallery import gltf_position
@@ -295,6 +315,8 @@ def add_gltf_sandbox_meshes(writer, project, materials):
         kind = item.get("kind")
         if kind not in SANDBOX_KINDS or (kind == "Disguise" and project.get("nativeInteractions")):
             continue
+        if kind == "Container" and item.get("allowPlayerHide"):
+            _add_closet_door(writer, item, materials)
         parts = entity_parts(item)
         if not parts:
             continue

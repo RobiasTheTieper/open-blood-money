@@ -50,6 +50,9 @@ static int LuaActionsRegister(lua_State *L)
     A.fHold = static_cast<float>(ModOptFinite(L, -1, 0));
     luaL_argcheck(L, A.fHold >= 0, 2, "negative hold duration");
     lua_pop(L, 1);
+    lua_getfield(L, 2, "facing");
+    A.fFacing = SDL_cosf(SDL_clamp(static_cast<float>(ModOptFinite(L, -1, 180.0)), 0.0f, 180.0f) * SDL_PI_F / 180.0f);
+    lua_pop(L, 1);
     A.lBinding = -1;
     lua_settop(L, 3);
     lua_getfield(L, 2, "binding");
@@ -57,10 +60,12 @@ static int LuaActionsRegister(lua_State *L)
         luaL_argcheck(L, ModFindBinding(L, 4, &A.lMod, &A.lBinding) && A.lMod >= 0 && A.lMod < MOD_MAX_COUNT, 2, "unknown binding");
     lua_pop(L, 1);
     lua_getfield(L, 2, "native");
-    bool native = lua_isnil(L, -1) ? A.Key == SDL_SCANCODE_E && A.lBinding < 0 && !A.fHold : lua_toboolean(L, -1);
+    bool native = lua_isnil(L, -1) ? A.Key == SDL_SCANCODE_E && A.lBinding < 0 : lua_toboolean(L, -1);
     lua_pop(L, 1);
     if (native && ModWorldActive()) {
-        luaL_argcheck(L, A.lBinding < 0 && !A.fHold, 2, "native actions use the game's action binding");
+        luaL_argcheck(L, A.lBinding < 0, 2, "native actions use the game's action binding");
+        // Holding the game's action button opens its list, so nothing in it is held.
+        A.fHold = 0;
         A.lBinding = MOD_ACTION_MENU;
     }
     int32 lSlot = -1;
@@ -76,8 +81,11 @@ static int LuaActionsRegister(lua_State *L)
         lua_pushboolean(L, 0);
         return 1;
     }
-    if (g_ModLua.aActions[lSlot].bActive)
+    if (g_ModLua.aActions[lSlot].bActive) {
+        // Chosen from the menu this frame and not run yet.
+        A.bFired = A.lBinding == MOD_ACTION_MENU && g_ModLua.aActions[lSlot].lBinding == MOD_ACTION_MENU && g_ModLua.aActions[lSlot].bFired;
         ReleaseCallback(L, &g_ModLua.aActions[lSlot].Callback);
+    }
     StoreCallback(L, 3, &A.Callback);
     g_ModLua.aActions[lSlot] = A;
     lua_pushboolean(L, 1);

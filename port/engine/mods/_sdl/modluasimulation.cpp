@@ -6,11 +6,59 @@
 #include "engine/mods/_sdl/modluainstinct.h"
 #include "engine/system/_sdl/portstring.h"
 
+struct SActionInReach {
+    int32 lAction;
+    float fDistance;
+    float vPos[3];
+};
+
+static bool ActionBefore(const SActionInReach &A, const SActionInReach &B)
+{
+    const int32 lA = g_ModLua.aActions[A.lAction].lPriority, lB = g_ModLua.aActions[B.lAction].lPriority;
+    return lA != lB ? lA > lB : A.fDistance < B.fDistance;
+}
+
+// Keeps the best actions for the game's menu, the best first. The menu runs all
+// entries of one name together, so of two alike it gets the better one.
+static void AddActionInReach(SActionInReach *paReach, int *plReach, const SActionInReach &New)
+{
+    int lAt = 0, lCount = *plReach;
+    while (lAt < lCount && !ActionBefore(New, paReach[lAt])) {
+        if (!SDL_strcasecmp(g_ModLua.aActions[paReach[lAt].lAction].szLabel, g_ModLua.aActions[New.lAction].szLabel))
+            return;
+        lAt++;
+    }
+    for (int i = lAt; i < lCount; i++) {
+        if (!SDL_strcasecmp(g_ModLua.aActions[paReach[i].lAction].szLabel, g_ModLua.aActions[New.lAction].szLabel)) {
+            SDL_memmove(paReach + i, paReach + i + 1, sizeof(*paReach) * (lCount - i - 1));
+            lCount--;
+            break;
+        }
+    }
+    if (lAt >= MOD_WORLD_OFFERS)
+        return;
+    lCount = SDL_min(lCount, MOD_WORLD_OFFERS - 1);
+    SDL_memmove(paReach + lAt + 1, paReach + lAt, sizeof(*paReach) * (lCount - lAt));
+    paReach[lAt] = New;
+    *plReach = lCount + 1;
+}
+
+static void RunAction(SModContextAction &A, const char *pszWhat)
+{
+    if (!PushCallback(g_ModLua.L, A.Callback))
+        return;
+    // The callback may unregister the action, so it gets a copy of the id.
+    char szId[sizeof(A.szId)];
+    SDL_strlcpy(szId, A.szId, sizeof(szId));
+    lua_pushstring(g_ModLua.L, szId);
+    CallCallback(g_ModLua.L, &A.Callback, 1, 0, pszWhat);
+}
+
 void ModLuaStepSystems(float fDt, ZHitman3 *pHitman)
 {
     g_ModLua.lNearestAction = -1;
-    bool menuVisible = false;
-    float menuPos[3] = {};
+    SActionInReach aReach[MOD_WORLD_OFFERS];
+    int lReach = 0;
     if (pHitman && !pHitman->IsDead()) {
         float vP[3] = { 0, 0, 0 };
         pHitman->GetRootPoint(vP);
@@ -33,9 +81,13 @@ void ModLuaStepSystems(float fDt, ZHitman3 *pHitman)
             }
         }
 
-        // Find nearest active custom context action in range.
+        // The actions in reach: those of the game's menu together, and of the
+        // others, which have their own prompt, the best one.
         const bool bCanAct = HudGameHudShown();
         float fBestDist = 1e9f;
+        M33 mHitman;
+        V3 vHitman;
+        pHitman->GetRootTM(mHitman, vHitman);
         for (int32 i = 0; i < MOD_LUA_MAX_ACTIONS; i++) {
             SModContextAction &A = g_ModLua.aActions[i];
             if (!A.bActive || !A.bEnabled || !bCanAct)
@@ -53,46 +105,55 @@ void ModLuaStepSystems(float fDt, ZHitman3 *pHitman)
             }
             float dx = vP[0] - ax, dy = vP[1] - ay, dz = vP[2] - az;
             float d = SDL_sqrtf(dx * dx + dy * dy + dz * dz);
+            if (d > A.fRadius)
+                continue;
+            // What 47 stands on he is not turned away from.
+            const float fFlat = SDL_sqrtf(dx * dx + dz * dz);
+            if (A.fFacing > -1.0f && fFlat > 30.0f && (dx * mHitman[0] + dz * mHitman[2]) / fFlat < A.fFacing)
+                continue;
+            if (A.lBinding == MOD_ACTION_MENU) {
+                AddActionInReach(aReach, &lReach, { i, d, { ax, ay, az } });
+                continue;
+            }
             const int32 lBest = g_ModLua.lNearestAction;
-            if (d <= A.fRadius && (lBest < 0 || A.lPriority > g_ModLua.aActions[lBest].lPriority || (A.lPriority == g_ModLua.aActions[lBest].lPriority && d < fBestDist))) {
+            if (lBest < 0 || A.lPriority > g_ModLua.aActions[lBest].lPriority || (A.lPriority == g_ModLua.aActions[lBest].lPriority && d < fBestDist)) {
                 fBestDist = d;
-                menuPos[0] = ax;
-                menuPos[1] = ay;
-                menuPos[2] = az;
                 g_ModLua.lNearestAction = i;
+            }
+        }
+        SModWorldOffer aOffers[MOD_WORLD_OFFERS];
+        for (int i = 0; i < lReach; i++) {
+            const SModContextAction &A = g_ModLua.aActions[aReach[i].lAction];
+            aOffers[i].slot = aReach[i].lAction;
+            aOffers[i].label = A.szLabel;
+            SDL_memcpy(aOffers[i].position, aReach[i].vPos, sizeof(aOffers[i].position));
+        }
+        ModWorldOfferActions(aOffers, lReach);
+        // The one chosen from the menu since the last frame.
+        for (SModContextAction &A : g_ModLua.aActions) {
+            if (A.bActive && A.bEnabled && A.bFired && A.lBinding == MOD_ACTION_MENU) {
+                RunAction(A, "native action");
+                break;
             }
         }
         if (g_ModLua.lNearestAction >= 0) {
             SModContextAction &A = g_ModLua.aActions[g_ModLua.lNearestAction];
-            if (A.lBinding == MOD_ACTION_MENU) {
-                menuVisible = ModWorldOfferAction(g_ModLua.lNearestAction, A.szLabel, menuPos);
-                g_ModLua.lNearestAction = -1;
-                if (menuVisible && A.bFired && PushCallback(g_ModLua.L, A.Callback)) {
-                    lua_pushstring(g_ModLua.L, A.szId);
-                    CallCallback(g_ModLua.L, &A.Callback, 1, 0, "native action");
-                }
-            } else {
-                const bool bDown = A.lBinding >= 0 ? g_ModLua.aabBindingDown[A.lMod][A.lBinding] : g_ModLua.abPrevKeys[A.Key];
-                const bool bPressed = A.lBinding >= 0 ? g_ModLua.aabBindingPressed[A.lMod][A.lBinding] : g_ModLua.abJustPressed[A.Key];
-                if (!bDown) {
-                    A.fHeld = 0;
-                    A.bFired = false;
-                } else if (bPressed || A.fHeld > 0) {
-                    A.fHeld += fDt;
-                }
-                if (!A.bFired && (A.fHold > 0 ? A.fHeld >= A.fHold : bPressed) && PushCallback(g_ModLua.L, A.Callback)) {
-                    A.bFired = true;
-                    // The callback may unregister the action, so it gets a copy of the id.
-                    char szId[sizeof(A.szId)];
-                    SDL_strlcpy(szId, A.szId, sizeof(szId));
-                    lua_pushstring(g_ModLua.L, szId);
-                    CallCallback(g_ModLua.L, &A.Callback, 1, 0, "action");
-                }
+            const bool bDown = A.lBinding >= 0 ? g_ModLua.aabBindingDown[A.lMod][A.lBinding] : g_ModLua.abPrevKeys[A.Key];
+            const bool bPressed = A.lBinding >= 0 ? g_ModLua.aabBindingPressed[A.lMod][A.lBinding] : g_ModLua.abJustPressed[A.Key];
+            if (!bDown) {
+                A.fHeld = 0;
+                A.bFired = false;
+            } else if (bPressed || A.fHeld > 0) {
+                A.fHeld += fDt;
+            }
+            if (!A.bFired && (A.fHold > 0 ? A.fHeld >= A.fHold : bPressed)) {
+                A.bFired = true;
+                RunAction(A, "action");
             }
         }
+    } else {
+        ModWorldOfferActions(0, 0);
     }
-    if (!menuVisible)
-        ModWorldOfferAction(-1, 0, 0);
 
     for (int32 i = 0; i < MOD_LUA_MAX_ACTIONS; i++) {
         if (i != g_ModLua.lNearestAction) {

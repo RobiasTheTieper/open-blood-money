@@ -175,7 +175,9 @@ static const STextureCodecSDL s_aCodecs[TEXTURE_CODEC_COUNT] = {
     { SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, 1, 4 },
     { SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM, 4, 8 },
     { SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM, 4, 16 },
-    { SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM, 4, 16 }
+    { SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM, 4, 16 },
+    { SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM, 4, 16 },
+    { SDL_GPU_TEXTUREFORMAT_BC5_RG_UNORM, 4, 16 }
 };
 
 uint32 TextureCodecLevelSize(uint32 lCodec, uint32 lWidth, uint32 lHeight)
@@ -194,10 +196,28 @@ bool TextureCodecSupported(SDL_GPUDevice *pDevice, uint32 lCodec)
         s_pDevice = pDevice;
         for (uint32 i = 0; i != TEXTURE_CODEC_COUNT; i++)
             s_abSupported[i] = SDL_GPUTextureSupportsFormat(pDevice, s_aCodecs[i].Format, SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_SAMPLER);
-        SDL_Log("textures: BC1 %s, BC2 %s, ASTC 4x4 %s", s_abSupported[TEXTURE_CODEC_BC1] ? "yes" : "no",
-            s_abSupported[TEXTURE_CODEC_BC2] ? "yes" : "no", s_abSupported[TEXTURE_CODEC_ASTC_4X4] ? "yes" : "no");
+        SDL_Log("textures: BC1 %s, BC2 %s, BC5 %s, BC7 %s, ASTC 4x4 %s", s_abSupported[TEXTURE_CODEC_BC1] ? "yes" : "no",
+            s_abSupported[TEXTURE_CODEC_BC2] ? "yes" : "no", s_abSupported[TEXTURE_CODEC_BC5] ? "yes" : "no",
+            s_abSupported[TEXTURE_CODEC_BC7] ? "yes" : "no", s_abSupported[TEXTURE_CODEC_ASTC_4X4] ? "yes" : "no");
     }
     return s_abSupported[lCodec];
+}
+
+SDL_GPUTexture *TextureCreateForImage(SDL_GPUDevice *pDevice, const STextureImageSDL &Image)
+{
+    return GpuCreateTexture2DFormat(pDevice, Image.lWidth, Image.lHeight, Image.lLevels, s_aCodecs[Image.lCodec].Format);
+}
+
+void TextureUploadLevels(SDL_GPUCopyPass *pCopy, SDL_GPUTransferBuffer *pTransfer, uint32 lOffset, SDL_GPUTexture *pTexture,
+    const STextureImageSDL &Image)
+{
+    const uint32 lBlock = s_aCodecs[Image.lCodec].lBlockSide;
+    for (uint32 lLevel = 0; lLevel != Image.lLevels; lLevel++) {
+        const uint32 lWidth = Image.LevelWidth[lLevel];
+        const uint32 lHeight = Image.LevelHeight[lLevel];
+        GpuUploadTextureLevel(pCopy, pTransfer, lOffset + Image.LevelOffset[lLevel], pTexture, lLevel, 0, lWidth, lHeight,
+            (lWidth + lBlock - 1) / lBlock * lBlock, (lHeight + lBlock - 1) / lBlock * lBlock);
+    }
 }
 
 // OPENBLOOD_TEXTURE_DECODE=1 decodes the PC version's DXT textures as before
@@ -270,8 +290,7 @@ static SDL_GPUTexture *QueueUpload(SDrawListSDL *pList, ZTextureSDL *pTexture, u
     }
     STextureUploadSDL *pUpload = &pUploads->Pending[pUploads->lNrPending];
     pUpload->Image = Image;
-    pUpload->pTexture =
-        GpuCreateTexture2DFormat(pList->pGpu->pDevice, Image.lWidth, Image.lHeight, Image.lLevels, s_aCodecs[Image.lCodec].Format);
+    pUpload->pTexture = TextureCreateForImage(pList->pGpu->pDevice, Image);
     if (!pUpload->pTexture) {
         SDL_Log("texture %s: %s", pTexture->Name(), SDL_GetError());
         SDL_free(pPixels);
@@ -650,14 +669,8 @@ void TextureUploadPending(SDrawListSDL *pList, SDL_GPUCopyPass *pCopy)
     if (!pUploads->lNrPending)
         return;
     for (uint32 i = 0; i != pUploads->lNrPending; i++) {
-        STextureUploadSDL *pUpload = &pUploads->Pending[i];
-        const uint32 lBlock = s_aCodecs[pUpload->Image.lCodec].lBlockSide;
-        for (uint32 lLevel = 0; lLevel != pUpload->Image.lLevels; lLevel++) {
-            const uint32 lWidth = pUpload->Image.LevelWidth[lLevel];
-            const uint32 lHeight = pUpload->Image.LevelHeight[lLevel];
-            GpuUploadTextureLevel(pCopy, pUploads->pTransfer, pUpload->lOffset + pUpload->Image.LevelOffset[lLevel], pUpload->pTexture,
-                lLevel, 0, lWidth, lHeight, (lWidth + lBlock - 1) / lBlock * lBlock, (lHeight + lBlock - 1) / lBlock * lBlock);
-        }
+        const STextureUploadSDL &Upload = pUploads->Pending[i];
+        TextureUploadLevels(pCopy, pUploads->pTransfer, Upload.lOffset, Upload.pTexture, Upload.Image);
     }
     FreePending(pUploads);
     pUploads->lNrPending = 0;

@@ -115,6 +115,8 @@ ZRenderSDL::ZRenderSDL()
     m_bInScene = false;
     m_bGpu = false;
     m_lNextFrameTime = 0;
+    m_pBackdrop = 0;
+    m_fBackdropAspect = 1.0f;
     m_pRenderDraw = new ZOldDrawSDL;
 }
 
@@ -181,7 +183,8 @@ bool ZRenderSDL::EndScene()
     return true;
 }
 
-static void OverlayRect(SDrawListSDL *pList, float fLeft, float fTop, float fRight, float fBottom, uint32 lColor, uint32 lAlpha)
+static void OverlayRect(SDrawListSDL *pList, float fLeft, float fTop, float fRight, float fBottom, uint32 lColor, uint32 lAlpha,
+    SDL_GPUTexture *pTexture = 0, float fTextureAspect = 1.0f)
 {
     SDrawUniformsSDL Vertex;
     DrawUniformsDefault(&Vertex);
@@ -190,6 +193,7 @@ static void OverlayRect(SDrawListSDL *pList, float fLeft, float fTop, float fRig
     GpuWidenScreenEdges(&fLeft, &fRight);
     SFragmentUniformsSDL Fragment;
     SDL_zero(Fragment);
+    Fragment.Modulate[0] = pTexture ? 1.0f : 0.0f;
     uint32 lUniforms = DrawListAddUniforms(pList, &Vertex, &Fragment);
     SDrawStateSDL State;
     DrawStateOpaque(&State);
@@ -197,17 +201,21 @@ static void OverlayRect(SDrawListSDL *pList, float fLeft, float fTop, float fRig
     State.bDepthWrite = 0;
     State.lColorMask = COLOR_MASK_RGB;
     State.bBlend = lAlpha != 0;
-    SDrawVertexSDL *pVertices = DrawListAddVertices(pList, &State, 0, DRAW_SAMPLER_POINT_CLAMP, lUniforms, 0, 6);
+    SDrawVertexSDL *pVertices = DrawListAddVertices(pList, &State, pTexture, pTexture ? DRAW_SAMPLER_LINEAR_CLAMP : DRAW_SAMPLER_POINT_CLAMP, lUniforms, 0, 6);
     if (!pVertices)
         return;
-    const float Corners[6][2] = { { fLeft, fTop }, { fRight, fTop }, { fLeft, fBottom }, { fRight, fTop }, { fRight, fBottom }, { fLeft, fBottom } };
+    // The texture fills the rectangle and loses what does not fit.
+    const float fWide = GpuView().fDisplayAspect / fTextureAspect;
+    const float fU = 0.5f * SDL_min(fWide, 1.0f);
+    const float fV = 0.5f / SDL_max(fWide, 1.0f);
+    const float Corners[6][2] = { { -1.0f, -1.0f }, { 1.0f, -1.0f }, { -1.0f, 1.0f }, { 1.0f, -1.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f } };
     for (uint32 i = 0; i != 6; i++) {
-        pVertices[i].Position[0] = Corners[i][0];
-        pVertices[i].Position[1] = Corners[i][1];
+        pVertices[i].Position[0] = Corners[i][0] < 0.0f ? fLeft : fRight;
+        pVertices[i].Position[1] = Corners[i][1] < 0.0f ? fTop : fBottom;
         pVertices[i].Position[2] = 0.0f;
         pVertices[i].Position[3] = 1.0f;
-        pVertices[i].UV[0] = 0.0f;
-        pVertices[i].UV[1] = 0.0f;
+        pVertices[i].UV[0] = 0.5f + fU * Corners[i][0];
+        pVertices[i].UV[1] = 0.5f + fV * Corners[i][1];
         pVertices[i].Color[0] = static_cast<uint8>(lColor >> 16);
         pVertices[i].Color[1] = static_cast<uint8>(lColor >> 8);
         pVertices[i].Color[2] = static_cast<uint8>(lColor);
@@ -224,6 +232,14 @@ void ZRenderSDL::PresentOverlay(float fLeft, float fTop, float fRight, float fBo
     OverlayRect(&m_DrawList, fLeft, fTop, fRight, fBottom, lColor, lAlpha);
     Present();
     DrawListReset(&m_DrawList);
+}
+
+void ZRenderSDL::SetBackdrop(SDL_GPUTexture *pTexture, float fAspect)
+{
+    if (m_pBackdrop)
+        SDL_ReleaseGPUTexture(m_Gpu.pDevice, m_pBackdrop);
+    m_pBackdrop = pTexture;
+    m_fBackdropAspect = fAspect;
 }
 
 void ZRenderSDL::FadeScreen(float fTime, uint32 lColor)
@@ -387,6 +403,19 @@ void ZRenderSDL::ProgressBar(float fPercent, uint32 dwColor1, uint32)
     if (!m_bInitialized)
         return;
     float fUsePercent = fPercent < 1.0f ? fPercent : 1.0f;
+    if (m_pBackdrop) {
+        // The game's thin dark bar would be lost on a picture.
+        const float fLeft = GPU_TARGET_WIDTH * 0.125f, fWidth = GPU_TARGET_WIDTH * 0.75f;
+        const float fTop = GPU_TARGET_HEIGHT * 0.93f, fHeight = 4.0f, fEdge = 2.0f;
+        DrawListReset(&m_DrawList);
+        // 0x80 is the texture's own brightness, as on the GS.
+        OverlayRect(&m_DrawList, 0.0f, 0.0f, GPU_TARGET_WIDTH, GPU_TARGET_HEIGHT, 0x808080, 0, m_pBackdrop, m_fBackdropAspect);
+        OverlayRect(&m_DrawList, fLeft - fEdge, fTop - fEdge, fLeft + fWidth + fEdge, fTop + fHeight + fEdge, 0, 0x58);
+        OverlayRect(&m_DrawList, fLeft, fTop, fLeft + fWidth * fUsePercent, fTop + fHeight, 0xc01018, 0);
+        Present();
+        DrawListReset(&m_DrawList);
+        return;
+    }
     const float *pRect = g_pSysInterface->m_v4ProgressBarRect;
     int32 lSizeX = static_cast<int32>(pRect[2] * GetSizeX());
     int32 lSizeY = static_cast<int32>(pRect[3] * GetSizeY());

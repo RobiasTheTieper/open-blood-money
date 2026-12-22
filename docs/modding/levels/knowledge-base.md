@@ -58,6 +58,7 @@ Each of these cost a crash, a black screen or a silent failure.
 - Every strips prim needs a bounds header, or the engine stops in a debug break.
 
 **Rooms and portals**
+- A door closes its opening (`EXIT_CLOSED`) when its event is added, and the renderer then skips the room behind it. A door that starts open must call `AdjustOpenness` after its state is set.
 - Portal (`ZExit`) corners are ordered so their normal points into the room.
 - The room must stay inside the base scene's root tree frame.
 - A room without lights draws characters black. Add an ambient light and a character light.
@@ -113,7 +114,14 @@ What the GLB loader (`port/engine/mods/_sdl/world/`) had to follow or work aroun
 - `CMapObject::Init2` hides a box that has a map icon, and the action menu leaves out hidden objects. An exit has an icon and an action on one box, so `WorldController` shows it again.
 - `ZPlayer::ClassFrameUpdate` puts 47 back where he last walked to when he is less than a metre from there. `MoveGeomWorldPos` clears `m_RealPosSet` so that short moves from Lua hold.
 - 47's death is a cut sequence of about 25 seconds. Escape or Start skips it. The level control counts as "in a cut sequence" meanwhile, also after the skip, so anything that waits for the end of cut sequences does not run after a death.
-- Meshes take handles from one table of 40,960 on the PS2. A large world overran it, so the port's has 65,536 (`PRIM_HANDLE_COUNT` in `engine-drawing.patch`).
+- Meshes take handles from one table of 40,960 on the PS2. A large world overran it, so the port's has 262,144 (`PRIM_HANDLE_COUNT` in `engine-drawing.patch`).
+- The rows of an engine matrix are the images of the Z, Y and X axes, so `mreset` gives `0 0 1, 0 1 0, 1 0 0`. An ordinary identity handed to `SetRootTM` or `PlaceOnLevel` mirrors the object: it looks almost right, but its back faces are drawn and its front faces are not.
+- People take their light from the room they are in. Other moving objects take the environment's, which is the outdoor light in a standalone level, so `LightsEnvironment` in `lightssdl.cpp` looks up the room for items and folded clothes there.
+- Every part of a game mesh has its own diffuse colour in the draw record (offset 20). Cars get their paint and dark windows from it. It tints the texture. The level lighting takes the root of a material's colour, so `world/assets.cpp` squares it first.
+- The arrays of the old renderer put their entries into blocks of 4,096 bytes. The port's longer lists of draw ids do not fit into one, which crashed missions with mirrors, so `ZOldDrawIdListArray` in `engine-drawing.patch` gives each list its own memory.
+- The game's action menu runs all entries with one name together, so `modluasimulation.cpp` offers a label once, for the nearest place. The modern layouts show only the first action a button runs: give two actions at one spot a `priority`.
+- An action of 47 that runs while the game is saved (`ZHitmanActionPlayAnim`) comes back as a null pointer and crashes on loading. `obm.player.play_anim` plays the animation without one and keeps the time itself.
+- `ZOSD::SetSubtitle` hides the health and weapon display while the line shows. The campaign has no subtitles for talk 47 merely overhears.
 
 **Hybrid stealth sandbox & hard engine/port caps**
 - Custom missions combine compiled Glacier binary data (rooms, portals, collision, Pathfinder4 navmeshes, native doors/pickups/actors, baked vertex lighting) with a level-scoped Lua 5.5.1 runtime (`tools/port/editor/sandbox.lua`, `triggers.lua`, `lighting.lua`, `sound.lua`, `cameras.lua`, `pickups.lua`) for stealth systems the original PS2 binary builders do not synthesize directly (disguise zones, CCTV cones and VCRs, body containers, climbables, sabotage/accident setups, multi-floor elevators, weather/atmosphere and custom rules).

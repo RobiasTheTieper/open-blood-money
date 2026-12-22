@@ -482,7 +482,13 @@
 ---@field z? number
 ---@field geom_ref? obm.Ref An object to follow instead of a fixed position.
 ---@field radius? number Default 220.
+---@field facing? number How many degrees to the side of 47's front it may be, default 180. The campaign's own actions use 30 to 60.
+---@field priority? integer The highest comes first in the list, default 0. Of equals the nearest does.
+---@field enabled? boolean Default `true`.
 ---@field key? string Default `"E"`.
+---@field binding? string A binding from the mod's manifest instead of `key`.
+---@field hold? number Seconds the key is held, default 0. The game's action list has no held actions and ignores it.
+---@field native? boolean In a standalone level, `false` keeps an action out of the game's action list.
 
 ---@class obm.BindingInfo
 ---@field id string
@@ -712,6 +718,7 @@ function ScriptSelf:wait(seconds) end
 ---@field title? string Default: the level's title.
 ---@field place? string Where and when, such as "Boston, 14 November".
 ---@field objectives? boolean False leaves the list of objectives out of the last page.
+---@field music? string A WAV that repeats under the pages and fades out after them.
 
 ---@class obm.Newspaper
 ---@field name string
@@ -1608,6 +1615,12 @@ function obm.world.interactables(max_dist) end
 ---@return obm.Actor?
 function obm.world.actor(ref) end
 
+-- @bind s_aObmWorldFunctions LuaWorldStowBody
+---Hides a dead or sedated person for good, as the game's body containers do: nobody finds the body, 47 cannot drag it, and a dead civilian or guard counts as a hidden body.
+---@param ref obm.Ref
+---@return boolean
+function obm.world.stow_body(ref) end
+
 -- @bind s_aObmWorldFunctions LuaWorldSetActorRole
 ---Changes an actor's role (`enemy` means `guard`); the map icon and target table follow.
 ---@param ref obm.Ref
@@ -1793,8 +1806,9 @@ function obm.world.bind_sliding_door(ref, locked, opened) end
 ---@param locked boolean
 ---@param opened boolean
 ---@param scripted? boolean
+---@param side? integer 1 or -1: always swing to that sign of `openness`. 0 or nothing: away from whoever opens it.
 ---@return boolean
-function obm.world.bind_hinged_door(ref, locked, opened, scripted) end
+function obm.world.bind_hinged_door(ref, locked, opened, scripted, side) end
 
 -- @bind doors LuaWorldSetTrespassing
 ---Apply the current room's outfit restrictions in a standalone world.
@@ -2074,6 +2088,7 @@ function obm.player.interaction_targets() end
 ---@field crouching boolean
 ---@field turning boolean
 ---@field dragging boolean
+---@field hiding boolean 47 is in a closet.
 ---@field aiming boolean
 ---@field firing boolean
 ---@field on_ladder boolean
@@ -2176,6 +2191,38 @@ function obm.player.crouch(on) end
 ---@return boolean ok
 ---@return string? error
 function obm.player.fire() end
+
+-- @bind s_aControlFunctions LuaPlayerPush
+---Makes 47 push somebody within reach, as his attack without a weapon does.
+---@param ref obm.Ref
+---@return boolean ok
+---@return string? error
+function obm.player.push(ref) end
+
+-- @bind s_aControlFunctions LuaPlayerPlayAnim
+---Plays one of 47's own animations, such as `/Hero_Generic/PushButtonLeft`, `/Hero_Generic/Pull_Lever` or `/Hero_Generic/Unlock_Door`. He stands still until it ends.
+---@param name string
+---@param seconds? number How much of it to play from its start; all of it by default.
+---@return boolean ok
+---@return number|string seconds_or_error
+function obm.player.play_anim(name, seconds) end
+
+-- @bind s_aControlFunctions LuaPlayerThrowBody
+---Makes 47 heave the body he drags forwards, as he does at a dumpster. `obm.player.state().dragging` is false once he has let go.
+---@return obm.Ref|false ref The body.
+---@return string? error
+function obm.player.throw_body() end
+
+-- @bind s_aControlFunctions LuaPlayerHideIn
+---Hides 47 at a place as in one of the game's closets: he sees out through the slats, nobody sees him, and the game offers him the way out, in front of the place.
+---@param ref obm.Ref An object of the level that stands for the closet's door. It is moved there and hidden meanwhile.
+---@param x number The eye.
+---@param y number
+---@param z number
+---@param yaw? number Where he looks. Default 0.
+---@return boolean ok
+---@return string? error
+function obm.player.hide_in(ref, x, y, z, yaw) end
 
 -- @bind s_aControlFunctions LuaPlayerState
 ---47's movement and the control commands' progress, or nil without 47.
@@ -2621,8 +2668,8 @@ function obm.ai.knock_out(ref) end
 obm.dialogue = {}
 
 -- @bind s_aObmDialogueFunctions LuaDialogueSay
----Shows `SPEAKER:  text` as a subtitle bar and plays `wav_path` if given.
----@param speaker string
+---Shows `text` as the game's own subtitle while its Subtitles option is on, and plays `wav_path` if given.
+---@param speaker string Who says it. The game's subtitles do not name the speaker.
 ---@param text string
 ---@param wav_path? string Default `""`.
 ---@param duration? number Seconds, default 4.5.
@@ -3182,7 +3229,7 @@ function obm.projectiles.clear(owner) end
 obm.actions = {}
 
 -- @bind s_aObmActionsFunctions LuaActionsRegister
----Shows `[KEY]  LABEL` near the action and calls `fn(id)` when the key is pressed; the same id replaces it.
+---Offers an action and calls `fn(id)` when 47 does it; the same id replaces it. In a standalone level it joins the game's own action list, as the campaign's actions do. Elsewhere, or with its own key or binding, it shows `[KEY]  LABEL`.
 ---@param id string
 ---@param opts obm.ActionOptions
 ---@param fn fun(id: string)

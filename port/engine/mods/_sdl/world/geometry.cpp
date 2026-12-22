@@ -145,8 +145,13 @@ uint32 Builder::meshPrim(const Mesh &mesh)
     auto lamps = lampsFor(mesh);
     Bytes vertices, colors, uvs, chunks;
     double uvScale = 1. / 2048;
+    // Nobody sees the colors and texture coordinates of collision or of a
+    // detailed surface's stand-in, so meshes of one size share them.
+    bool plain = mesh.hidden || mesh.surface;
     for (auto &t : mesh.triangles)
         for (auto &v : t) {
+            if (plain)
+                continue;
             check(std::abs(v.u) < 1e6 && std::abs(v.v) < 1e6, "invalid texture coordinates");
             while (std::max(std::abs(v.u), std::abs(v.v)) / uvScale > 16000)
                 uvScale *= 2;
@@ -172,8 +177,8 @@ uint32 Builder::meshPrim(const Mesh &mesh)
             for (int i : { 0, 2, 1 }) {
                 auto &v = mesh.triangles[k][i];
                 xyz.push_back({ round(v.pos[0] / scale), round(v.pos[1] / scale), round(v.pos[2] / scale) });
-                uv.push_back({ round(v.u / uvScale), round(v.v / uvScale), 0 });
-                colors += shade(lamps, v, mesh.triangles[k], mesh);
+                uv.push_back(plain ? Point{} : Point{ round(v.u / uvScale), round(v.v / uvScale), 0 });
+                colors += plain ? word(0x80808080) : shade(lamps, v, mesh.triangles[k], mesh);
             }
         Bytes p = packet(xyz, true), t = packet(uv, false);
         vertices += p;
@@ -186,7 +191,16 @@ uint32 Builder::meshPrim(const Mesh &mesh)
     uint32 temp = prim.add(f32(1e38) + zeros(12) + f32(1e38) + zeros(12) + floats(mesh.box.hi) + floats(mesh.box.lo));
     if (mesh.surface)
         check(WorldSurfaceBind(temp, mesh.surface), "invalid surface binding");
-    uint32 verts = prim.add(vertices), cols = prim.add(colors), tex = prim.add(uvs), chunk = prim.add(chunks);
+    uint32 verts = prim.add(vertices), cols, tex, chunk = prim.add(chunks);
+    if (plain) {
+        auto &shared = plainStreams[n];
+        if (!shared.first)
+            shared = { prim.add(colors), prim.add(uvs) };
+        cols = shared.first, tex = shared.second;
+    } else {
+        cols = prim.add(colors);
+        tex = prim.add(uvs);
+    }
     const Material &mat = *mesh.mat;
     uint32 draw = mesh.hidden ? 0x800010 : 0x810 | mat.draw;
     return prim.add(word(129) + u16(mat.id) + zeros(6) + word(255) + word(draw) + word(mesh.diffuse) + word(temp) +

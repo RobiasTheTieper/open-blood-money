@@ -57,7 +57,8 @@ EYE = 165
 # Log lines that mean the level or one of its scripts is broken.
 PROBLEM = re.compile(r"^(world: |mods?: .*(error|fail|invalid|missing|could not)|lua: |(WARNING|ERROR|CRITICAL): \[mod:|"
                      r".*script error)", re.I)
-HARMLESS = re.compile(r"^world: (loaded|uploaded|budget|room |map floor )", re.I)
+# "stock mission fail" says that the player lost.
+HARMLESS = re.compile(r"^(world: (loaded|uploaded|budget|room |map floor )|mods: stock mission )", re.I)
 
 
 def first_file(paths):
@@ -221,9 +222,19 @@ class Game:
             watch.join()
             if stuck:
                 raise RuntimeError(stuck[0]) from exc
-            raise RuntimeError(f"the game did not answer: {exc}") from exc
+            raise RuntimeError(self._gone(exc)) from exc
         finally:
             done.set()
+
+    def _gone(self, exc):
+        """What became of a game that closed the connection: its exit code if it ended."""
+        try:
+            code = self.proc.wait(timeout=15) & 0xffffffff
+        except subprocess.TimeoutExpired:
+            return f"the game did not answer: {exc}"
+        reason = {0xc0000005: "access violation", 0xc00000fd: "stack overflow", 0xc0000409: "failed check",
+                  0xc0000374: "heap corruption"}.get(code)
+        return f"the game ended with code {code:#x}" + (f", {reason}" if reason else "") + f"; see {self.log_path}"
 
     def _watch(self, done, stuck):
         """End a game whose loop stands still, with where it hangs, rather than wait for a script's timeout."""
@@ -247,7 +258,9 @@ class Game:
         while time.monotonic() < deadline:
             time.sleep(.25)
             if self.proc.poll() is not None:
-                raise RuntimeError(f"the game exited with code {self.proc.returncode} while loading; see {self.log_path}")
+                last = next((line for line in reversed(self.lines()) if line.strip()), "no output")
+                raise RuntimeError(f"the game exited with code {self.proc.returncode} while loading: {last}\n"
+                                   f"See {self.log_path}")
             try:
                 status = request(self.port, "status", timeout=3)
             except (OSError, ValueError, RuntimeError):
@@ -309,12 +322,23 @@ def table(rows):
     return "\n".join(text)
 
 
+def is_xbox_image(path):
+    """An Xbox 360 disc image, which the port reads like a PC installation."""
+    with path.open("rb") as image:
+        for start in (0, 0x2080000, 0xFD90000, 0x18300000):
+            image.seek(start + 0x10000)
+            if image.read(20) == b"MICROSOFT*XBOX*MEDIA":
+                return True
+    return False
+
+
 def game_config(args):
     saved = user_config()
     game = dict(saved.get("game", {}))
     if args.data:
         path = Path(args.data).resolve()
-        game = dict(pc_install=str(path), version="pc") if path.is_dir() else dict(disc=str(path), version="ps2")
+        pc = path.is_dir() or is_xbox_image(path)
+        game = dict(pc_install=str(path), version="pc") if pc else dict(disc=str(path), version="ps2")
     if not game:
         raise ValueError("no game data: run the launcher once or pass --data")
     config = dict(game=game)
@@ -358,6 +382,8 @@ def export(args):
         done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                               encoding="utf-8", errors="replace")
         lines = done.stdout.splitlines()
+        if args.log:
+            Path(args.log).write_text(done.stdout, encoding="utf-8")
         if done.returncode:
             # A traceback, without the exporter's progress before it.
             print("\n".join(line for line in lines if "| INFO: " not in line), file=sys.stderr)
@@ -509,6 +535,7 @@ def main(argv=None):
     sub.add_argument("mod", help="mod folder to write; an earlier export there is replaced")
     sub.add_argument("--overlay", help="folder to copy over the export: mod.json, a written mission, sounds")
     sub.add_argument("--save", help="also save the scene as this .blend file")
+    sub.add_argument("--log", help="write everything Blender and the scene script print to this file")
     sub.add_argument("--blender")
     for name, text in (("shots", "take a picture from every view and measure it"),
                        ("run", "load the level, run Lua tests and check the log"),
@@ -517,7 +544,7 @@ def main(argv=None):
         sub.add_argument("mod", help="mod folder, or a mission code such as M01")
         sub.add_argument("--level", help="level id, for a mod with several")
         sub.add_argument("--game", help="game executable")
-        sub.add_argument("--data", help="Steam installation folder or PS2 disc image")
+        sub.add_argument("--data", help="Steam installation folder, or an Xbox 360 or PS2 disc image")
         sub.add_argument("--out", help="where the log, report and pictures go")
         sub.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override a setting")
         sub.add_argument("--mod-set", action="append", default=[], metavar="ID:KEY=VALUE",

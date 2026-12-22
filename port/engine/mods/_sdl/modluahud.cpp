@@ -1335,7 +1335,7 @@ void ModRuntimeHudDraw()
         }
     }
 
-    // 5. Custom [E] Context Action prompt
+    // 5. The prompt of an action that is not in the game's action menu
     if (g_ModLua.lNearestAction >= 0 && !g_ModLua.abHudHidden[ModHudElementIndex("actions")] && g_ModLua.aActions[g_ModLua.lNearestAction].bActive) {
         const SModContextAction &A = g_ModLua.aActions[g_ModLua.lNearestAction];
         char szPrompt[128];
@@ -1350,21 +1350,6 @@ void ModRuntimeHudDraw()
         HudBand(pList, ImVec2(cx - TSz.x * 0.5f - padX, cy - padY),
             ImVec2(cx + TSz.x * 0.5f + padX, cy + TSz.y + padY), 2.5f, 0.92f);
         HudText(pList, HudCondensed(), fSz, ImVec2(cx - TSz.x * 0.5f, cy), HudColor(HUD_YELLOW, 1.0f), szPrompt);
-    }
-
-    // 6. Custom Dialogue subtitle bar
-    if (g_ModLua.fDialogTimer > 0.0f && g_ModLua.szDialogText[0]) {
-        char szLine[340];
-        SDL_snprintf(szLine, sizeof(szLine), "%s:  %s", g_ModLua.szDialogSpeaker, g_ModLua.szDialogText);
-        float fSz = Picture.fHeight * 0.022f;
-        ImVec2 TSz = HudTextSize(HudBody(), fSz, szLine);
-        float cx = Picture.fX + Picture.fWidth * 0.5f;
-        float cy = Picture.fY + Picture.fHeight * 0.875f;
-        float padX = Picture.fHeight * 0.022f;
-        float padY = Picture.fHeight * 0.010f;
-        pList->AddRectFilled(ImVec2(cx - TSz.x * 0.5f - padX, cy - padY),
-            ImVec2(cx + TSz.x * 0.5f + padX, cy + TSz.y + padY), HudColor(HUD_BLACK, 0.82f));
-        HudText(pList, HudBody(), fSz, ImVec2(cx - TSz.x * 0.5f, cy), HudColor(HUD_WHITE, 1.0f), szLine);
     }
 
     ModLuaViewLabels(pList, Picture);

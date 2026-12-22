@@ -29,7 +29,7 @@ MAX_COLUMNS = 60_000  # floor samples of the automatic navigation
 
 def world_limits(settings):
     if getattr(settings, "detailed_surfaces", False):
-        return 4_000_000, 512, 512
+        return 4_000_000, 1024, 512
     return WORLD_TRIANGLES, WORLD_TEXTURE_MIB, WORLD_GLB_MIB
 
 
@@ -107,19 +107,21 @@ def map_floors(context):
 
 def audit_map_budget(context) -> dict:
     """Estimate the export before the exporter adds sandbox props."""
-    from . import interior
+    from . import interior, reflections
+    settings = context.scene.obm
+    owners = [room.obm for room in reflections.rooms(context)] + [settings] if reflections.wanted(settings) else []
     with interior.complete_shells(context):
         context.view_layer.update()
         meshes = [o for o in export_objects(context) if o.type == "MESH" and o.obm.role not in {"ROOM", "PORTAL"}]
         graph = context.evaluated_depsgraph_get()
         evaluated = [o.evaluated_get(graph) for o in meshes]
-        return _measure_meshes(evaluated)
+        return _measure_meshes(evaluated, [owner.reflection for owner in owners if owner.reflection])
 
 
-def _measure_meshes(meshes):
+def _measure_meshes(meshes, images=()):
     total_tris = 0
     over_4k_meshes = 0
-    images = set()
+    images = set(images)
     materials = set()
     for obj in meshes:
         mesh = obj.data

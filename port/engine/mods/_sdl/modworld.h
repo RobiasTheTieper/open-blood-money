@@ -39,8 +39,14 @@ void ModWorldStay(float seconds);
 void ModWorldFrame();
 
 // Reserved action binding that uses the game's action menu and control scheme.
-enum { MOD_ACTION_MENU = -2 };
-bool ModWorldOfferAction(int slot, const char *label, const float *position);
+enum { MOD_ACTION_MENU = -2, MOD_WORLD_OFFERS = 8 };
+struct SModWorldOffer {
+    int slot;
+    const char *label;
+    float position[3];
+};
+// Puts the actions 47 can take now into the game's action menu, the best first.
+void ModWorldOfferActions(const SModWorldOffer *offers, int count);
 void ModWorldQueueAction(int slot);
 void ModWorldDispatchExit(REF controller);
 

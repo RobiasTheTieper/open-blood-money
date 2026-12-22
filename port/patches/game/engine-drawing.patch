@@ -44,6 +44,30 @@
  
  class ZOldViewPS2 : public ZOldViewBase {
  public:
+--- a/engine/drawing/old/zdrawidlist.cpp
++++ b/engine/drawing/old/zdrawidlist.cpp
+@@ -141,7 +141,7 @@
+ // 0x0026edc4: ZOldDrawIdList::InitDiffFinder (60 bytes)
+ void ZOldDrawIdList::InitDiffFinder() {
+     const void *pPtr1 = m_DrawIdStatus;
+-    uint64 nbits = 4096;
++    uint64 nbits = sizeof(m_DrawIdStatus) * 8;
+     const void *pPtr2 = m_RemStatus;
+     ZPrefetch(pPtr1);
+     ZPrefetch(pPtr2);
+--- a/engine/drawing/old/zdrawidlist.h
++++ b/engine/drawing/old/zdrawidlist.h
+@@ -46,8 +46,8 @@
+     int64 FindNextDiff();
+     void InitDiffFinder();
+ 
+-    uint8 m_DrawIdStatus[512] __attribute__((aligned(16))); // 0x10
+-    uint8 m_RemStatus[512]; // 0x210
++    uint8 m_DrawIdStatus[2048] __attribute__((aligned(16))); // 0x10
++    uint8 m_RemStatus[2048]; // 0x210
+     uint32 m_lLastUpdateFrame; // 0x410
+     DRAWLISTTYPE m_lType; // 0x414
+     uint32 m_lDrawIdIndex; // 0x418
 --- a/engine/drawing/old/zdrawsortlist.cpp
 +++ b/engine/drawing/old/zdrawsortlist.cpp
 @@ -1,3 +1,4 @@
@@ -67,28 +91,109 @@
  #include "engine/system/minmax.h"
  #include "engine/system/debugbreak.h"
  #include "engine/system/sqrt.h"
+@@ -70,7 +71,7 @@
+       m_Geoms(&m_Allocator),
+       m_Lights(&m_Allocator),
+       m_Allocator(&m_GlobalAllocator, 16),
+-      m_AllocIndex(12) {
++      m_AllocIndex(14) {
+     Initialize();
+ }
+ 
+@@ -201,8 +202,8 @@
+         m_pMemory = reinterpret_cast<char *>((reinterpret_cast<uintptr>(m_pMemoryAlloc) + 127) & -128);
+         memset(m_pMemory, 0xaa, m_lMemorySize);
+         m_GlobalAllocator.Init(this, m_Allocator.GetBlockSize());
+-        m_pDrawIdToPointer = static_cast<ZOldDrawEntryBase **>(Alloc(4096 * sizeof(ZOldDrawEntryBase *), 0, 0));
+-        memset(m_pDrawIdToPointer, 0, 4096 * sizeof(ZOldDrawEntryBase *));
++        m_pDrawIdToPointer = static_cast<ZOldDrawEntryBase **>(Alloc((DRAW_ID_INDEX_MASK + 1) * sizeof(ZOldDrawEntryBase *), 0, 0));
++        memset(m_pDrawIdToPointer, 0, (DRAW_ID_INDEX_MASK + 1) * sizeof(ZOldDrawEntryBase *));
+     }
+ }
+ 
 @@ -686,7 +687,7 @@
      if (m_AllocIndex.Count() != 0) {
          ZDebugBreak();
      }
 -    for (a = 0; a != 4096; a++) {
-+    for (a = 0; m_pDrawIdToPointer && a != 4096; a++) {
++    for (a = 0; m_pDrawIdToPointer && a != DRAW_ID_INDEX_MASK + 1; a++) {
          if (m_pDrawIdToPointer[a]) {
              ZDebugBreak();
          }
-@@ -2313,10 +2314,11 @@
+@@ -1174,6 +1175,18 @@
+     return pTextureDrawEntry;
+ }
+ 
++// The game stops at 2048 in a room. The outside of a large modded level has more.
++static const uint32 MAX_ROOM_GEOMS = 4096;
++
++// The collision of a modded level: one mesh that no view ever shows. Left out
++// of the room's list it costs neither a draw id nor a visibility test.
++static bool NeverDrawn(ZBaseGeom *pBaseGeom) {
++    if (pBaseGeom->WantCameraMsg())
++        return false;
++    const SPrims *pPrim = ResolvePrim(pBaseGeom->GetPrimHandle());
++    return pPrim && !pPrim->lNextPrim && static_cast<const SPrimDrawSetup *>(pPrim)->lDrawMode == (PRIMDRAWMODE_HIDDEN | 0x10);
++}
++
+ // 0x00273d5c: ZOldDrawBase::GetGeomsInRoom (904 bytes)
+ void ZOldDrawBase::GetGeomsInRoom(uint32 *pNrGeoms, uint32 *pNrMovingGeoms, uint32 *pNrLightGeoms, ZBaseGeom **pBaseGeoms, ZROOM *pRoom) const {
+     ZBaseGeom *CheckGeoms[512];
+@@ -1193,7 +1206,7 @@
+     for (a = 0; a != pRoom->m_lNrNeighborRooms; a++) {
+         lNrGeoms += pNeighborRooms[a].m_lNrGeomsInExit;
+     }
+-    if (lNrGeoms > 2048) {
++    if (lNrGeoms > MAX_ROOM_GEOMS) {
+         ZDebugBreak();
+     }
+     pCheckGeoms = CheckGeoms;
+@@ -1227,7 +1240,7 @@
+             }
+         }
+     }
+-    ZBaseGeom *LightBaseGeoms[2048];
++    ZBaseGeom *LightBaseGeoms[MAX_ROOM_GEOMS];
+     uint32 lNrNotLightBaseGeoms;
+     uint32 lNrLightBaseGeoms = 0;
+     lNrNotLightBaseGeoms = 0;
+@@ -1235,13 +1248,13 @@
+         ZBaseGeom *pBaseGeom = pBaseGeoms[a];
+         if (IsGeomType<ZLIGHT>(pBaseGeom)) {
+             LightBaseGeoms[lNrLightBaseGeoms++] = pBaseGeom;
+-        } else {
++        } else if (a < lMovingCount || !NeverDrawn(pBaseGeom)) {
+             pBaseGeoms[lNrNotLightBaseGeoms++] = pBaseGeom;
+         }
+     }
+     memcpy(pBaseGeoms + lNrNotLightBaseGeoms, LightBaseGeoms, lNrLightBaseGeoms * sizeof(ZBaseGeom *));
+     *pNrLightGeoms = lNrLightBaseGeoms;
+-    *pNrGeoms = lCount;
++    *pNrGeoms = lNrNotLightBaseGeoms + lNrLightBaseGeoms;
+     *pNrMovingGeoms = lMovingCount;
+ }
+ 
+@@ -1255,7 +1268,7 @@
+     pRoomDrawEntry->m_pBoundArray = 0;
+     pRoomDrawEntry->m_lRoomControl &= ~ZRoomDrawEntry::ROOMCONTROL_REALLOC;
+     pRoom->GetRootTM(pRoomDrawEntry->m_RootMatrix.m0[0], pRoomDrawEntry->m_RootMatrix.p0);
+-    ZBaseGeom *BaseGeoms[2048];
++    ZBaseGeom *BaseGeoms[MAX_ROOM_GEOMS];
+     uint32 lNrGeoms;
+     uint32 lNrMovingGeoms;
+     uint32 lNrLightGeoms;
+@@ -2313,9 +2326,10 @@
  }
  
  enum EShadowScratchpad {
 -    SPR_SHADOW_LIST = 0x70000000,
      SHADOW_LIST_BUFFER_SIZE = 0x1000
  };
- 
-+unsigned char *const SPR_SHADOW_LIST = g_Scratchpad;
 +
++unsigned char *const SPR_SHADOW_LIST = g_Scratchpad;
+ 
  enum {
      UNINITIALIZED_MEMORY_FILL = 0xcccccccc
- };
 --- a/engine/drawing/old/zolddrawbase.h
 +++ b/engine/drawing/old/zolddrawbase.h
 @@ -455,6 +455,7 @@
@@ -99,6 +204,15 @@
      virtual void RemoveMark(uintptr lHandle);
      virtual void ModifyMark(uintptr lHandle, float fOpacity);
      virtual void SetMarkCallBack(uintptr lHandle, void (*CallBackDecal)(ZDecalCallBack *, void *, uint32), void *pCallBackData, uint32 lCallBackValue);
+@@ -584,7 +585,7 @@
+     ZOldDrawArrayBase<ZMatrix> *m_pMatrices; // 0x2d8
+     ZOldDrawArrayBlocks<ZArrayBlock> m_Allocator; // 0x2dc
+     ZOldDrawBaseAllocator m_GlobalAllocator; // 0x2fc
+-    ZOldDrawGarbage<ZOldDrawResource, 8192> m_Garbage; // 0x30c
++    ZOldDrawGarbage<ZOldDrawResource, 32768> m_Garbage; // 0x30c
+     ZGeomDrawEntry m_DefaultGeomDrawEntry; // 0x8320
+     ZAllocIndex m_AllocIndex; // 0x8380
+     ZGeometryDecal m_GeometryDecal; // 0x8394
 --- a/engine/drawing/old/zoldgeometrydecal.cpp
 +++ b/engine/drawing/old/zoldgeometrydecal.cpp
 @@ -1,4 +1,5 @@
@@ -211,6 +325,78 @@
      uint32 m_lTotalDrawBaseAlloc;
  };
  
+--- a/engine/drawing/old/zoldviewbase.cpp
++++ b/engine/drawing/old/zoldviewbase.cpp
+@@ -221,6 +221,32 @@
+     }
+ }
+ 
++// A list of draw ids no longer fits into one of the 4096 byte blocks the other
++// entries share (DRAW_ID_INDEX_MASK). Each has its own memory.
++template <class T> class ZOldDrawIdListArray : public ZOldDrawArrayBase<T> {
++public:
++    explicit ZOldDrawIdListArray(uint8 lArrayIndex) { m_lArrayIndex = lArrayIndex; }
++    virtual uint32 EntrySize() const { return sizeof(T); }
++    virtual T *Add() {
++        void *pMemory = operator new(sizeof(T));
++        this->m_lCount++;
++        return znew_placement<T>(pMemory);
++    }
++    virtual void Remove(T *pEntry) {
++        this->m_lCount--;
++        pEntry->~T();
++        operator delete(pEntry);
++    }
++    virtual uint8 GetEntryArrayIndex(T *) { return m_lArrayIndex; }
++    // Entries go one by one. Cleanup stops when any is left.
++    virtual void Clear() {}
++    virtual uint32 AllocatedSize() { return this->m_lCount * sizeof(T); }
++    virtual uint32 CountNrBlocks() { return this->m_lCount; }
++
++private:
++    uint8 m_lArrayIndex;
++};
++
+ // 0x00279980: ZOldViewBase::CreateTables (732 bytes)
+ void ZOldViewBase::CreateTables() {
+     uint8 lArrayIndex = m_lViewNumber + 1;
+@@ -249,13 +275,13 @@
+         m_pTextures = new ZOldDrawArray<ZTextureViewEntry, ZTextureViewEntry, ZArrayBlock>(lArrayIndex, &m_pDrawBase->m_Allocator);
+     }
+     if (!m_pMirrors) {
+-        m_pMirrors = new ZOldDrawArray<ZOldDrawIdListMirror, ZOldDrawIdListMirror, ZArrayBlock>(lArrayIndex, &m_pDrawBase->m_Allocator);
++        m_pMirrors = new ZOldDrawIdListArray<ZOldDrawIdListMirror>(lArrayIndex);
+     }
+     if (!m_pGroupMirrors) {
+-        m_pGroupMirrors = new ZOldDrawArray<ZOldDrawIdListMirrorGroup, ZOldDrawIdListMirrorGroup, ZArrayBlock>(lArrayIndex, &m_pDrawBase->m_Allocator);
++        m_pGroupMirrors = new ZOldDrawIdListArray<ZOldDrawIdListMirrorGroup>(lArrayIndex);
+     }
+     if (!m_pDrawIdLists) {
+-        m_pDrawIdLists = new ZOldDrawArray<ZOldDrawIdList, ZOldDrawIdList, ZArrayBlock>(lArrayIndex, &m_pDrawBase->m_Allocator);
++        m_pDrawIdLists = new ZOldDrawIdListArray<ZOldDrawIdList>(lArrayIndex);
+     }
+ }
+ 
+@@ -849,7 +875,7 @@
+     m_Lights.Clear();
+     m_ActiveBoneGeoms.Clear();
+     m_UpdateViewDrawEntries.Clear();
+-    for (a = 0; a != 4096; a++) {
++    for (a = 0; a != DRAW_ID_INDEX_MASK + 1; a++) {
+         if (m_pDrawIdToPointer[a]) {
+             ZDebugBreak();
+         }
+--- a/engine/drawing/old/zoldviewbase.h
++++ b/engine/drawing/old/zoldviewbase.h
+@@ -13,7 +13,7 @@
+ #include "engine/drawing/renderviewbase.h"
+ 
+ enum {
+-    DRAW_ID_INDEX_MASK = 0xfff
++    DRAW_ID_INDEX_MASK = 0x3fff // 0xfff in the game: large levels draw more at once
+ };
+ class ZRoomDrawEntry;
+ class ZCameraSpace;
 --- a/engine/drawing/renderbase.cpp
 +++ b/engine/drawing/renderbase.cpp
 @@ -843,14 +843,14 @@
@@ -539,12 +725,13 @@
  class ZRenderMaterialBuffer;
  class ZPrimControlBase;
  struct SBoneDefinition;
-@@ -323,7 +329,8 @@
+@@ -323,7 +329,9 @@
  extern uint32 g_lPrimHandleToPointerFreeBack;
  extern uint32 g_lPrimToFreeCount;
  extern uint32 g_lPrimToFreeList[256];
 -extern SPrims *g_apPrimHandleToPointerTable[0xa000];
-+enum { PRIM_HANDLE_COUNT = 0x10000 };
++// The game has 0x10000. A large modded level needs more.
++enum { PRIM_HANDLE_COUNT = 0x40000 };
 +extern SPrims *g_apPrimHandleToPointerTable[PRIM_HANDLE_COUNT];
  
  static inline const SPrims *ResolvePrim(uint32 lPrim) {

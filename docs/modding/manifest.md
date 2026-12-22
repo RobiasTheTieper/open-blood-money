@@ -79,7 +79,7 @@ obm.on("frame", function()
 end)
 ```
 
-For [standalone worlds](levels/packages.md), supply `id`, `title`, `world` (a GLB path) and `mission` (a Lua path) in each `levels` entry. `briefing` is optional. Paths are relative to the owning mod. Enabling or disabling a mod adds or removes all its levels together.
+For [standalone worlds](levels/packages.md), supply `id`, `title`, `world` (a GLB path) and `mission` (a Lua path) in each `levels` entry. `briefing` and `picture` are optional. Paths are relative to the owning mod. Enabling or disabling a mod adds or removes all its levels together.
 
 The following fields describe older scene remixes. Keep `base_scene`, `scene_code`, `mission_slot` and `recipe` out of standalone entries.
 
@@ -89,6 +89,7 @@ The following fields describe older scene remixes. Keep `base_scene`, `scene_cod
 | `title` | Name in **Quick Play** |
 | `base_scene` | Scene to load, such as `"M05/M05_Main"`. Its mission folder picks the campaign slot (and so the loadout) from the game's level table, so `M02/...` uses the slot of You Better Watch Out...; a scene outside the campaign's folders uses the M05 slot. |
 | `briefing` | Text in **Quick Play** and in `obm.level.info()` |
+| `picture` | A PNG in the mod, up to 4096 pixels a side, for the level's card in **Quick Play**. A standalone world also shows it behind the bar while it loads |
 | `mission` | A Lua file in the mod, such as `"levels/my_level/mission.lua"`: the level's mission, which runs only while the level's scene is loaded (see [Level missions](lua.md#level-missions)) |
 | `scene_code` | 1 to 5 upper-case letters or digits: the level's own row in the game's level table and its scene folder (`SCENES/<code>/`), so the level gets scene names of its own ([Front-end scenes](levels/front-end-scenes.md)) |
 | `mission_slot` | The campaign slot the level plays in, such as `"M01"`: its loadout, statistics and progress. By default the slot comes from `base_scene`'s mission folder; a level with a `scene_code` usually needs it, since the code hides that folder |

@@ -10,6 +10,7 @@
 #include "hitman3/background/hitmanguide.h"
 #include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
 #include "engine/eventsbase/action.h"
+#include "engine/eventsbase/checkvisible.h"
 #include "engine/system/sysinterface.h"
 #include "hitman3/hitman3/_sdl/launchersdl.h"
 #include "engine/enginedata/eventbuffer.h"
@@ -257,7 +258,32 @@ static int LuaWorldActor(lua_State *L)
     return 1;
 }
 
-static int LuaWorldSetActorRole(lua_State *L)
+// Hides a body for good, with the bookkeeping of the game's own containers
+// (CBodyContainer::AddBody).
+int LuaWorldStowBody(lua_State *L)
+{
+    ZGEOM *pGeom = ModRefToGeom(static_cast<REF>(luaL_checkinteger(L, 1)));
+    ZHM3Actor *pActor = pGeom && IsGeomType<ZHM3Actor>(pGeom) ? static_cast<ZHM3Actor *>(pGeom) : 0;
+    if (!pActor || pActor->GetActorState() == ZActor::ACTORSTATE_AWAKE) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    pActor->DisableDrag(false);
+    pActor->DisablePickupClothes();
+    pActor->Hide(true);
+    if (ZCheckVisible::m_pCheckVisible)
+        ZCheckVisible::m_pCheckVisible->RemoveSeeableActor(pActor);
+    if (!pActor->flags2.bits.m_bInContainer) {
+        pActor->flags2.bits.m_bInContainer = true;
+        ZHM3GameData *pGame = HM3Game();
+        if (pGame && pGame->GetLevelControl() && pActor->IsDead() && pActor->m_eCharacterType != eCharacterType_OptionalTarget && pActor->m_eCharacterType != eCharacterType_Target)
+            ZHM3LevelControl::m_stats.lBodiesHidden++;
+    }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int LuaWorldSetActorRole(lua_State *L)
 {
     REF rActor = static_cast<REF>(luaL_checkinteger(L, 1));
     const char *pszRole = luaL_checkstring(L, 2);
@@ -1564,13 +1590,14 @@ static int LuaAiClearPatrol(lua_State *L)
 
 static int LuaDialogueSay(lua_State *L)
 {
-    const char *pszSpeaker = luaL_checkstring(L, 1);
+    luaL_checkstring(L, 1);
     const char *pszText = luaL_checkstring(L, 2);
     const char *pszWav = luaL_optstring(L, 3, "");
     float fDur = static_cast<float>(ModOptFinite(L, 4, 4.5));
-    SDL_strlcpy(g_ModLua.szDialogSpeaker, pszSpeaker, sizeof(g_ModLua.szDialogSpeaker));
-    SDL_strlcpy(g_ModLua.szDialogText, pszText, sizeof(g_ModLua.szDialogText));
-    g_ModLua.fDialogTimer = fDur > 0.2f ? fDur : 3.0f;
+    // The game's own subtitle line, which has the words alone and follows its Subtitles option.
+    ZHM3GameData *pGame = HM3Game();
+    if (ZOSD *pOsd = pGame ? pGame->GetOSD() : 0)
+        pOsd->SetSubtitle(pszText, fDur > 0.2f ? fDur : 3.0f);
     if (pszWav && pszWav[0]) {
         size_t lSz = 0;
         void *pData = ModVfsReadFile(pszWav, &lSz);

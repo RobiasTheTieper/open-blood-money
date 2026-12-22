@@ -37,7 +37,7 @@ Declare up to eight levels in the mod's `mod.json`. File paths use forward slash
 
 Each entry needs a unique `id` within the mod, a `title`, a `world` and a `mission`. The two levels above share a model. Only the selected script runs. Use `obm.level.info()` to read the active level's metadata and `obm.level.load_json(path)` to read additional JSON from its mod. Read [mission scripts](mission-script.md) for events, objectives and callbacks.
 
-The `briefing` here is the text on the launcher's card. The mission script can open with [briefing pages](mission-script.md#briefing-and-results) and close with a newspaper.
+The `briefing` here is the text on the launcher's card. `"picture": "images/cover.png"` puts a PNG from the mod on the card instead, and behind the bar while the level loads. Both crop it to fit, so use a wide picture (1920 × 1080) with its subject in the middle. The mission script can open with [briefing pages](mission-script.md#briefing-and-results) and close with a newspaper.
 
 Here is a minimal mission for a world with `actor_Director` and `object_Exit`.
 
@@ -59,9 +59,24 @@ The [Blender lighting tools](blender-addon.md#bake-lighting-in-a-custom-level) s
 
 Use [Export Mod in Blender](blender-addon.md) or another glTF 2.0 editor. Use metres, Y up, one embedded binary buffer and triangle meshes. The runtime reads node transforms, float positions and UVs, optional unsigned indices, base colours, embedded PNG base colour textures and point lights. Use short, unique marker names with letters, digits and underscores.
 
-The standard exporter targets a 192 MiB GLB. [High-detail surfaces](blender-addon.md#high-detail-surfaces) allow a 512 MiB GLB, 512 MiB of decoded surface textures and 4,000,000 triangles including collision and navigation. Three room vertices count as one triangle. Shared images are decoded once for indexed surfaces. Mipmaps, staging data and GPU buffers require additional memory. Collision and legacy geometry still use the standard triangle budget and primitive handles.
+The standard exporter targets a 192 MiB GLB. [High-detail surfaces](blender-addon.md#high-detail-surfaces) allow a 512 MiB GLB, 1,024 MiB of decoded surface textures (four bytes per pixel, each image once) and 4,000,000 triangles including collision and navigation. Older ports stop at 512 MiB of textures. Three room vertices count as one triangle. On a PC the game compresses these textures the first time it loads the level, to about a third of their decoded size with mipmaps. GI lightmaps and images whose width or height is not a multiple of four stay uncompressed, so use sizes such as 2048 or 1536. Phones keep every image uncompressed, and draw the largest at half size when a level has more than 512 MiB. Staging data and GPU buffers require additional memory. Collision and legacy geometry still use the standard triangle budget and primitive handles.
 
 For a high-detail GLB set root `extras.obm_surfaces` to `1` and set `extras.obm_surface` to `true` on each participating mesh node. Provide float `NORMAL` and `POSITION` streams. Use `TEXCOORD_0` for base colour, tangent normals and metallic-roughness textures. The renderer uses glTF roughness (green), metallic (blue), clear-coat factors and vertex lighting. Optional material `extras.obm_height` gives the relief depth in metres derived from the base colour. Use opaque materials and the same image for base colour and emission. Disable collision with `extras.collide = false` on decorative meshes. A separate `col_` node can carry the matching `obm_mover` ID for a moving collider.
+
+A surface node can take its light from a lightmap instead of `COLOR_0`. Set `extras.obm_lightmap` to `{"index": texture, "texCoord": 1}`. The PNG stores the light as `sqrt(light / 4)`, for linear values from 0 to 4.
+
+Root `extras.obm_probes` holds up to 512 pictures of what rooms reflect, in metres and world space:
+
+```json
+"obm_probes": [
+  {"index": 7, "centre": [5, 1.6, -4], "box": [[0, 0, -8], [10, 4.5, 0]]},
+  {"index": 8, "centre": [-2, 1.6, -9.7]}
+]
+```
+
+`index` is a glTF texture, `centre` the viewpoint and `box` the lowest and highest corner of the `room_` volume that it belongs to. One without a `box` serves everything outside the rooms. Surfaces that face a room without a picture, and ports from before this feature, use the plain model of sky and ground.
+
+A picture for a size of N, a power of two from 64 to 1024, is an RGBA PNG of 1.5 N × N pixels. The left N × N pixels show the surroundings for a roughness of 0.12. The right column holds copies of N/2, N/4 and so on down to 16 pixels below each other, blurred for evenly spaced roughness up to 0.75. Each of them is an octahedral map: scale a direction so that `|x| + |y| + |z| = 1`, replace `(x, z)` by `((1 - |z|) sign x, (1 - |x|) sign z)` where `y` is negative, and look at `0.5 + 15/32 (x, z)` of the width and height from the top left. The border repeats the texels across the nearest edge. A pixel stands for the light `(64 - 60 alpha) colour²`, which is the lightmap's encoding at full alpha.
 
 **Standard surfaces**
 
@@ -77,7 +92,7 @@ Standalone worlds have a combined budget of 1,800,000 triangle corners and room 
 | `portal_*` | A mesh across an opening between two rooms that the loader cannot find by itself. |
 | `map_Ground Floor` | An empty node at the height of a floor. See [Pause map](#sky-and-pause-map). |
 | `actor_Director` | NPC spawn. Set `extras.type` to `worker`, `guard_hallway`, `guard_patrol`, `target_don`, `target_son` or `target_agent`. |
-| `object_Door_<id>` | Fixed handle at the foot of the opening. Use the same 32 hexadecimal digits as the mesh's `extras.obm_mover`. In `extras.door`, give `width` and `height` in centimetres and `angle` in degrees. For swinging doors, set `hinge` to `LEFT`, `RIGHT` or `DOUBLE` and use `obm.world.bind_hinged_door`. Omit `hinge` for `obm.world.bind_sliding_door`. |
+| `object_Door_<id>` | Fixed handle at the foot of the opening. Use the same 32 hexadecimal digits as the mesh's `extras.obm_mover`. In `extras.door`, give `width` and `height` in centimetres and `angle` in degrees. For swinging doors, set `hinge` to `LEFT`, `RIGHT` or `DOUBLE` and use `obm.world.bind_hinged_door`, whose last argument can keep the door to one side. Omit `hinge` for `obm.world.bind_sliding_door`. |
 | `object_Exit`, `object_Exit_<name>` | An exit. 47 can use it from just under 2 m away once the mission shows it. Its marker is on the map from the start. Using Escape sends `WorldExit`. A level can have several: name them all in the mission's `exit.objects`. |
 | `object_AlarmSpeaker` | A named position for Lua. Other `object_*` names work too. |
 
@@ -109,6 +124,7 @@ Materials with alpha mode `BLEND` are see-through and `MASK` cuts holes. People 
 | `collide = false` | No collision, as with `nocol_`. |
 | `sight` | `true` blocks sight and `false` does not, against what the material suggests: frosted glass, railings modelled as a solid sheet. |
 | `shots = false` | Shots and thrown things pass. For an invisible barrier that only keeps people in. |
+| `railing = true` | 47 can push people over it and throw a body over it. For a solid railing of 0.7 to 1.05 m that has at least 2 m of air behind it. |
 | `breakable = true` | A flat object, such as a window or a skylight, that shots, blasts and falling bodies break into pieces. Give each pane a node of its own. `obm.scripts.send(ref, "Activate")` breaks it from Lua. |
 | `obm_mover` | 32 hexadecimal digits that a script uses to move the mesh, and its collision with it. Doors and lift cabs use this. |
 | `obm_travel` | How far a mover goes up from where it is modelled, in metres. A lift cab needs it for the floors it reaches. |
@@ -117,7 +133,7 @@ Materials with alpha mode `BLEND` are see-through and `MASK` cuts holes. People 
 
 The level gets a sky dome in the colours of root `extras.obm_sky`: `zenith`, `horizon` and `ground`, each `[r, g, b]` from 0 to 1 as on the screen. `false` leaves it out, for a level with a sky of its own.
 
-The pause map and the minimap are drawn from the scenery: walls cut 1.6 m above each floor, the floors and the furniture on them. Floors are found from the rooms and called Ground Floor, First Floor, Basement and so on. An empty node named `map_` and a title, at a floor's height, names a page. With one such node you name them all, up to 8. Root `extras.obm_map = false` leaves the map empty.
+The pause map and the minimap are drawn from the scenery: walls cut 1.6 m above each floor, the floors and the furniture on them. Floors are found from the rooms and called Ground Floor, First Floor, Basement and so on. An empty node named `map_` and a title, at a floor's height, names a page. The map opens fitted to the building, and shows the names of the rooms on that floor. With one such node you name them all, up to 8. Root `extras.obm_map = false` leaves the map empty.
 
 ## Limits
 
@@ -125,7 +141,7 @@ The pause map and the minimap are drawn from the scenery: walls cut 1.6 m above 
 | --- | --- |
 | Triangles, standard surfaces with collision and navigation | 600,000 |
 | Triangles of high-detail surfaces | 4,000,000 |
-| Mesh batches in a room (one for each material and 16 m block) | 2,000 |
+| Mesh batches in a room (one for each material and 16 m block, 64 m for collision) | 4,000 |
 | Room and area volumes | 256 |
 | Rooms that one room opens into | 63 |
 | Point lights | 4,096 in the GLB, 16 lit from Lua at a time |

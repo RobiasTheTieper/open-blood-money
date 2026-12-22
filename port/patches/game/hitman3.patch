@@ -448,6 +448,26 @@
      int GetElementByPointer(ZBloodTrail *pObject);
      int GetTrailByPointer(ZBloodTrail *pObject);
      ZBloodTrail *GetNextElementInTrail();
+--- a/hitman3/camera/hm3overlaycameraclass.cpp
++++ b/hitman3/camera/hm3overlaycameraclass.cpp
+@@ -52,7 +52,7 @@
+ 
+ // 0x00308660: ZHM3OverlayCameraClass::GetKeyhole (12 bytes)
+ void ZHM3OverlayCameraClass::GetKeyhole(REF &ref) {
+-    ZDebugBreak();
++    ref = m_pKeyholeOverlay ? m_pKeyholeOverlay->GetRef() : 0;
+ }
+ 
+ // 0x0030866c: ZHM3OverlayCameraClass::GetEventCameraOverlay (12 bytes)
+@@ -62,7 +62,7 @@
+ 
+ // 0x00308678: ZHM3OverlayCameraClass::GetCloset (12 bytes)
+ void ZHM3OverlayCameraClass::GetCloset(REF &rRef) {
+-    ZDebugBreak();
++    rRef = m_pClosetOverlay ? m_pClosetOverlay->GetRef() : 0;
+ }
+ 
+ // 0x00308684: ZHM3OverlayCameraClass::SetSniper (52 bytes)
 --- a/hitman3/characters/hm3actor.cpp
 +++ b/hitman3/characters/hm3actor.cpp
 @@ -1,4 +1,8 @@

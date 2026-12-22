@@ -155,6 +155,26 @@ int Rooms::beside(const Vec &p) const
     return room;
 }
 
+// The room in front of a surface, or 0. Walls face a room across the gap round
+// its volume, and the threshold of a doorway belongs to the closer room.
+int Rooms::before(const Vec &p, const Vec &normal) const
+{
+    int room = at(p + normal * NEAR);
+    if (room || !index || !inside(index->box, p))
+        return room;
+    double best = GAP + SLACK;
+    for (int id : index->tile(p).rooms)
+        for (auto &b : list[id].boxes) {
+            Vec d = closest(b, p) - p;
+            double far = length(d), toward = dot(normal, d);
+            if (far < best && (toward > .7 * far || (toward >= -.5 * far && far < GAP / 2))) {
+                best = far;
+                room = id;
+            }
+        }
+    return room;
+}
+
 void Rooms::arrange()
 {
     if (list.size() < 2)

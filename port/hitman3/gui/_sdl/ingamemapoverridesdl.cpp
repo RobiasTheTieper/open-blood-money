@@ -393,12 +393,22 @@ void CIngameMap::FrameUpdate()
 }
 
 // Port copy of CIngameMap::UpdateMapPosition (src/hitman3/gui/ingamemap.cpp, 0x003aac40).
-// Only the map's sounds differ with pc_tuning (docs/guide/enhancements.md#pc-version-tuning).
+// The map's sounds differ with pc_tuning (docs/guide/enhancements.md#pc-version-tuning),
+// and so does the opening scale of a standalone level's map.
 void CIngameMap::UpdateMapPosition(float fx, float fy, float fScale, bool bResetMouse)
 {
     ZCAMERA *pCam = static_cast<ZCAMERA *>(ZGEOM::RefToPtr(m_rMapCamera));
     ZCAMERA *pIconCam = static_cast<ZCAMERA *>(ZGEOM::RefToPtr(m_rIconCamera));
     ZCAMERA *pRefCam = static_cast<ZCAMERA *>(ZGEOM::RefToPtr(m_rReferenceCamera));
+    // Port: OnWindowOpen opens every map at this scale, too far from the pages of
+    // a small standalone level. SetCurrentMap's fits the page.
+    if (bResetMouse && fScale == 10000.0f && ModWorldActive() && m_pCurrentMap) {
+        V3 vSize;
+        ZGEOM *pPage = ZGEOM::RefToPtr(m_pCurrentMap->rMapGroup);
+        pPage->GetSize(vSize);
+        pPage->GetRootVect(vSize);
+        fScale = SDL_min(fScale, 2.0f * vlen(vSize));
+    }
     if (!m_bShowingLegend) {
         if (fx < m_vZoomPanMin[0])
             fx = m_vZoomPanMin[0];
@@ -545,6 +555,36 @@ static bool s_abModTextAtPoint[32];
 static REF s_arModTextGeom[32];
 static float s_avModTextPoint[32][3];
 
+OBM_PRIVATE_MEMBER(MapGroupsTag, CIngameMap, REFTAB, m_rtGroups);
+
+// The highest page of a standalone level's map that lies below a height. The
+// loader puts a page's height into its name (Builder::maps, worldreader.cpp).
+static SMapGroup *WorldStorey(REFTAB &groups, float y)
+{
+    SMapGroup *found = 0, *lowest = 0;
+    float best = 0.0f, bottom = 0.0f;
+    RefRun run;
+    groups.RunInitNxtRef(&run);
+    for (REF *ref = groups.RunNxtRefPtr(&run); ref; ref = groups.RunNxtRefPtr(&run)) {
+        SMapGroup *group = reinterpret_cast<SMapGroup *>(ref);
+        const ZGEOM *page = ZGEOM::RefToPtr(group->rMapGroup);
+        const char *name = page ? BaseGeomName(page->m_pBaseGeom) : 0;
+        if (!name || SDL_strncmp(name, "Map_", 4))
+            continue;
+        const float height = static_cast<float>(SDL_atoi(name + 4));
+        if (!lowest || height < bottom) {
+            lowest = group;
+            bottom = height;
+        }
+        // Someone a metre below a floor is on the stairs to it.
+        if (y >= height - 100.0f && (!found || height > best)) {
+            found = group;
+            best = height;
+        }
+    }
+    return found ? found : lowest;
+}
+
 static void AddModMapEntries(CIngameMap *pMap, CMapIconDraw *pDraw, SMapGroup *pCurrentMap, const SMapText *pStyle,
     ZIntHash<CMapIconDraw::SMatPos> &CachedPositions)
 {
@@ -560,7 +600,9 @@ static void AddModMapEntries(CIngameMap *pMap, CMapIconDraw *pDraw, SMapGroup *p
         SIconBase Base;
         Base.rGeomObj = Entry.rGeom;
         Base.bVisible = true;
-        if (!(pMap->*OBM_PRIVATE(MapIsIconVisibleTag))(&Base, pCurrentMap))
+        // A point belongs to the storey at its own height, not at its room's.
+        const SMapGroup *pStorey = Entry.bHasPos && ModWorldActive() ? WorldStorey(pMap->*OBM_PRIVATE(MapGroupsTag), Entry.vPos[1]) : 0;
+        if (pStorey ? pStorey != pCurrentMap : !(pMap->*OBM_PRIVATE(MapIsIconVisibleTag))(&Base, pCurrentMap))
             continue;
         if (!Entry.bLabel) {
             if (pDraw->m_Icons.Count() >= 256)
@@ -651,37 +693,6 @@ void CIngameMap::UpdateIconPositions(float fScale)
     AddModMapEntries(this, m_pDraw, pCurrentMap, pStyle, CachedPositions);
 }
 
-// The highest page of a standalone level's map that lies below the object. The
-// loader puts a page's height into its name (Builder::maps, worldreader.cpp).
-static SMapGroup *WorldStorey(REFTAB &groups, const ZGEOM *object)
-{
-    V3 pos;
-    vreset(pos);
-    object->GetRootPoint(pos);
-    SMapGroup *found = 0, *lowest = 0;
-    float best = 0.0f, bottom = 0.0f;
-    RefRun run;
-    groups.RunInitNxtRef(&run);
-    for (REF *ref = groups.RunNxtRefPtr(&run); ref; ref = groups.RunNxtRefPtr(&run)) {
-        SMapGroup *group = reinterpret_cast<SMapGroup *>(ref);
-        const ZGEOM *page = ZGEOM::RefToPtr(group->rMapGroup);
-        const char *name = page ? BaseGeomName(page->m_pBaseGeom) : 0;
-        if (!name || SDL_strncmp(name, "Map_", 4))
-            continue;
-        const float height = static_cast<float>(SDL_atoi(name + 4));
-        if (!lowest || height < bottom) {
-            lowest = group;
-            bottom = height;
-        }
-        // Someone a metre below a floor is on the stairs to it.
-        if (pos[1] >= height - 100.0f && (!found || height > best)) {
-            found = group;
-            best = height;
-        }
-    }
-    return found ? found : lowest;
-}
-
 // Port copy of 0x003abc78: CIngameMap::FindMapGroup (764 bytes) (src/hitman3/gui/ingamemap.cpp)
 SMapGroup *CIngameMap::FindMapGroup(ZGEOM *pObject)
 {
@@ -713,12 +724,12 @@ SMapGroup *CIngameMap::FindMapGroup(ZGEOM *pObject)
         }
         pRoom = pRoom->Parent();
     }
-    // Port: the pages of a standalone level lie one above the other.
-    if (SMapGroup *pStorey = ModWorldActive() && !MapLegendSample(this, pObject) ? WorldStorey(m_rtGroups, pObject) : 0)
-        return pStorey;
     V3 vObject;
     vreset(vObject);
     pObject->GetRootPoint(vObject);
+    // Port: the pages of a standalone level lie one above the other.
+    if (SMapGroup *pStorey = ModWorldActive() && !MapLegendSample(this, pObject) ? WorldStorey(m_rtGroups, vObject[1]) : 0)
+        return pStorey;
     RefRun RRun;
     if (&m_rtGroups) {
         (&m_rtGroups)->RunInitNxtRef(&RRun);

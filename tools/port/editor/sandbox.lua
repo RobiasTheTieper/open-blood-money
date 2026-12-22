@@ -5,6 +5,8 @@ local sbUsedDisguises = {}
 local sbDisabledDevices = {}
 local sbCamState = {}
 local sbContainerBodies = {}
+local sbStowedBodies = {}
+local sbStoring = false
 local sbHidingIn = nil
 local sbHidingPrev = nil
 local sbRecordedEvidence = false
@@ -62,6 +64,8 @@ local function sbReset()
     sbDisabledDevices = {}
     sbCamState = {}
     sbContainerBodies = {}
+    sbStowedBodies = {}
+    sbStoring = false
     sbHidingIn = nil
     sbHidingPrev = nil
     sbRecordedEvidence = false
@@ -86,18 +90,40 @@ local function sbHasItem(template)
     return false
 end
 
-local function sbFindNearestBody(x, y, z, maxDist)
-    local best, bestD2 = nil, maxDist * maxDist
-    for _, actor in ipairs(obm.world.actors()) do
-        if actor.dead or actor.sedated then
-            local dx, dy, dz = actor.x - x, actor.y - y, actor.z - z
-            local d2 = dx * dx + dy * dy + dz * dz
-            if d2 < bestD2 then
-                best, bestD2 = actor, d2
-            end
+-- Where 47 stands to heave a body into each kind of container. A closet has no such move.
+local sbThrowReach = {Crate = 95, Dumpster = 105, Freezer = 95}
+
+-- 47 puts the body he drags into a container. Nobody finds it there.
+local function sbStoreBody(c, player)
+    local reach = sbThrowReach[c.style]
+    if reach then
+        local dx, dz = player.x - c.x, player.z - c.z
+        local far = math.sqrt(dx * dx + dz * dz)
+        if far > 1 then
+            obm.world.set_pos(player.ref, c.x + dx / far * reach, player.y, c.z + dz / far * reach)
+            obm.world.set_yaw(player.ref, math.deg(math.atan(-dx, -dz)))
         end
     end
-    return best
+    local body = obm.player.throw_body()
+    if not body then return end
+    sbStoring = true
+    sbContainerBodies[c.id] = (sbContainerBodies[c.id] or 0) + 1
+    local function stored()
+        sbStoring = false
+        obm.world.stow_body(body)
+        sbStowedBodies[#sbStowedBodies + 1] = body
+        obm.mission.say("Body hidden in " .. c.name, "info")
+        obm.log("editor_event hide_body " .. c.id .. " " .. math.floor(sbElapsed * 1000))
+    end
+    if reach then
+        obm.task.run(function()
+            obm.task.wait(0.3)        -- the move starts in the next frame
+            obm.task.wait_until(function() return not (obm.player.state() or {}).busy end, 8)
+            stored()
+        end)
+    else
+        stored()
+    end
 end
 
 local function sbFindDoorRef(nameOrPath)
@@ -263,7 +289,9 @@ local function sbOfferNearest(player)
         end
     end
 
-    if sbHidingIn then
+    if (obm.player.state() or {}).hiding then
+        -- The game offers the way out of its closet.
+    elseif sbHidingIn then
         local c = sbHidingIn
         if math.abs(player.y-c.y)>15 or (player.x-c.x)^2+(player.z-c.z)^2 > 25^2 then
             obm.world.set_pos(player.ref, c.x, c.y+8, c.z)
@@ -297,24 +325,26 @@ local function sbOfferNearest(player)
         end
 
         -- 2. Body Containers & Hiding Spots
+        local dragging = (obm.player.state() or {}).dragging
         for _, c in ipairs(editorSandbox.containers or {}) do
             local stored = sbContainerBodies[c.id] or 0
             -- Standalone worlds already contain the exported container mesh.
             if not editorSandbox.nativeInteractions and obm.draw3d and obm.draw3d.box then
                 obm.draw3d.box(c.x, c.y + 55, c.z, 65, 55, 42, 0x14b8a6, 0.25, false)
             end
-            local body = stored < (c.capacity or 2) and sbFindNearestBody(c.x, c.y, c.z, 260) or nil
-            if body then
+            if sbStoring then
+                -- He is at it.
+            elseif dragging and stored < (c.capacity or 2) then
                 consider("hidebody." .. c.id, "Dump body in " .. c.name .. " (" .. stored .. "/" .. (c.capacity or 2) .. ")", c.x, c.y, c.z, function()
                     if not used(c, player, "store") then return end
-                    obm.world.set_pos(body.ref, c.x, c.y - 600, c.z)
-                    sbContainerBodies[c.id] = (sbContainerBodies[c.id] or 0) + 1
-                    obm.mission.say("Body hidden in " .. c.name, "info")
-                    obm.log("editor_event hide_body " .. c.id .. " " .. math.floor(sbElapsed * 1000))
+                    sbStoreBody(c, player)
                 end, 190)
-            elseif c.allowPlayerHide then
+            elseif c.allowPlayerHide and not dragging then
                 consider("hide47." .. c.id, "Hide in " .. c.name, c.x, c.y, c.z, function()
                     if not used(c, player, "hide") then return end
+                    -- The game's own closet, which also shows him the way out.
+                    local door = c.door and obm.world.ref("Panel_" .. c.door .. "_1")
+                    if door and door ~= 0 and obm.player.hide_in(door, c.x, c.y + 158, c.z, 180 - (c.yaw or 0)) then return end
                     sbHidingPrev = {x = player.x, y = player.y, z = player.z}
                     sbHidingIn = c
                     obm.world.set_pos(player.ref, c.x, c.y + 8, c.z)
@@ -593,7 +623,7 @@ local function sbKeep()
     if not sbActive or sbElapsed == 0 then return end
     local kept = {
         elapsed = sbElapsed, evidence = sbRecordedEvidence, ruleFailed = sbRuleFailed, cameras = {},
-        disguises = sbUsedDisguises, devices = sbDisabledDevices, bodies = sbContainerBodies,
+        disguises = sbUsedDisguises, devices = sbDisabledDevices, bodies = sbContainerBodies, stowed = sbStowedBodies,
         hiding = sbHidingIn and sbHidingIn.id, hidingFrom = sbHidingPrev,
         armed = sbArmedAccidents, triggered = sbTriggeredAccidents, floors = sbElevatorFloor,
         interactions = keepInteractions(), scripts = {},
@@ -610,6 +640,8 @@ local function sbResume(player)
     local kept = sbKept
     sbElapsed, sbRecordedEvidence, sbRuleFailed = kept.elapsed, kept.evidence, kept.ruleFailed
     sbUsedDisguises, sbDisabledDevices, sbContainerBodies = kept.disguises, kept.devices, kept.bodies
+    sbStowedBodies = kept.stowed or {}
+    for _, body in ipairs(sbStowedBodies) do obm.world.stow_body(body) end
     sbArmedAccidents, sbTriggeredAccidents, sbElevatorFloor = kept.armed, kept.triggered, kept.floors
     sbTrespassWarned = sbElapsed
     for id, st in pairs(kept.cameras) do

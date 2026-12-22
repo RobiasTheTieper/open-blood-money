@@ -392,10 +392,10 @@ static int LuaBoneLink(lua_State *L)
     if (ok && lua_isnoneornil(L, 4))
         parent->DetachBaseGeomFromBone(child, bone);
     else if (ok) {
-        float m[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }, p[3];
+        float p[3];
         for (int j = 0; j < 3; j++)
             p[j] = static_cast<float>(ModCheckFinite(L, 4 + j));
-        ok = parent->AttachBaseGeomToBone(child, bone, m, p);
+        ok = parent->AttachBaseGeomToBone(child, bone, 0, p);
     }
     lua_pushboolean(L, ok);
     return 1;

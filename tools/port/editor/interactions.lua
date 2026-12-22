@@ -64,7 +64,7 @@ local function resetInteractions()
         if editorSandbox.nativeInteractions and (p.hinge or not onUse[p.id]) then
             local ref = obm.world.ref("Door_" .. p.id)
             local bind = p.hinge and obm.world.bind_hinged_door or obm.world.bind_sliding_door
-            if ref and bind(ref, p.locked, p.opened, onUse[p.id] ~= nil) then
+            if ref and bind(ref, p.locked, p.opened, onUse[p.id] ~= nil, p.side) then
                 panels[p.id].door = ref
             else
                 obm.log("Cannot bind door " .. p.name)
@@ -186,7 +186,9 @@ local function updateInteractions(dt, player, floors)
             if opened ~= p.opened then p.timer, p.auto = d.delay, false end
             p.locked, p.opened = state.locked, opened
         end
-        if not p.locked then
+        -- A closed door that people open by themselves needs nobody looked up.
+        local closes = p.opened and (p.auto or d.delay > 0)
+        if not p.locked and (closes or not (state and state.npc_path)) then
             for _, actor in ipairs(obm.world.actors_near(d.x, d.y, d.z, 145)) do
                 local x,y,z = obm.world.get_pos(actor)
                 local ai = obm.ai.state(actor)

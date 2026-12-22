@@ -755,7 +755,7 @@ obm = {
   save = {keep = function() end, loading = function() return false end},
     on=function(k,f) if k=="frame" then frame=f end end,
     world={actors=function() return actors end},
-    player={get=function() return {x=0,y=0,z=0} end},
+    player={get=function() return {x=0,y=0,z=0} end, state=function() return {} end},
     scene={menu_open=function() return false end},
     mission={actor=function() return 2 end},
     ai={go_to=function(ref,x,y,z) assert(ref==2 and x==310 and y==0 and z==10) moved=true end}

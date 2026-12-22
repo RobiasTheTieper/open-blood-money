@@ -17,9 +17,11 @@
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/pczip.h"
 #include "engine/system/_sdl/sysinterfacesdl.h"
+#include "engine/system/_sdl/userfiles.h"
 #include "engine/drawing/_sdl/loadersequencesdl.h"
+#include "engine/mods/_sdl/modmanager.h"
 #include "engine/mods/_sdl/modworld.h"
-#include "engine/mods/_sdl/worldsurfaces.h"
+#include "engine/mods/_sdl/worldtextures.h"
 #include "engine/drawing/loader_sequence_player_base.h"
 #include "engine/drawing/_ps2/loader_sequence_player_ps2.h"
 #include "engine/drawing/old/_sdl/rendersdl.h"
@@ -38,6 +40,8 @@
 #include "engine/system/_sdl/pcdata/pcprims.h"
 #include "engine/system/_sdl/pcdata/pctexture.h"
 #include "engine/audio/soundengine/_sdl/roomeffectsdl.h"
+#include "hitman3/hitman3/_sdl/launcherartsdl.h"
+#include "hitman3/hitman3/_sdl/launchersdl.h"
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
 
@@ -365,6 +369,15 @@ static void WorldProgress(float progress)
     g_pSysInterface->WindowFirst->ProgressBar(progress, LOADER_BAR_COLOR, LOADER_BAR_COLOR);
 }
 
+// The level's own picture behind the bar, until Finish.
+static void ShowWorldPicture(ZRenderSDL *render)
+{
+    const SModLevelDef *level = ModManagerActiveCustomLevel();
+    SLauncherImage picture;
+    if (level && LevelPictureLoad(render->m_Gpu.pDevice, *level, &picture))
+        render->SetBackdrop(picture.pTexture, static_cast<float>(picture.lWidth) / static_cast<float>(picture.lHeight));
+}
+
 void LoaderDispatchSDL(void (*job)(void *), void *data)
 {
     if (!SDL_IsMainThread() || !s_worker.thread) {
@@ -391,6 +404,22 @@ void LoaderDispatchSDL(void (*job)(void *), void *data)
     GameHeapOwnerSDL(nullptr);
 }
 
+// OPENBLOOD_TEXTURE_DECODE=1 leaves the surfaces' images uncompressed, to
+// compare. So does the web, where one thread would take minutes over them.
+static void SetupWorldTextures(SDL_GPUDevice *device)
+{
+#if defined(SDL_PLATFORM_EMSCRIPTEN)
+    const bool compress = false;
+#else
+    const bool compress = !SDL_getenv("OPENBLOOD_TEXTURE_DECODE");
+#endif
+    char folder[USER_FILE_MAX_PATH] = "";
+    if (Settings().bTextureCache)
+        UserCachePath("texturecache", folder);
+    WorldTexturesSetup(compress && TextureCodecSupported(device, TEXTURE_CODEC_BC7),
+        compress && TextureCodecSupported(device, TEXTURE_CODEC_BC5), folder);
+}
+
 bool LoaderPrepareWorldSDL()
 {
     ZRenderSDL *render = static_cast<ZRenderSDL *>(g_pSysInterface->WindowFirst);
@@ -399,16 +428,19 @@ bool LoaderPrepareWorldSDL()
 
     // Standalone scenes have no Loader_Sequence.ZIP. Use the same native
     // progress bar as the engine, reserving the last part for AllocSequence.
+    ShowWorldPicture(render);
     WorldProgress(0.01f);
+    SetupWorldTextures(render->m_Gpu.pDevice);
     StartWorker(0);
     const bool ok = LoaderReadSDL(ModWorldPrepare);
     StopWorker();
-    if (!ok)
-        return false;
-    WorldProgress(WORLD_PREP_SHARE);
-    if (WorldSurfacesUpload(render->m_Gpu.pDevice))
-        return true;
-    ModWorldRelease();
+    if (ok) {
+        WorldProgress(WORLD_PREP_SHARE);
+        if (WorldSurfacesUpload(render->m_Gpu.pDevice))
+            return true;
+        ModWorldRelease();
+    }
+    render->SetBackdrop(0, 1.0f);
     return false;
 }
 
@@ -424,6 +456,9 @@ void ZLoader_Sequence_SDL::Start()
         return;
     StartWorker(this);
     if (ModWorldActive()) {
+        // A restart does not prepare the world again.
+        if (!pRender->m_pBackdrop)
+            ShowWorldPicture(pRender);
         m_fProgress = WORLD_PREP_SHARE;
         return;
     }
@@ -831,8 +866,15 @@ void ZLoader_Sequence_SDL::Refresh()
 void ZLoader_Sequence_SDL::Finish()
 {
     StopWorker();
-    if (ModWorldActive() && g_pSysInterface->WindowFirst)
+    if (ModWorldActive() && g_pSysInterface->WindowFirst) {
+        // Only a restart has surfaces left to upload here.
+        if (RenderDeviceSDL() && !WorldSurfacesUpload(RenderDeviceSDL())) {
+            LauncherRequestReturn();
+            g_pSysInterface->m_bQuit = true;
+        }
         WorldProgress(1.0f);
+        static_cast<ZRenderSDL *>(g_pSysInterface->WindowFirst)->SetBackdrop(0, 1.0f);
+    }
     if (!m_bSuccess)
         return;
     m_fProgress = 1.0f;

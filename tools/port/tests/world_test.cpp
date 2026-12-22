@@ -2,6 +2,7 @@
 #include "engine/mods/_sdl/worldsurfaces.h"
 #include "engine/drawing/old/_sdl/drawlistsdl.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
+#include "engine/drawing/old/_sdl/texturesdl.h"
 #include <cstdio>
 #include <cstdlib>
 #include <new>
@@ -38,14 +39,13 @@ bool DrawListAddMesh(SDrawListSDL *, const SDrawStateSDL *, SDL_GPUTexture *, ui
 void DrawListSetExtraTextures(SDrawListSDL *, uint32, SDL_GPUTexture *const *, const uint32 *) {
 }
 using namespace World;
-SDL_GPUTexture *GpuCreateTexture2D(SDL_GPUDevice *, uint32, uint32, uint32) {
+SDL_GPUTexture *TextureCreateForImage(SDL_GPUDevice *, const STextureImageSDL &) {
     return nullptr;
 }
 SDL_GPUTransferBuffer *GpuCreateUploadBuffer(SDL_GPUDevice *, const void *, uint32) {
     return nullptr;
 }
-void GpuUploadTextureLevel(SDL_GPUCopyPass *, SDL_GPUTransferBuffer *, uint32, SDL_GPUTexture *, uint32, uint32, uint32,
-    uint32, uint32, uint32) {
+void TextureUploadLevels(SDL_GPUCopyPass *, SDL_GPUTransferBuffer *, uint32, SDL_GPUTexture *, const STextureImageSDL &) {
 }
 
 namespace {
@@ -204,6 +204,12 @@ void rooms() {
     check(named({ 200, 100, 200 }) == "Hall" && named({ 50, 100, 50 }) == "Closet" && named({ 1000, 100, 200 }) == "Yard" && named({ 200, 900, 200 }) == "World",
         "wrong room at a point");
     int hall = r.at({ 200, 100, 200 }), office = r.at({ 600, 100, 200 }), yard = r.at({ 1000, 100, 200 });
+    // Both faces of a wall, a wall face behind its volume, a threshold and the
+    // outside of the building.
+    check(r.before({ 400, 100, 300 }, { -1, 0, 0 }) == hall && r.before({ 420, 100, 300 }, { 1, 0, 0 }) == office &&
+            r.before({ 412, 100, 300 }, { -1, 0, 0 }) == hall && r.before({ 405, 0, 200 }, { 0, 1, 0 }) == hall &&
+            r.before({ 415, 0, 200 }, { 0, 1, 0 }) == office && r.before({ -20, 100, 200 }, { -1, 0, 0 }) == 0,
+        "wrong room in front of a surface");
     // Both faces of each wall. The doorway is 100 cm wide and 200 cm high, the
     // window 200 by 100.
     for (double x : { 400., 420. }) {
@@ -502,6 +508,83 @@ void document() {
     throw "accepted an unknown surface";
 }
 
+// A glossy door between two rooms reflects each of them on one side.
+void reflections() {
+    auto png = [](int w, int h) {
+        SDL_Surface *image = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBA32);
+        SDL_FillSurfaceRect(image, nullptr, 0xff808080);
+        SDL_IOStream *stream = SDL_IOFromDynamicMem();
+        check(image && SDL_SavePNG_IO(image, stream, false), "could not write a PNG");
+        Bytes bytes(static_cast<char *>(SDL_GetPointerProperty(SDL_GetIOProperties(stream),
+                        SDL_PROP_IOSTREAM_DYNAMIC_MEMORY_POINTER, nullptr)),
+            size_t(SDL_GetIOSize(stream)));
+        SDL_CloseIO(stream);
+        SDL_DestroySurface(image);
+        return bytes;
+    };
+    float data[] = { 0, 0, 0, 4, 3, 4, 0, 0, 0, 4.2f, 0, 0, 8.2f, 3, 4, 4.2f, 0, 0, // the rooms
+        4.08f, 0, 1, 4.08f, 0, 2, 4.08f, 2, 1, 4.12f, 0, 1, 4.12f, 2, 1, 4.12f, 0, 2, // both sides of the door
+        -1, 0, 0, -1, 0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0 };
+    Host zoned = host;
+    zoned.zone = [](const char *, const double *) { return true; };
+    // How many surfaces the door becomes, or why the level is refused.
+    auto load = [&](const Bytes &image, const string &probes, const char *rough = "0.2", int version = 1) {
+        Bytes binary(reinterpret_cast<char *>(data), sizeof data);
+        binary += image;
+        string json = R"({"extras":{"obm_surfaces":)" + decimal(version) + probes + R"(},
+ "scenes":[{"nodes":[0,1,2,3]}],"nodes":[{"name":"start","translation":[2,0,2]},{"name":"room_A","mesh":0},{"name":"room_B","mesh":1},
+ {"mesh":2,"extras":{"obm_surface":true,"obm_mover":"00112233445566778899aabbccddeeff"}}],
+ "materials":[{"pbrMetallicRoughness":{"metallicFactor":0,"roughnessFactor":)" +
+            string(rough) + R"(}}],"textures":[{"source":0}],"images":[{"bufferView":1}],
+ "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]},{"primitives":[{"attributes":{"POSITION":1}}]},
+ {"primitives":[{"material":0,"attributes":{"POSITION":2,"NORMAL":3}}]}],
+ "bufferViews":[{"buffer":0,"byteLength":216},{"buffer":0,"byteOffset":216,"byteLength":)" +
+            decimal(image.size()) + R"(}],
+ "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},
+ {"bufferView":0,"byteOffset":36,"componentType":5126,"count":3,"type":"VEC3"},
+ {"bufferView":0,"byteOffset":72,"componentType":5126,"count":6,"type":"VEC3"},
+ {"bufferView":0,"byteOffset":144,"componentType":5126,"count":6,"type":"VEC3"}]})";
+        Document doc(json.c_str());
+        Scene s;
+        string result;
+        try {
+            loadModel(zoned, s, doc.json(), reinterpret_cast<const uint8 *>(binary.data()), binary.size());
+            int surfaces = 0;
+            for (auto &mesh : s.meshes)
+                surfaces += mesh.surface != 0;
+            result = decimal(surfaces);
+        } catch (const char *error) {
+            result = error;
+        } catch (const string &error) {
+            result = error;
+        }
+        WorldSurfacesClear();
+        return result;
+    };
+    const string a = R"({"index":0,"centre":[2,1.6,2],"box":[[0,0,0],[4,3,4]]})",
+                 b = R"({"index":0,"centre":[6,1.6,2],"box":[[4.2,0,0],[8.2,3,4]]})",
+                 both = ",\"obm_probes\":[" + a + "," + b + "]";
+    const Bytes good = png(96, 64);
+    auto fails = [&](const Bytes &image, const string &probes, const char *text) {
+        check(load(image, probes).find(text) != string::npos, "accepted a bad reflection probe");
+    };
+    check(load(good, "") == "1" && load(good, both) == "2", "a door does not reflect both rooms");
+    check(load(good, both, "0.9") == "1" && load(good, both, "0.2", 0) == "0", "a probe changed something that does not use it");
+    check(load(good, ",\"obm_probes\":[" + a + "]") == "2", "a room without a probe borrowed one");
+    check(load(good, ",\"obm_probes\":[" + a + R"(,{"index":0,"centre":[2,1.6,-3]}])") == "2", "the outside needs no box");
+    fails(png(64, 64), both, "half as many columns again");
+    fails(png(48, 32), both, "half as many columns again");
+    fails(png(144, 96), both, "half as many columns again");
+    fails(good.substr(0, good.size() / 2), both, "PNG");
+    fails(Bytes("not a picture"), both, "invalid or oversized");
+    fails(good, R"(,"obm_probes":[{"index":0,"centre":[9,1,2],"box":[[0,0,0],[4,3,4]]}])", "outside its room");
+    fails(good, R"(,"obm_probes":[{"index":0}])", "needs a centre");
+    string many = ",\"obm_probes\":[" + a;
+    for (int i = 0; i < 512; i++)
+        many += "," + a;
+    fails(good, many + "]", "too many reflection probes");
+}
+
 // A failed level names what is wrong with it.
 void errors() {
     try {
@@ -544,6 +627,7 @@ int main(int argc, char **argv) {
         skies();
         panes();
         document();
+        reflections();
         errors();
         auto bytes = stacked();
         if (argc > 1)

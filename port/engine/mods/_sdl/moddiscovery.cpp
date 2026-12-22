@@ -306,6 +306,11 @@ static bool ParseManifest(SModPackage *pPackage, SModInfo *pOut, char *pszError,
             SDL_strlcpy(Lvl.szBaseScene, szWorld[0] ? "OBM/OBM_Main" : pszBase, sizeof(Lvl.szBaseScene));
             SDL_strlcpy(Lvl.szBriefing, ModJsonString(pItem, "briefing", ""), sizeof(Lvl.szBriefing));
             SDL_strlcpy(Lvl.szModId, pOut->szId, sizeof(Lvl.szModId));
+            const char *pszPicture = ModJsonString(pItem, "picture", "");
+            if (pszPicture[0] && (!ModPackageNormalizePath(pszPicture, Lvl.szPicture, sizeof(Lvl.szPicture)) || !ModPackageHasFile(pPackage, Lvl.szPicture))) {
+                AppendNotice(pOut, "Missing picture for %s", pszLvlId);
+                Lvl.szPicture[0] = 0;
+            }
             SDL_strlcpy(Lvl.szMission, szWorld[0] ? szMission : pszMission, sizeof(Lvl.szMission));
             if (szWorld[0])
                 continue;

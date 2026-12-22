@@ -26,12 +26,23 @@ struct WorldPrimitive {
     double transform[12];
 };
 
-uint32 WorldSurfaceImage(const uint8 *data, size_t bytes);
-uint32 WorldSurfaceBegin(uint32 nv, uint32 ni, const uint32 *maps, const double *properties);
+// What an image holds decides how it is compressed (worldtextures.h).
+enum {
+    WORLD_IMAGE_COLOR,
+    WORLD_IMAGE_NORMAL,
+    WORLD_IMAGE_LIGHT
+};
+
+// data stays in place until WorldSurfaceImagesPrepare has read every image.
+uint32 WorldSurfaceImage(const uint8 *data, size_t bytes, uint32 use);
+// What a room looks like from its centre. Without a box it is far away.
+uint32 WorldSurfaceProbe(const uint8 *data, size_t bytes, const double *centre, const double *box);
+uint32 WorldSurfaceBegin(uint32 nv, uint32 ni, const uint32 *maps, uint32 probe, const double *properties);
 bool WorldSurfaceAppend(const WorldPrimitive &primitive, const double *plane);
 bool WorldSurfaceFinish(float *bounds);
 bool WorldSurfaceBind(uint32 handle, uint32 id);
 void WorldSurfacesClear();
+bool WorldSurfaceImagesPrepare(bool (*progress)(int), int from, int to);
 bool WorldSurfacesUpload(SDL_GPUDevice *device);
 bool WorldSurfaceBound(uint32 tempHeader);
 void DrawWorldSurface(SDrawListSDL *list, uint32 tempHeader, SDrawStateSDL &state,

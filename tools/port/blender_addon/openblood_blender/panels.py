@@ -236,6 +236,7 @@ class OBM_PT_inspector(bpy.types.Panel):
             if obm.panel_motion == "SLIDE":
                 layout.prop(obm, "panel_slide")
             else:
+                layout.prop(obm, "panel_swing")
                 layout.prop(context.scene.obm, "preview_swing")
                 if context.scene.obm.preview_swing:
                     layout.prop(context.scene.obm, "swing", slider=True)
@@ -258,6 +259,7 @@ class OBM_PT_inspector(bpy.types.Panel):
                     layout.prop(obm, "sight")
                     layout.prop(obm, "stops_shots")
                     layout.prop(obm, "breakable")
+                    layout.prop(obm, "railing")
             if context.scene.obm.mode == "CUSTOM":
                 surface_types.draw(layout, obj)
         elif role == "ROOM":
@@ -337,6 +339,7 @@ class OBM_PT_inspector(bpy.types.Panel):
             else:
                 layout.label(text="Uses the game’s outfit name and animation")
         elif role == "CCTV":
+            layout.prop(obm, "own_model")
             layout.prop(obm, "cctv_range")
             layout.prop(obm, "cctv_fov")
             layout.prop(obm, "cctv_sweep")
@@ -344,18 +347,22 @@ class OBM_PT_inspector(bpy.types.Panel):
             layout.prop(obm, "cctv_alert")
             layout.prop(obm, "linked_target", text="Linked VCR")
         elif role == "CONTAINER":
+            layout.prop(obm, "own_model")
             layout.prop(obm, "container_style")
             layout.prop(obm, "container_capacity")
             if obm.container_style == "Closet":
                 layout.prop(obm, "container_hide")
         elif role == "CLIMBABLE":
+            layout.prop(obm, "own_model")
             layout.prop(obm, "climb_type")
             layout.prop(obm, "climb_height")
         elif role == "DEVICE":
+            layout.prop(obm, "own_model")
             layout.prop(obm, "device_type")
             layout.prop(obm, "device_prompt")
             layout.prop(obm, "linked_target", text="Target")
         elif role == "ACCIDENT":
+            layout.prop(obm, "own_model")
             layout.prop(obm, "accident_type")
             layout.prop(obm, "accident_radius")
             layout.prop(obm, "linked_target", text="Trigger Device / Target")
@@ -486,7 +493,7 @@ class OBM_PT_lighting(bpy.types.Panel):
         return context.scene.obm.mode == "CUSTOM"
 
     def draw(self, context):
-        from . import lighting
+        from . import lighting, reflections
         layout = self.layout
         settings = context.scene.obm
         layout.use_property_split = True
@@ -495,6 +502,9 @@ class OBM_PT_lighting(bpy.types.Panel):
             if settings.bake_method == "LIGHTMAP":
                 layout.prop(settings, "lightmap_size")
                 layout.prop(settings, "lightmap_denoise")
+            layout.prop(settings, "reflections")
+            if settings.reflections:
+                layout.prop(settings, "reflection_size")
         else:
             layout.prop(settings, "detailed_surfaces", text="Enable GI Lightmaps")
         layout.prop(settings, "bake_samples")
@@ -512,6 +522,10 @@ class OBM_PT_lighting(bpy.types.Panel):
         row = layout.row(align=True)
         row.operator("obm.bake_lighting", text="Bake Visible", icon="LIGHT").selected_only = False
         row.operator("obm.bake_lighting", text="Bake Selected").selected_only = True
+        if reflections.wanted(settings):
+            count = sum(bool(owner.reflection) for owner in [settings, *(r.obm for r in reflections.rooms(context))])
+            layout.operator("obm.bake_reflections", icon="NODE_MATERIAL",
+                            text=f"Bake Reflections Only ({count} baked)" if count else "Bake Reflections Only")
         box = layout.box()
         if context.active_object and context.active_object.obm.source_mesh:
             box.operator("obm.restore_materials")
@@ -557,6 +571,7 @@ class OBM_PT_studio(bpy.types.Panel):
         box.label(text="Rules & Briefing", icon="TEXT")
         if obm_s.mode == "CUSTOM":
             box.prop(obm_s, "briefing_text")
+            box.prop(obm_s, "level_picture")
         box.prop(obm_s, "intel_hints")
         box.prop(obm_s, "time_limit")
         row = box.row(align=True)

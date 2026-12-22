@@ -188,6 +188,15 @@
      SBaseGeomListHeader *NextList() { return reinterpret_cast<SBaseGeomListHeader *>(Entries()[0]); }
  };
  
+@@ -189,7 +190,7 @@
+ 
+ public:
+     // 0x1fe room lists fit the 0x37c8-byte list pool and the 0x3fc-byte free table.
+-    enum { MAX_ROOM_LISTS = 0x1fe };
++    enum { MAX_ROOM_LISTS = 0x7fe }; // A level of a mod may hold more people and doors than a mission.
+ 
+     ZEventBuffer *m_pEventBuffer; // 0x04
+ 
 --- a/engine/enginedata/listuser.cpp
 +++ b/engine/enginedata/listuser.cpp
 @@ -1,4 +1,5 @@

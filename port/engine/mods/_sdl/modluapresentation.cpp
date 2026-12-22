@@ -906,7 +906,7 @@ bool ModRuntimeHudWanted()
     if (ModLuaHoldCover() > 0.0f || ModLuaViewShown())
         return true;
     if (g_ModLua.bUiVisible || g_ModLua.bConsoleOpen || g_ModLua.lWeatherType || g_ModLua.bBlackout || g_ModLua.bFlashlight ||
-        g_ModLua.fDialogTimer > 0.0f || g_ModLua.lNearestAction >= 0 || g_ModLua.Shader.ePreset == MOD_SHADER_CRT ||
+        g_ModLua.lNearestAction >= 0 || g_ModLua.Shader.ePreset == MOD_SHADER_CRT ||
         ModContractsActive() != 0)
         return true;
     for (int32 i = 0; i < MOD_LUA_MAX_AI_TAGS; i++) {

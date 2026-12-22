@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <new>
@@ -282,9 +283,9 @@ inline void report(const Host &host, int progress)
 }
 Bytes resource(const Host &host, const char *name, const string &mission = "M01");
 void supply(const Host &host, const char *name, const Bytes &bytes);
-// Every mesh takes a handful of the engine's 65,536 primitive handles, and the
+// Every mesh takes a handful of the engine's 262,144 primitive handles, and the
 // installed scene about 31,000. The last 4,096 are for effects made in play.
-enum { MAX_PRIMS = 0xf000,
+enum { MAX_PRIMS = 0x3f000,
     MAX_TEXTURE_BLOCKS = 0xa000 };
 struct Blocks {
     Bytes data, spans, records;
@@ -340,6 +341,8 @@ void moveNode(Node *n, Vec pos, double angle = 0);
 Bytes assign(Node *root, bool old);
 void containers(Node *n, vector<Node *> &out);
 Bytes vectorProperty(const Vec &p);
+// Calls fn with the place of the string number of every string in a property record.
+void eachString(const Bytes &props, const std::function<void(size_t)> &fn);
 struct Material {
     Vec color = { 1, 1, 1 }, emission = {};
     double alpha = 1;
@@ -396,6 +399,7 @@ struct Rooms {
     void arrange();
     int at(const Vec &point) const;
     int beside(const Vec &point) const;
+    int before(const Vec &point, const Vec &normal) const;
     int of(const array<Vec, 3> &triangle);
     int near(const Box &box, double margin);
     int around(const Box &box);
@@ -416,7 +420,7 @@ private:
 };
 struct Mesh {
     Material *mat = nullptr;
-    bool solid = false, hidden = false, hinged = false, sky = false, fittings = false;
+    bool solid = false, hidden = false, hinged = false, sky = false, fittings = false, railing = false;
     uint32 blocks = 0; // COLIMASK bits: what it stops
     int rooms = 0; // Rooms::sets index
     string moving, pane;
@@ -454,6 +458,7 @@ struct Lamp {
 };
 struct Appearance {
     uint32 handle = 0, variant = 0;
+    string outfit; // what 47 wears after taking this person's clothes
 };
 struct Marker {
     Vec pos = {};
@@ -470,7 +475,8 @@ struct Marker {
 enum { MESH_SOLID = 1,
     MESH_HIDDEN = 2,
     MESH_CLEAR = 4, // people see through it
-    MESH_OPEN = 8 }; // shots go through it
+    MESH_OPEN = 8, // shots go through it
+    MESH_RAIL = 16 }; // people fall over it
 struct Scene {
     map<string, Marker> objects;
     vector<Mesh> meshes;
@@ -486,6 +492,7 @@ struct Scene {
     vector<Lamp> lamps;
     vector<Storey> storeys;
     uint32 horizon = 0;
+    bool baked = false;
     Vec shadowAxis = { .48, -.8, .36 };
     Json refs;
     map<string, Node *> imported;
@@ -502,6 +509,7 @@ struct Builder {
     Scene scene;
     Blocks prim;
     uint32 stripCounts[17] = {};
+    map<size_t, std::pair<uint32, uint32> > plainStreams; // colors and coordinates by triangle count
     bool hasMap = true;
     explicit Builder(const Host &h) : host(h), lib(h), prim(resource(h, "PRM"), false) {}
     void textures();

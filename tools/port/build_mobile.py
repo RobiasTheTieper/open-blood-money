@@ -19,7 +19,7 @@ import tempfile
 from app_icons import ICONS, install_apple_icon
 from package_release import copy_shipped_mods, licences, verify_version
 from setup_port import (
-    PORT_TOOLS, ROOT, build_ffmpeg, build_tools, ffmpeg_source, install_astcenc, install_imgui, install_lua,
+    PORT_TOOLS, ROOT, build_ffmpeg, build_tools, ffmpeg_source, install_astcenc, install_bc7enc, install_imgui, install_lua,
     load_port_config, sdl_source, zlib_source,
 )
 
@@ -239,6 +239,7 @@ def main():
     install_imgui(config)
     install_lua(config)
     install_astcenc(config)
+    install_bc7enc(config)
     if not ios and not args.build_only:
         # Fail before the long native build when the APK could not be signed.
         android_build_tools()

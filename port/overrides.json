@@ -666,7 +666,7 @@
       "CIngameMap::UpdateMapPosition": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
         "source_hash": "f3f74b26e10c6a0e",
-        "port_hash": "50cbe86ce0a9e972"
+        "port_hash": "fd25de10a0101f35"
       },
       "CIngameMap::UpdateIconPositions": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
@@ -676,7 +676,7 @@
       "CIngameMap::FindMapGroup": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
         "source_hash": "eac9688f3aacddde",
-        "port_hash": "cd887196459d191b"
+        "port_hash": "dcc7b0c48e234521"
       },
       "CMapIconDraw::DrawText": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",

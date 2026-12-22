@@ -10,6 +10,7 @@ import math
 import os
 import re
 import shutil
+import time
 import struct
 import zipfile
 from pathlib import Path
@@ -48,6 +49,13 @@ _SKIES = {
     "night": ((.02, .03, .07), (.09, .11, .17), (.03, .04, .06)),
     "overcast": ((.52, .56, .6), (.72, .75, .77), (.4, .42, .43)),
 }
+
+
+def sky_colours(settings):
+    """Zenith, horizon and below the horizon, as they appear on the screen."""
+    if settings.sky_custom:
+        return settings.sky_zenith, settings.sky_horizon, settings.sky_ground
+    return _SKIES[settings.time_of_day]
 
 
 def _sanitize_ident(name: str, fallback: str = "Obj") -> str:
@@ -122,6 +130,17 @@ def temporary_png_textures(objects):
                 pass
 
 
+def _rename(source: Path, target: Path):
+    """Rename a folder. On Windows a virus scanner or a file watcher can hold one of its files for a moment."""
+    for wait in (.2, .5, 1, 2, 4, None):
+        try:
+            return source.rename(target)
+        except PermissionError:
+            if wait is None:
+                raise
+            time.sleep(wait)
+
+
 def _swap_dir_atomically(staging: Path, target: Path):
     """Replace target directory with staging directory safely, preserving target if staging fails."""
     backup = None
@@ -129,12 +148,12 @@ def _swap_dir_atomically(staging: Path, target: Path):
         backup = target.parent / f".{target.name}.old-{os.getpid()}"
         if backup.exists():
             shutil.rmtree(backup)
-        target.rename(backup)
+        _rename(target, backup)
     try:
-        staging.rename(target)
+        _rename(staging, target)
     except Exception:
         if backup is not None and backup.exists() and not target.exists():
-            backup.rename(target)
+            _rename(backup, target)
         raise
     else:
         if backup is not None and backup.exists():
@@ -449,6 +468,7 @@ def _build_runtime_project_dict(context, include_custom_actors: bool = True) -> 
             "y": round(gy, 2),
             "z": round(gz, 2),
             "yaw": yaw,
+            **({"ownModel": True} if obj.obm.own_model else {}),
         }
 
     for obj in visible:
@@ -503,6 +523,7 @@ def _build_runtime_project_dict(context, include_custom_actors: bool = True) -> 
             travel = obj.obm.panel_slide
             if obj.obm.panel_motion != "SLIDE":
                 it["hinge"] = obj.obm.panel_motion
+                it["side"] = {"AWAY": 0, "PLUS": 1, "MINUS": -1}[obj.obm.panel_swing]
                 travel = 1.0  # Direction of the panel's local X axis.
             delta = obj.matrix_world.to_quaternion() @ Vector((travel, 0, 0))
             it.update(delta=list(coords.blender_to_glacier(delta)), locked=obj.obm.panel_locked,
@@ -829,6 +850,7 @@ def _check_world_budget(scene, writer):
             if not extras.get("obm_surface") or (extras.get("collide", True) and not name.startswith("nocol_")):
                 legacy_triangles += count
             material_ids.add(prim.get("material"))
+    atlases.update(probe["index"] for probe in doc.get("extras", {}).get("obm_probes", []))
     # Indexed surfaces share images across materials and texture slots.
     # Legacy meshes use one RGBA allocation per material.
     for index in atlases:
@@ -961,6 +983,8 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
                 _set_temp_prop(obj, "shots", False)
             if obj.obm.breakable and role in ("NONE", "MESH") and obj.obm.collide:
                 _set_temp_prop(obj, "breakable", True)
+            if obj.obm.railing and role in ("NONE", "MESH", "COL"):
+                _set_temp_prop(obj, "railing", True)
             if (scene.obm.detailed_surfaces and obj.type == "MESH"
                     and role in {"NONE", "MESH", "DOOR", "SWITCH"}):
                 _set_temp_prop(obj, "obm_surface", True)
@@ -1016,7 +1040,7 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
             context.view_layer.objects.active = export_objs[0]
 
         # Non-destructively swap any non-PNG textures to packed PNG images for glb.py
-        from . import interior, lighting, lightmaps, surfaces
+        from . import interior, lighting, lightmaps, reflections, surfaces
         atlases = {}
         for obj in export_objs:
             if lighting.visible_geometry(obj) and lighting.has_bake(obj):
@@ -1090,10 +1114,9 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
         gallery.set_marker(writer, "object_EditorTrace", [0,0,0], 0)
         for key, pos in live["anchors"].items():
             gallery.set_marker(writer, "object_Edit_"+key, pos, 0)
-    colours = ((scene.obm.sky_zenith, scene.obm.sky_horizon, scene.obm.sky_ground) if scene.obm.sky_custom
-               else _SKIES[scene.obm.time_of_day])
     writer.doc.setdefault("extras", {})["obm_sky"] = {
-        key: [round(float(c), 4) for c in colour] for key, colour in zip(("zenith", "horizon", "ground"), colours)}
+        key: [round(float(c), 4) for c in colour] for key, colour in zip(("zenith", "horizon", "ground"),
+                                                                              sky_colours(scene.obm))}
     if not scene.obm.pause_map:
         writer.doc["extras"]["obm_map"] = False
     refs = workflow.placements(scene, movers)
@@ -1181,6 +1204,8 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
     if scene.obm.detailed_surfaces:
         writer.doc.setdefault("extras", {})["obm_surfaces"] = 1
         lightmaps.embed(writer, atlases)
+        if scene.obm.reflections:
+            reflections.embed(context, writer)
         _surface_materials(writer.doc)
     _check_world_budget(scene, writer)
     writer.write(raw_glb_path)
@@ -1259,6 +1284,18 @@ def _copy_mod_files(source: str, target: Path):
     shutil.copytree(folder, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".*", "__pycache__", "*.blend*"))
 
 
+def _copy_level_picture(source: str, target: Path):
+    picture = repo_bridge._resolve_blender_path(source)
+    if not picture.is_file():
+        raise ValueError(f"Picture not found: {picture}")
+    data = picture.read_bytes()
+    if len(data) < 24 or not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError(f"The level's picture must be a PNG: {picture}")
+    if max(struct.unpack(">II", data[16:24])) > 4096:
+        raise ValueError(f"The level's picture may have up to 4096 pixels a side: {picture}")
+    target.write_bytes(data)
+
+
 def export_level_mod(context, destination: Path, start_override=None, allow_overwrite=False, live=None) -> dict:
     """Write an ordinary mod. Neither exporting nor installing needs game data."""
     repo_bridge.ensure_sys_path(context)
@@ -1292,6 +1329,9 @@ def export_level_mod(context, destination: Path, start_override=None, allow_over
         sound.write_clips(project, folder / "sounds")
         level = dict(id=level_id, title=title, briefing=scene.obm.briefing_text,
                      world=f"levels/{level_id}/world.glb", mission=f"levels/{level_id}/mission.lua")
+        if scene.obm.level_picture:
+            _copy_level_picture(scene.obm.level_picture, folder / "picture.png")
+            level["picture"] = f"levels/{level_id}/picture.png"
         manifest = dict(schema_version=1, id=mod_id, name=title, version="1.0.0", category="level", levels=[level])
         (staging / "mod.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         _copy_mod_files(scene.obm.mod_files, staging)

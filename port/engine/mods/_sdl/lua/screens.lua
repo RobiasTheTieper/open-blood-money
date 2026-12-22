@@ -99,6 +99,7 @@ do
         local old = screen
         if not old then return end
         stopVoice()
+        if old.music then old.music:stop(2) end
         screen = nil
         for _, sub in ipairs(old.subs) do
             sub:disconnect()
@@ -187,7 +188,7 @@ do
             local from, at = spot(view.from), spot(view.at)
             if view.to then from = from:lerp(spot(view.to), t) end
             if view.at_to then at = at:lerp(spot(view.at_to), t) end
-            api.camera.set_override(from.x, from.y, from.z, at.x, at.y, at.z, view.fov or 1)
+            api.camera.set_override(from.x, from.y, from.z, at.x, at.y, at.z, view.fov or 1, { render_only = true })
         end
         -- A press that led here is not meant for the page.
         local down = input.pointer_down()
@@ -563,6 +564,9 @@ do
                 if done then done() end
             end,
         })
+        if type(def) == "table" and def.music then
+            screen.music = found(def.music, api.audio.start, { group = "music", loop = true })
+        end
     end
 
     -- The mission's objectives as they stand, on the game's Briefing button.

@@ -112,6 +112,16 @@ target_include_directories(openblood_astcenc PRIVATE "${CMAKE_CURRENT_SOURCE_DIR
 target_compile_options(openblood_astcenc PRIVATE -w -O2 -std=c++14 -fno-sized-deallocation
     -include "${CMAKE_CURRENT_SOURCE_DIR}/astcwrap/astcheap.h" ${OB_PREFIX_MAP_FLAGS})
 
+# The BC7 encoder for custom levels' surface textures (worldtextures.cpp).
+string(JSON OB_BC7ENC_VERSION GET "${OB_PORT_JSON}" bc7enc version)
+set(OB_BC7ENC_DIR "${OB_ROOT}/tools/third_party/port/bc7enc-${OB_BC7ENC_VERSION}" CACHE PATH "bc7enc source directory")
+if(NOT EXISTS "${OB_BC7ENC_DIR}/bc7enc.c")
+    message(FATAL_ERROR "bc7enc is not installed at ${OB_BC7ENC_DIR}; run make port-setup")
+endif()
+add_library(openblood_bc7enc STATIC "${OB_BC7ENC_DIR}/bc7enc.c")
+target_include_directories(openblood_bc7enc SYSTEM PUBLIC "${OB_BC7ENC_DIR}")
+target_compile_options(openblood_bc7enc PRIVATE -w -O2 ${OB_PREFIX_MAP_FLAGS})
+
 function(ob_json_list output key)
     string(JSON count LENGTH "${OB_PORT_JSON}" ${key})
     set(items)
@@ -585,13 +595,27 @@ if(NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN)
         engine/mods/_sdl/modjson.cpp
         engine/mods/_sdl/modglbparse.cpp
         engine/mods/_sdl/worldsurfaces.cpp
+        engine/mods/_sdl/worldtextures.cpp
         engine/drawing/old/_sdl/texturemipsdl.cpp)
     target_include_directories(openblood_world_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_include_directories(openblood_world_test SYSTEM PRIVATE ${OB_GAME_INCLUDES})
     target_compile_definitions(openblood_world_test PRIVATE ${OB_DEFINES})
     target_compile_options(openblood_world_test PRIVATE ${OB_FLAGS} -std=gnu++14)
-    target_link_libraries(openblood_world_test PRIVATE openblood_world openblood_astcenc ${OB_SDL_TARGET} m)
+    target_link_libraries(openblood_world_test PRIVATE openblood_world openblood_astcenc openblood_bc7enc ${OB_SDL_TARGET} m)
     add_test(NAME openblood_world_test COMMAND openblood_world_test)
+
+    add_executable(openblood_world_texture_test
+        "${OB_ROOT}/tools/port/tests/world_texture_test.cpp"
+        "${OB_BC7ENC_DIR}/bc7decomp.cpp"
+        engine/mods/_sdl/worldtextures.cpp
+        engine/drawing/old/_sdl/texturemipsdl.cpp)
+    target_include_directories(openblood_world_texture_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_include_directories(openblood_world_texture_test SYSTEM PRIVATE ${OB_GAME_INCLUDES})
+    target_compile_definitions(openblood_world_texture_test PRIVATE ${OB_DEFINES})
+    target_compile_options(openblood_world_texture_test PRIVATE ${OB_FLAGS} -std=gnu++14)
+    target_link_libraries(openblood_world_texture_test PRIVATE openblood_bc7enc ${OB_SDL_TARGET} m)
+    add_test(NAME openblood_world_texture_test
+        COMMAND openblood_world_texture_test "${CMAKE_CURRENT_BINARY_DIR}/world_texture_test")
 
     add_executable(openblood_mod_libraries_test
         "${OB_ROOT}/tools/port/tests/mod_libraries_test.cpp"
@@ -671,7 +695,7 @@ else()
     set(OB_FFMPEG_LIBRARIES)
     message(WARNING "Built without FFmpeg: .pss movie cutscenes will not play")
 endif()
-target_link_libraries(openblood_platform PRIVATE ${OB_SDL_TARGET} openblood_imgui openblood_lua openblood_astcenc openblood_minizip)
+target_link_libraries(openblood_platform PRIVATE ${OB_SDL_TARGET} openblood_imgui openblood_lua openblood_astcenc openblood_bc7enc openblood_minizip)
 
 string(JSON OB_DEFAULT_VERSION GET "${OB_PORT_JSON}" version)
 set(OB_VERSION "${OB_DEFAULT_VERSION}" CACHE STRING "Build version")
@@ -769,7 +793,7 @@ elseif(IOS)
 else()
     add_executable(openbloodmoney EXCLUDE_FROM_ALL desktopmain.cpp ${OB_LINK_OBJECTS})
 endif()
-target_link_libraries(openbloodmoney PRIVATE ${OB_SDL_TARGET} openblood_imgui openblood_lua openblood_astcenc openblood_minizip ZLIB::ZLIB m ${OB_FFMPEG_LIBRARIES})
+target_link_libraries(openbloodmoney PRIVATE ${OB_SDL_TARGET} openblood_imgui openblood_lua openblood_astcenc openblood_bc7enc openblood_minizip ZLIB::ZLIB m ${OB_FFMPEG_LIBRARIES})
 if(IOS)
     target_link_libraries(openbloodmoney PRIVATE "-framework UniformTypeIdentifiers")
     target_link_options(openbloodmoney PRIVATE -Wl,-no_adhoc_codesign)
@@ -803,7 +827,7 @@ if(NOT IOS AND NOT ANDROID AND NOT EMSCRIPTEN)
         target_link_libraries(openblood_mod_runtime_test PRIVATE ws2_32 dbghelp)
     endif()
     target_link_libraries(openblood_mod_runtime_test PRIVATE ${OB_SDL_TARGET} openblood_imgui openblood_lua
-        openblood_astcenc openblood_minizip ZLIB::ZLIB m ${OB_FFMPEG_LIBRARIES})
+        openblood_astcenc openblood_bc7enc openblood_minizip ZLIB::ZLIB m ${OB_FFMPEG_LIBRARIES})
     target_include_directories(openblood_mod_runtime_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_include_directories(openblood_mod_runtime_test SYSTEM PRIVATE ${OB_GAME_INCLUDES})
     target_compile_definitions(openblood_mod_runtime_test PRIVATE ${OB_DEFINES})

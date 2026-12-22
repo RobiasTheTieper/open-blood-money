@@ -381,6 +381,17 @@ static int LuaPlayerSetDisguise(lua_State *L)
     return 1;
 }
 
+// Something upright on the ground whose Z axis has the heading, in radians.
+// The engine's matrices list the axes as Z, Y, X (mreset): the usual order
+// mirrors the model, whose near faces are then culled.
+static void GroundMatrix(float *pMatrix, float fYaw)
+{
+    const float fCos = SDL_cosf(fYaw);
+    const float fSin = SDL_sinf(fYaw);
+    const float m0[9] = { fSin, 0.0f, fCos, 0.0f, 1.0f, 0.0f, fCos, 0.0f, -fSin };
+    SDL_memcpy(pMatrix, m0, sizeof(m0));
+}
+
 OBM_PRIVATE_MEMBER(OutfitBundles, ZHM3HmAs, REF, m_rClothBundleGroup);
 
 // An outfit template owns a pool of folded clothes. Unlike the game's
@@ -425,8 +436,8 @@ static int LuaWorldPlaceDisguise(lua_State *L)
         lua_pushstring(L, !outfit ? "unknown outfit" : "no free clothing bundle");
         return 2;
     }
-    float c = SDL_cosf(yaw), s = SDL_sinf(yaw);
-    float matrix[9] = { c, 0, -s, 0, 1, 0, s, 0, c };
+    float matrix[9];
+    GroundMatrix(matrix, yaw);
     available->m_rHitmanAs = outfit->GetRef();
     available->m_bBloody = false;
     available->SetNumAccessoryGeoms(0);
@@ -475,9 +486,8 @@ static int LuaWorldSpawnItem(lua_State *L)
         lua_pushnil(L);
         return 1;
     }
-    const float fCos = SDL_cosf(fYaw);
-    const float fSin = SDL_sinf(fYaw);
-    const float m0[9] = { fCos, 0.0f, -fSin, 0.0f, 1.0f, 0.0f, fSin, 0.0f, fCos };
+    float m0[9];
+    GroundMatrix(m0, fYaw);
     pItem->SetState(IS_NORMAL, 0);
     pItem->Place(m0, vPos);
     lua_pushinteger(L, static_cast<lua_Integer>(pItem->GetRef()));
@@ -748,7 +758,8 @@ static void DropAtFeet(ZHM3Actor *pActor, ZItem *pItem)
     pActor->GetRootPoint(vFeet);
     pActor->GetRootPoint(vAhead);
     const float vPos[3] = { vAhead[0], vFeet[1] + 2.0f, vAhead[2] };
-    const float m0[9] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f };
+    float m0[9];
+    GroundMatrix(m0, 0.0f);
     pItem->SetItemOwner(0, g_pEngineData->m_pRoot, true, true);
     pItem->SetState(IS_NORMAL, 0);
     pItem->Place(m0, vPos);

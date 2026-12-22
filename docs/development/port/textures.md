@@ -63,6 +63,19 @@ When the port runs from a PC installation, the scene's PC `.TEX` is converted wh
 
 All of a frame's uploads share one staging buffer (`TexturePrepareUploads`), released after a burst that grew it past 16 MB.
 
+## Custom levels' surface textures
+
+The images of a level's [high-detail surfaces](../../modding/levels/blender-addon.md#high-detail-surfaces) take another way (`port/engine/mods/_sdl/worldtextures.cpp`). `WorldSurfaceImage` only checks an image's size against the budget, 1,024 MiB at four bytes per pixel. At the end of `loadModel`, `WorldTexturesPrepare` reads them all on one thread fewer than the cores while the caller reports progress:
+
+- Base colour and metallic-roughness images become **BC7** with a full mip chain, encoded by the vendored `bc7enc` with linear weights and at most 8 partitions. On real textures that gave 46.9 dB at 5.7 megapixels a second on one thread. 64 partitions gave 0.2 dB more at half the speed.
+- Normal maps become **BC5**. `PSWorld` rebuilds the third axis when blue reads 0, for one square root. The mean error was 0.66° against 1.76° in BC7, at seven times the encoding speed. Texels are normalised first, because averaged levels are shorter than a unit vector.
+- **GI lightmaps stay RGBA8.** BC7 turned the fine steps of dark gradients into squares one display level apart, at its best settings too.
+- Images whose width or height is not a multiple of four stay RGBA8, since Direct3D 12 does not take them compressed. So does everything on a GPU without BC7 (phones) and in the web build, which has one thread. If these total more than 512 MiB, the largest are drawn at half size, except lightmaps.
+
+A decoded image is freed once its blocks are made, and the images in memory at one time are limited to a 32nd of the system's memory (64 to 512 MiB). Each compressed image is kept as `texturecache/world_<hash>.obmtex`, named by a 128-bit hash of the PNG, the codec and `CACHE_VERSION`. Raise that when the encoders or their settings change. The header repeats the key, the size and a checksum of the blocks. A file that does not match is made again. Beyond 2 GiB the oldest files of other levels are deleted. The launcher's **Clear texture cache** deletes them too, and with `graphics.texture_cache` off every load compresses again.
+
+`OPENBLOOD_TEXTURE_DECODE=1` leaves the images uncompressed, to compare. `openblood_world_texture_test` checks the picture error, the uncompressed path, and damaged cache files.
+
 ## Replacement textures
 
 The launcher's Files tab sets a texture pack folder (`game.texture_pack` in `obm.config.json`). `port/engine/drawing/old/_sdl/texturepacksdl.cpp` replaces a scene texture when the pack has a PNG for it:

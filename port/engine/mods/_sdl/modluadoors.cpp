@@ -274,7 +274,17 @@ static int BindWorldDoor(lua_State *L, bool swing)
             if (lua_toboolean(L, 3)) {
                 door->m_eDoorState = DSOPEN;
                 door->SetPercentOpen(1);
+                // It closed its opening when it was added.
+                door->AdjustOpenness(1, door->m_fSoundInsulation);
             }
+        }
+    }
+    // Not part of a saved door, so set it on rebinding too.
+    if (swing && lua_isnumber(L, 5)) {
+        if (WorldSwingDoor *panel = static_cast<WorldSwingDoor *>(geom->FindEvent("WorldSwingDoor"))) {
+            const lua_Integer side = lua_tointeger(L, 5);
+            panel->m_eOpenDirection = !side ? AWAY : side > 0 ? _IN
+                                                              : _OUT;
         }
     }
     lua_pushboolean(L, door != 0);

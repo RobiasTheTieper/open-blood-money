@@ -19,4 +19,10 @@ void LauncherArtShutdown();
 void LauncherArtEnsureLoaded(const char *pszGamePath, const char *const *apszFolders, int32 lCount, bool bSync);
 bool LauncherArtMission(int32 lSlot, SLauncherImage *pImage);
 
+struct SModLevelDef;
+// The PNG that a custom level names, or false. The launcher keeps its copies
+// until LauncherArtShutdown; the caller of LevelPictureLoad owns the texture.
+bool LauncherArtLevel(const SModLevelDef &Level, SLauncherImage *pImage);
+bool LevelPictureLoad(SDL_GPUDevice *pDevice, const SModLevelDef &Level, SLauncherImage *pImage);
+
 #endif

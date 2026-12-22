@@ -34,7 +34,7 @@ WorldController *s_controller;
 uint32 s_horizon, s_unlitTexture;
 class WorldController : public ZHM3LevelControl {
 public:
-    WorldController() : action(0), slot(-1), message(0), escape(0), escapePending(false), begun(false) {}
+    WorldController() : anchor(0), escape(0), escapePending(false), begun(false) {}
     ~WorldController() override
     {
         if (s_controller == this)
@@ -45,7 +45,11 @@ public:
     {
         ZHM3LevelControl::PostInit2();
         s_controller = this;
-        message = g_pEngineData->RegisterZMsg("OBMUseAction", 0, 0, 0);
+        for (int i = 0; i < MOD_WORLD_OFFERS; ++i) {
+            char name[32];
+            SDL_snprintf(name, sizeof(name), "OBMUseAction%d", i);
+            entries[i].message = g_pEngineData->RegisterZMsg(name, 0, 0, 0);
+        }
         escape = g_pEngineData->RegisterZMsg("OBMWorldEscape", 0, 0, 0);
     }
 
@@ -70,9 +74,12 @@ public:
 
     bool CanHitmanOperateGenericAction(ZAction *candidate, bool &handled) override
     {
-        if (action && candidate == action) {
+        if (anchor && candidate->GetBaseGeom() == anchor) {
             handled = true;
-            return slot >= 0;
+            for (const Entry &entry : entries)
+                if (entry.action == candidate)
+                    return entry.slot >= 0;
+            return false;
         }
         return ZHM3LevelControl::CanHitmanOperateGenericAction(candidate, handled);
     }
@@ -83,9 +90,11 @@ public:
             escapePending = true;
             return 1;
         }
-        if (message && msg == message) {
-            if (slot >= 0)
-                ModWorldQueueAction(slot);
+        for (const Entry &entry : entries) {
+            if (!entry.message || msg != entry.message)
+                continue;
+            if (entry.slot >= 0)
+                ModWorldQueueAction(entry.slot);
             return 1;
         }
         return ZHM3LevelControl::Command(msg, data);
@@ -101,38 +110,74 @@ public:
         }
     }
 
-    bool Offer(int index, const char *label, const float *pos)
+    // One object carries every action, as a door carries its own, and stands
+    // where the best one is. An action that stays in reach keeps its entry, so
+    // an open menu does not change under the player's hand.
+    void Offer(const SModWorldOffer *offers, int count)
     {
-        if (index < 0) {
-            if (action && slot >= 0)
-                action->Hide();
-            slot = -1;
-            return false;
+        if (count && !anchor)
+            anchor = ZGEOM::RefToPtr(g_pEngineData->GetREFByName("ROOT\\Level\\Interaction"));
+        if (!anchor)
+            return;
+        bool changed = false;
+        for (Entry &entry : entries) {
+            bool kept = false;
+            for (int i = 0; i < count && !kept; ++i)
+                kept = offers[i].slot == entry.slot;
+            if (kept || entry.slot < 0)
+                continue;
+            entry.slot = -1;
+            entry.action->Hide();
         }
-        if (!action) {
-            ZGEOM *anchor = ZGEOM::RefToPtr(g_pEngineData->GetREFByName("ROOT\\Level\\Interaction"));
-            if (!anchor)
-                return false;
-            action = static_cast<ZAction *>(anchor->AddEvent("ZGEOM_Action"));
-            if (!action)
-                return false;
-            action->Initialize(label, label, AT_GENERIC, message, GetBaseGeom()->GetRef(), 0, 0, 0);
+        for (int i = 0; i < count; ++i) {
+            Entry *use = 0;
+            for (Entry &entry : entries)
+                if (entry.slot == offers[i].slot)
+                    use = &entry;
+            for (Entry &entry : entries)
+                if (!use && entry.slot < 0)
+                    use = &entry;
+            if (!use)
+                break;
+            const char *label = offers[i].label;
+            if (!use->action) {
+                use->action = static_cast<ZAction *>(anchor->AddEvent("ZGEOM_Action"));
+                if (!use->action)
+                    break;
+                use->action->Initialize(label, label, AT_GENERIC, use->message, GetBaseGeom()->GetRef(), 0, 0, 0);
+            }
+            if (use->slot != offers[i].slot || SDL_strcmp(use->action->GetActionName(), label)) {
+                use->action->SetNames(label, label);
+                use->slot = offers[i].slot;
+                use->action->Show();
+                changed = true;
+            }
+            // The campaign's own level actions have 1000, a door 400.
+            if (use->action->GetPriority() != 1000 - i)
+                use->action->SetPriority(1000 - i);
         }
-        if (slot != index || SDL_strcmp(action->GetActionName(), label)) {
-            action->SetNames(label, label);
-            slot = index;
-            action->Show();
-        }
-        float v[3] = { pos[0], pos[1], pos[2] };
+        if (!count)
+            return;
+        float v[3] = { offers[0].position[0], offers[0].position[1], offers[0].position[2] };
         float matrix[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
-        action->GetBaseGeom()->SetRootTM(matrix, v);
-        return true;
+        anchor->SetRootTM(matrix, v);
+        // The first action answers for the object. Showing it makes the game
+        // look at the new place at once.
+        if (changed && entries[0].action) {
+            entries[0].action->Show();
+            if (entries[0].slot < 0)
+                entries[0].action->Hide();
+        }
     }
 
 private:
-    ZAction *action;
-    int slot;
-    ZMSG message;
+    struct Entry {
+        ZAction *action = 0;
+        int slot = -1;
+        ZMSG message = 0;
+    };
+    Entry entries[MOD_WORLD_OFFERS];
+    ZGEOM *anchor;
     ZMSG escape;
     bool escapePending;
     bool begun;
@@ -364,9 +409,10 @@ bool ModWorldUnlit(uint32 texture)
     return s_controller && s_unlitTexture && texture == s_unlitTexture;
 }
 
-bool ModWorldOfferAction(int slot, const char *label, const float *position)
+void ModWorldOfferActions(const SModWorldOffer *offers, int count)
 {
-    return s_controller && s_controller->Offer(slot, label, position);
+    if (s_controller)
+        s_controller->Offer(offers, count);
 }
 
 // Standalone worlds load the M01 copy of the shared Alllevels scripts.
@@ -528,7 +574,10 @@ const uint8 *ModWorldMember(IOLegacyFilesystem_t *archive, const char *path, siz
         if (!s_archive && b.data)
             s_archive = archive;
         if (s_archive != archive) {
+            // A restart. The surfaces are read again too, and uploaded once
+            // the scene is ready (ZLoader_Sequence_SDL::Finish).
             ModWorldRelease();
+            WorldSurfacesClear();
             s_archive = archive;
             if (!ReadWorld(*ModManagerActiveCustomLevel())) {
                 LauncherRequestReturn();

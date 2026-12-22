@@ -234,6 +234,13 @@ class OBM_SceneSettings(bpy.types.PropertyGroup):
     lightmap_size: EnumProperty(name="Atlas Size", items=[(str(n), str(n), "") for n in (256,512,1024,2048,4096)], default="2048")
     lightmap_denoise: BoolProperty(name="Denoise", default=True,
                                    description="Filter the diffuse lightmap with Blender's compositor. Replaces Render Result")
+    reflections: BoolProperty(name="Reflections", default=True,
+                              description="Bake what every room looks like from its middle for polished surfaces and glass. "
+                                          "An empty named probe_ and anything else moves the viewpoint of the room it is in")
+    reflection_size: EnumProperty(name="Reflection Size", items=[(str(n), str(n), "") for n in (128,256,512)], default="256",
+                                  description="Pixels along one side of the picture for each room")
+    reflection: PointerProperty(type=bpy.types.Image)
+    reflection_centre: FloatVectorProperty(size=3)
     bake_bounces: IntProperty(name="Diffuse Bounces", default=4, min=1, max=16,
                               description="Number of diffuse reflections traced for indirect illumination")
     bake_samples: IntProperty(name="Samples", default=64, min=1, max=4096,
@@ -279,6 +286,11 @@ class OBM_SceneSettings(bpy.types.PropertyGroup):
     briefing_text: StringProperty(
         name="Briefing",
         default="Eliminate the marked targets and reach the exit.",
+    )
+    level_picture: StringProperty(
+        name="Picture",
+        subtype="FILE_PATH",
+        description="PNG for the level's card in the launcher and behind the loading bar. Best at 1920 x 1080",
     )
     intel_hints: StringProperty(
         name="Intel Hints",
@@ -428,6 +440,9 @@ class OBM_ObjectSettings(bpy.types.PropertyGroup):
                ("CLEAR", "See Through", "Railings and wire modelled with a solid shape")])
     stops_shots: BoolProperty(name="Stops Shots", default=True,
                               description="Turn off for an invisible barrier that only keeps people in")
+    railing: BoolProperty(name="Railing",
+                          description="People can be pushed and bodies thrown over it. "
+                                      "For a solid railing of 0.7 to 1.05 m with at least 2 m of air behind it")
     breakable: BoolProperty(name="Breakable",
                             description="Shots, blasts and falling bodies break it into pieces. "
                                         "For flat objects such as windows and skylights")
@@ -438,6 +453,8 @@ class OBM_ObjectSettings(bpy.types.PropertyGroup):
     room_zone: EnumProperty(name="Security Zone", items=ZONE_ITEMS, default="Public")
     source_mesh: PointerProperty(type=bpy.types.Mesh)
     lightmap: PointerProperty(type=bpy.types.Image)
+    reflection: PointerProperty(type=bpy.types.Image)
+    reflection_centre: FloatVectorProperty(size=3)
     reflection_probe: PointerProperty(name="Reflection viewpoint", type=bpy.types.Object,
                                       poll=lambda self,obj: obj.type=="LIGHT_PROBE")
     room_outdoor: BoolProperty(name="Outdoor / Open Sky", default=False)
@@ -555,6 +572,11 @@ class OBM_ObjectSettings(bpy.types.PropertyGroup):
         ("DOUBLE", "Double doors", "Two separate leaves in one mesh, meeting at local X = 0"),
         ("SLIDE", "Sliding", "Move the entire mesh along local X"),
     ])
+    panel_swing: EnumProperty(name="Swings", default="AWAY", items=[
+        ("AWAY", "Away", "Away from whoever opens it, from either side"),
+        ("PLUS", "To local +Y", "Always towards the object's local +Y side"),
+        ("MINUS", "To local -Y", "Always towards the object's local -Y side"),
+    ])
     panel_slide: FloatProperty(name="Local X Travel (m)", default=1.6, min=-20, max=20)
     switch_action: EnumProperty(name="Action", items=[
         ("toggle", "Toggle", "Toggle a door or light, or call a lift"),
@@ -567,6 +589,7 @@ class OBM_ObjectSettings(bpy.types.PropertyGroup):
     lift_speed: FloatProperty(name="Travel speed (m/s)", default=1.6, min=.25, max=6)
     container_hide: BoolProperty(name="Allow Player Hiding", default=True)
 
+    own_model: BoolProperty(name="Own Model", description="The level has a model of its own here. Leaves out the plain one")
     # Container
     container_style: EnumProperty(
         name="Style",

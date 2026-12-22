@@ -208,9 +208,6 @@ struct SModLuaState {
     float fWeatherIntensity;
     bool bWeatherInit;
     SWeatherParticle aParticles[MOD_LUA_WEATHER_PARTICLES];
-    char szDialogSpeaker[64];
-    char szDialogText[256];
-    float fDialogTimer;
     SModContextAction aActions[MOD_LUA_MAX_ACTIONS];
     int32 lNearestAction;
     SModGhost aGhosts[MOD_LUA_MAX_GHOSTS];

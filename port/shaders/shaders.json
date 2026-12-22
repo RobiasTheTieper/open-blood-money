@@ -22,7 +22,7 @@
   {"name": "pcskin", "source": "pcmaterial.hlsl", "vertex": {"entry": "VSPcSkin", "uniform_buffers": 1}, "fragment": {"entry": "PSPcSkin", "samplers": 9, "uniform_buffers": 1}},
   {"name": "staticprojection", "source": "staticprojection.hlsl", "vertex": {"entry": "VSProject", "uniform_buffers": 1}, "fragment": {"entry": "PSProject", "samplers": 2, "uniform_buffers": 1}},
   {"name": "surfacelight", "source": "surface.hlsl", "vertex": {"entry": "VSSurface", "uniform_buffers": 2}, "fragment": {"entry": "PSSurface", "samplers": 1, "uniform_buffers": 2}},
-  {"name": "worldsurface", "fragment_variants": ["NO_ALPHA_TEST"], "source": "world.hlsl", "vertex": {"entry": "VSWorld", "uniform_buffers": 2}, "fragment": {"entry": "PSWorld", "samplers": 4, "uniform_buffers": 2}},
+  {"name": "worldsurface", "fragment_variants": ["NO_ALPHA_TEST"], "source": "world.hlsl", "vertex": {"entry": "VSWorld", "uniform_buffers": 2}, "fragment": {"entry": "PSWorld", "samplers": 5, "uniform_buffers": 2}},
   {"name": "launcherdof", "source": "enhance.hlsl", "vertex": {"entry": "VSFull"}, "fragment": {"entry": "PSLauncherDof", "samplers": 3, "uniform_buffers": 1}},
   {"name": "launcherdoftile", "source": "enhance.hlsl", "vertex": {"entry": "VSFull"}, "fragment": {"entry": "PSLauncherDofTile", "samplers": 2, "uniform_buffers": 1}},
   {"name": "launcherdoftilereach", "source": "enhance.hlsl", "vertex": {"entry": "VSFull"}, "fragment": {"entry": "PSLauncherDofTileReach", "samplers": 3, "uniform_buffers": 1}},

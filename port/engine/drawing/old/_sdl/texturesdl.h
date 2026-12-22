@@ -22,13 +22,16 @@ enum ETextureStateSDL {
 
 // How a texture's levels are stored for the GPU: decoded RGBA8, the PC
 // version's DXT1 and DXT3 as they are (BC1, BC2), or converted to ASTC 4 x 4
-// for GPUs that read only that (texturecachesdl.cpp).
+// for GPUs that read only that (texturecachesdl.cpp). Custom levels' detailed
+// surfaces are converted to BC7, and their normal maps to BC5 (worldtextures.h).
 enum ETextureCodecSDL {
     TEXTURE_CODEC_RGBA8 = 0,
     TEXTURE_CODEC_BC1 = 1,
     TEXTURE_CODEC_BC2 = 2,
     TEXTURE_CODEC_ASTC_4X4 = 3,
-    TEXTURE_CODEC_COUNT = 4
+    TEXTURE_CODEC_BC7 = 4,
+    TEXTURE_CODEC_BC5 = 5,
+    TEXTURE_CODEC_COUNT = 6
 };
 
 // The bytes of a lWidth x lHeight level in lCodec.
@@ -49,6 +52,12 @@ struct STextureImageSDL {
     bool bClampU;
     bool bClampV;
 };
+
+// A texture for Image's levels, in its codec, and the copy of those levels from
+// lOffset in pTransfer.
+SDL_GPUTexture *TextureCreateForImage(SDL_GPUDevice *pDevice, const STextureImageSDL &Image);
+void TextureUploadLevels(SDL_GPUCopyPass *pCopy, SDL_GPUTransferBuffer *pTransfer, uint32 lOffset, SDL_GPUTexture *pTexture,
+    const STextureImageSDL &Image);
 
 struct STextureUploadSDL {
     // The decoded levels (SDL_malloc'd) until TexturePrepareUploads copies

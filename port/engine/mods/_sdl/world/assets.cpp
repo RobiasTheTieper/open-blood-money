@@ -135,6 +135,15 @@ struct Importer {
                 put(pixels, k, target);
             }
         }
+        // An animated texture lists its frames: their number, then the texture of each.
+        if (uint32 list = at(rec, 48)) {
+            Bytes frames = tex->get(list);
+            for (uint32 i = 1, count = at(frames, 0); i <= count; i++) {
+                uint32 target = texture(at(frames, i * 4));
+                put(frames, i * 4, target ? target : value);
+            }
+            put(rec, 48, dest.tex.add(frames));
+        }
         uint32 handle = dest.tex.add(pixels);
         put(rec, 44, handle);
         put(rec, 76, handle);
@@ -332,7 +341,7 @@ struct Importer {
                 continue;
             parts.emplace_back();
             auto &part = parts.back();
-            part.mat = material(texture(half(r, 4)), at(r, 16) & 0x4e303, byte(r, 66),
+            part.mat = material(texture(half(r, 4)), at(r, 16) & 0x4e303, byte(r, 66), at(r, 20),
                 kind ? Bytes{} : effects(r, kind));
             Bytes xyz = source().get(at(r, 32)), uv = at(r, 56) ? source().get(at(r, 56)) : Bytes{},
                   chunks = source().get(at(r, 60));
@@ -412,11 +421,12 @@ struct Importer {
         }
     }
     // Placements of the same furniture share a material, so they can share a
-    // batch as well.
-    Material *material(uint32 id, uint32 draw, uint32 cutoff, const Bytes &effects)
+    // batch as well. The model's own colour (a car's paint, its dark windows)
+    // is the texture's tint; the lighting takes the root of a material's.
+    Material *material(uint32 id, uint32 draw, uint32 cutoff, uint32 tint, const Bytes &effects)
     {
         auto &scene = builder.scene;
-        string key = decimal(id) + ":" + decimal(draw) + ":" + decimal(cutoff) + ":" + effects;
+        string key = decimal(id) + ":" + decimal(draw) + ":" + decimal(cutoff) + ":" + decimal(tint) + ":" + effects;
         auto &mat = scene.shared[key];
         if (!mat) {
             scene.props.emplace_back();
@@ -424,9 +434,59 @@ struct Importer {
             mat->id = id;
             mat->draw = draw;
             mat->cutoff = cutoff;
+            for (int k = 0; k < 3; k++)
+                mat->color[k] = pow(((tint >> 8 * k) & 255) / 255., 2);
             mat->effects = effects;
         }
         return mat;
+    }
+    // The outfit that belongs to a person or a clothing bundle, by its reference to it.
+    static Node *worn(const Library &bank, const Node *n)
+    {
+        Node *found = nullptr;
+        eachString(n->props, [&](size_t k) {
+            auto it = bank.paths.find(lower(bank.strings.at(at(n->props, k))));
+            if (!found && it != bank.paths.end() && it->second->type == 0x100446)
+                found = it->second;
+        });
+        return found;
+    }
+    // Copies an outfit with what the game knows of it: its name in the prompt, its quality, the
+    // weapons that go with it and its disguise group.
+    Node *outfit(const Library &bank, Node *n, int number)
+    {
+        auto &lib = builder.lib;
+        auto src = lib.find("root\\m01/m01_characters.zip\\clothbundles!hmas_chileanguard_01");
+        auto copy = lib.clone(src, n->name);
+        // The shared part ends with the clothing bundle's group and the sound of the shoes, which
+        // are this scene's. The rest names things of another scene.
+        size_t shared = 0, last = 0;
+        eachString(src->props, [&](size_t k) {
+            if (!shared && starts(lower(lib.strings.at(at(src->props, k))), "root\\"))
+                shared = k + 9;
+        });
+        Bytes props = n->props;
+        check(shared && shared < props.size(), "unsupported outfit");
+        const string shelf = "alllevels/equipment.zip\\";
+        eachString(n->props, [&](size_t k) {
+            string value = bank.strings.at(at(n->props, k)), path = lower(value);
+            size_t item = path.find(shelf);
+            if (item != string::npos) {
+                auto it = lib.paths.find("root\\m01/m01_characters.zip\\" + path.substr(item));
+                value = it == lib.paths.end() ? "" : it->second->path;
+            } else if (starts(path, "root\\"))
+                value = "";
+            put(props, k, at(lib.token(value), 1));
+            last = k;
+        });
+        // Missions count their groups from 1. The number stands before a flag and the name.
+        size_t group = last - 7;
+        check(group > shared && byte(props, group - 1) == 9, "unsupported outfit");
+        if (int32(at(props, group)) > 0)
+            put(props, group, uint32(at(props, group) + number * 100));
+        props.replace(0, shared, slice(src->props, 0, shared));
+        copy->props = props;
+        return copy;
     }
     void import(const vector<Request> &refs)
     {
@@ -439,6 +499,7 @@ struct Importer {
         }
         auto &bank = other ? *other : lib;
         map<uint32, set<uint32> > selected;
+        map<string, Node *> clothes;
         auto selectNode = [&](Node *n) {
             auto h = at(n->record, 12);
             if (h && n->props.size() > 87 && byte(n->props, 87) == 9)
@@ -481,10 +542,15 @@ struct Importer {
             Node *n = lookup(r.ref);
             if (!n)
                 continue;
-            if (n->type == 0x2003e9)
+            Node *suit = n->type == 0x100446 ? n : nullptr;
+            if (n->type == 0x2003e9) {
                 selectNode(n);
-            else if (n->type == 0x100446)
-                for (auto child : n->children)
+                suit = other ? worn(bank, n) : nullptr;
+            }
+            if (suit && other)
+                clothes[suit->name] = suit;
+            if (suit)
+                for (auto child : suit->children)
                     if (child->name == "Ground")
                         selectNode(child);
         }
@@ -501,6 +567,8 @@ struct Importer {
                 continue;
             if (r.actor) {
                 *r.actor = model(n);
+                if (Node *suit = worn(bank, n))
+                    r.actor->outfit = suit->name;
                 continue;
             }
             if (kind == "prop") {
@@ -509,17 +577,9 @@ struct Importer {
             }
             if (imported.count(name))
                 continue;
-            if (kind == "outfit") {
-                auto src = lib.find("root\\m01/m01_characters.zip\\clothbundles!hmas_chileanguard_01");
-                auto outfit = lib.clone(src, name);
-                auto ground = outfit->insert(lib.clone(src->first(), "Ground"));
-                Node *modelNode = nullptr;
-                for (auto c : n->children)
-                    if (c->name == "Ground")
-                        modelNode = c;
-                appearance(ground, model(modelNode));
-                imported[name] = outfit;
-            } else {
+            if (kind == "outfit")
+                continue; // below, with the clothes of the people
+            {
                 auto &p = n->props;
                 check(byte(p, 94) == 14 && byte(p, 99) == 14, "unsupported pickup");
                 Bytes props = lib.common() + slice(p, 85, 9);
@@ -541,6 +601,20 @@ struct Importer {
                 imported[name] = item;
             }
         }
+        for (auto &entry : clothes) {
+            if (imported.count(entry.first))
+                continue;
+            Subject subject("outfit", entry.first.c_str());
+            Node *modelNode = nullptr;
+            for (auto c : entry.second->children)
+                if (c->name == "Ground")
+                    modelNode = c;
+            check(modelNode, "unsupported outfit");
+            auto copy = outfit(bank, entry.second, SDL_atoi(code.c_str() + 1));
+            auto src = lib.find("root\\m01/m01_characters.zip\\clothbundles!hmas_chileanguard_01");
+            appearance(copy->insert(lib.clone(src->first(), "Ground")), model(modelNode));
+            imported[entry.first] = copy;
+        }
     }
 };
 } // namespace
@@ -558,13 +632,14 @@ void Builder::textures()
     report(host, 60);
     Json refs = scene.refs;
     check(refs.size() <= 4096, "more than 4,096 placed props, pickups and outfits");
-    if (refs.size())
+    {
         for (auto &entry : lib.paths) {
             Node *n = entry.second;
             if ((n->type == 0x100428 && entry.first.find("alllevels/equipment.zip") != string::npos) ||
                 (n->type == 0x100446 && starts(n->name, "Clothbundles!")))
                 scene.imported[n->name] = nullptr;
         }
+    }
     for (size_t i = 0; i < refs.size(); i++) {
         auto ref = refs.item(i);
         string kind = ref["kind"].str();

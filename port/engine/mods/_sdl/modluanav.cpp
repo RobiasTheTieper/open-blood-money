@@ -14,6 +14,7 @@ int Zactor__Movetoposq(REF Ref, v3 pos, float speed, eMoveSet moveSetID, int mov
 
 enum {
     NAV_MAX_ACTORS = 256,
+    NAV_MAX_SCENE_ACTORS = 1024,
     NAV_MAX_PATH_POINTS = 2048,
     NAV_MAX_ROOMS = 16,
     NAV_WALK_STATE = 1,
@@ -537,6 +538,30 @@ static int LuaWorldGroundHeight(lua_State *L)
     return 2;
 }
 
+// The people of the scene without 47. Scripts ask about many places a frame, and a
+// large scene takes a while to walk through, so that happens once a frame.
+static int32 FrameActors(const REF **ppActors)
+{
+    static REF s_arActors[NAV_MAX_SCENE_ACTORS];
+    static int32 s_lCount;
+    static uint32 s_lFrame;
+    static const ZGROUP *s_pRoot;
+    *ppActors = s_arActors;
+    const ZGROUP *pRoot = g_pEngineData ? g_pEngineData->m_pRoot : 0;
+    const uint32 lFrame = g_pSysInterface ? g_pSysInterface->m_lFrameCount : 0;
+    if (pRoot && pRoot == s_pRoot && s_lFrame == lFrame)
+        return s_lCount;
+    s_pRoot = pRoot;
+    s_lFrame = lFrame;
+    s_lCount = 0;
+    for (const ZBaseGeom *pBase = pRoot ? pRoot->m_pBaseGeom : 0; pBase && s_lCount < NAV_MAX_SCENE_ACTORS; pRoot->RecurGetNext(&pBase)) {
+        ZGEOM *pGeom = pBase->m_pExtraGeom;
+        if (pGeom && !IsGeomType<ZHitman3>(pGeom) && IsGeomType<ZHM3Actor>(pGeom))
+            s_arActors[s_lCount++] = pGeom->GetRef();
+    }
+    return s_lCount;
+}
+
 static int LuaWorldActorsNear(lua_State *L)
 {
     float vPos[3];
@@ -545,29 +570,28 @@ static int LuaWorldActorsNear(lua_State *L)
     REF arActors[NAV_MAX_ACTORS];
     float afDist[NAV_MAX_ACTORS];
     int32 lCount = 0;
-    if (g_pEngineData && g_pEngineData->m_pRoot) {
-        for (const ZBaseGeom *pBase = g_pEngineData->m_pRoot->m_pBaseGeom; pBase && lCount < NAV_MAX_ACTORS;
-            g_pEngineData->m_pRoot->RecurGetNext(&pBase)) {
-            ZGEOM *pGeom = pBase->m_pExtraGeom;
-            if (!pGeom || IsGeomType<ZHitman3>(pGeom) || !IsGeomType<ZHM3Actor>(pGeom))
-                continue;
-            float vActor[3] = { 0.0f, 0.0f, 0.0f };
-            pGeom->GetRootPoint(vActor);
-            const float fDx = vActor[0] - vPos[0];
-            const float fDy = vActor[1] - vPos[1];
-            const float fDz = vActor[2] - vPos[2];
-            const float fDist = SDL_sqrtf(fDx * fDx + fDy * fDy + fDz * fDz);
-            if (fDist > fRadius)
-                continue;
-            int32 lSlot = lCount++;
-            while (lSlot > 0 && afDist[lSlot - 1] > fDist) {
-                afDist[lSlot] = afDist[lSlot - 1];
-                arActors[lSlot] = arActors[lSlot - 1];
-                lSlot--;
-            }
-            afDist[lSlot] = fDist;
-            arActors[lSlot] = pGeom->GetRef();
+    const REF *pActors;
+    const int32 lActors = FrameActors(&pActors);
+    for (int32 i = 0; i < lActors && lCount < NAV_MAX_ACTORS; i++) {
+        ZGEOM *pGeom = ModRefToGeom(pActors[i]);
+        if (!pGeom)
+            continue;
+        float vActor[3] = { 0.0f, 0.0f, 0.0f };
+        pGeom->GetRootPoint(vActor);
+        const float fDx = vActor[0] - vPos[0];
+        const float fDy = vActor[1] - vPos[1];
+        const float fDz = vActor[2] - vPos[2];
+        const float fDist = SDL_sqrtf(fDx * fDx + fDy * fDy + fDz * fDz);
+        if (fDist > fRadius)
+            continue;
+        int32 lSlot = lCount++;
+        while (lSlot > 0 && afDist[lSlot - 1] > fDist) {
+            afDist[lSlot] = afDist[lSlot - 1];
+            arActors[lSlot] = arActors[lSlot - 1];
+            lSlot--;
         }
+        afDist[lSlot] = fDist;
+        arActors[lSlot] = pActors[i];
     }
     lua_createtable(L, lCount, 0);
     for (int32 i = 0; i < lCount; i++) {

@@ -371,6 +371,25 @@ def install_astcenc(config):
     return prefix
 
 
+def bc7enc_prefix(config):
+    return PORT_TOOLS / f"bc7enc-{config['bc7enc']['version']}"
+
+
+def install_bc7enc(config):
+    """The BC7 encoder, compiled into the port (port/CMakeLists.txt) for custom levels' surface textures."""
+    prefix = bc7enc_prefix(config)
+    if (prefix / "bc7enc.c").exists():
+        return prefix
+    bc7enc = config["bc7enc"]
+    archive = PORT_TOOLS / "downloads" / f"bc7enc-{bc7enc['version']}.tar.gz"
+    download(bc7enc["url"], archive, bc7enc["sha256"])
+    PORT_TOOLS.mkdir(parents=True, exist_ok=True)
+    extract_archive(archive, PORT_TOOLS)
+    if not (prefix / "bc7enc.c").exists():
+        sys.exit(f"bc7enc archive did not extract to {prefix}")
+    return prefix
+
+
 WINDOWS_TARGET = "x86_64-windows-gnu"
 WINDOWS_WRAPPERS = {
     "cc": ["cc", "-target", WINDOWS_TARGET],
@@ -492,12 +511,14 @@ def setup_windows(config):
     imgui = install_imgui(config)
     lua = install_lua(config)
     astcenc = install_astcenc(config)
+    bc7enc = install_bc7enc(config)
     print(f"zig:       {zig}")
     print(f"toolchain: {toolchain}")
     print(f"prefix:    {prefix} (SDL3, zlib and FFmpeg, static)")
     print(f"imgui:     {imgui}")
     print(f"lua:       {lua}")
     print(f"astcenc:   {astcenc}")
+    print(f"bc7enc:    {bc7enc}")
 
 
 def emsdk_root(config):
@@ -724,6 +745,7 @@ def setup_web(config):
     imgui = install_web_imgui(config)
     lua = install_lua(config)
     astcenc = install_astcenc(config)
+    bc7enc = install_bc7enc(config)
     naga = install_naga(config)
     # dxc compiles the HLSL that naga turns into WGSL (build_shaders.py --check --wgsl).
     dxc = install_dxc(config) if sys.platform.startswith("linux") else None
@@ -732,13 +754,14 @@ def setup_web(config):
     print(f"imgui:   {imgui}")
     print(f"lua:     {lua}")
     print(f"astcenc: {astcenc}")
+    print(f"bc7enc:  {bc7enc}")
     print(f"naga:    {naga / 'bin/naga'}")
     if dxc:
         print(f"dxc:     {dxc / 'bin' / 'dxc'}")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Install the port's build tools, pinned SDL3, a static FFmpeg for the movies, Dear ImGui, Lua, astcenc, DXC and SPIRV-Cross under tools/third_party/port/")
+    parser = argparse.ArgumentParser(description="Install the port's build tools, pinned SDL3, a static FFmpeg for the movies, Dear ImGui, Lua, astcenc, bc7enc, DXC and SPIRV-Cross under tools/third_party/port/")
     parser.add_argument("--target", choices=("host", "windows", "web"), default="host",
                         help="windows: zig, a CMake toolchain and static SDL3, zlib and FFmpeg for x86_64-windows-gnu; "
                              "web: Emscripten, SDL3 with its WebGPU backend, zlib, FFmpeg and naga for WGSL")
@@ -757,6 +780,7 @@ def main():
     imgui = install_imgui(config)
     lua = install_lua(config)
     astcenc = install_astcenc(config)
+    bc7enc = install_bc7enc(config)
     dxc = install_dxc(config) if sys.platform.startswith("linux") else None
     spirv_cross = build_spirv_cross(config, cmake, ninja)
     print(f"cmake: {cmake}")
@@ -767,6 +791,7 @@ def main():
     print(f"imgui: {imgui}")
     print(f"lua:   {lua}")
     print(f"astcenc: {astcenc}")
+    print(f"bc7enc: {bc7enc}")
     if dxc:
         print(f"dxc:   {dxc / 'bin' / 'dxc'}")
     print(f"spirv-cross: {spirv_cross / 'bin' / 'spirv-cross'}")

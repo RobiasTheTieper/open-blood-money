@@ -8,6 +8,9 @@
 #include "engine/drawing/old/zolddrawbase.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/enginedata/listuser.h"
+#include "engine/geomsbase/zenvironment.h"
+#include "engine/geomsbase/zroom.h"
+#include "engine/mods/_sdl/modworld.h"
 #include "engine/zstdlib/zbasegeom.h"
 #include "engine/zstdlib/zmath.h"
 #include <SDL3/SDL_stdinc.h>
@@ -242,20 +245,44 @@ void LightsGather(ZOldDrawBase *pDraw, ZGeomDrawEntry *pGeomDraw, SLightSetSDL *
     LightsEnvironment(pGeomDraw, pSet);
 }
 
+// The rooms of a standalone level have no lights of their own for what moves
+// through them. An item or folded clothes there take the light of the room
+// they are in, as people do (CalcBoneEnvironment): the group they belong to
+// is outside every room and has the light of the sky.
+static ZBaseGeom *RoomLight(ZBaseGeom *pBaseGeom)
+{
+    if (!ModWorldActive() || !pBaseGeom || !(pBaseGeom->m_lControl & (BASEGEOM_Dynamic | BASEGEOM_HasDynamicParent)))
+        return 0;
+    ZBaseGeom *pMoving = pBaseGeom->m_lControl & BASEGEOM_HasDynamicParent ? pBaseGeom->GetDynamicParent() : pBaseGeom;
+    ZBaseGeomRoomList *pRooms = pMoving ? pMoving->GetRoomListPtr() : 0;
+    ZBaseGeom *pLight = pRooms && pRooms->m_cNrRooms ? pRooms->GetRoom(0)->m_pEnvironment : 0;
+    if (!pLight || (pLight->m_lControl & BASEGEOM_NoDraw) || !pLight->m_pExtraGeom)
+        return 0;
+    ZENVIRONMENT *pCharacterLight = static_cast<ZENVIRONMENT *>(pLight->m_pExtraGeom)->GetCharacterLight();
+    return pCharacterLight ? pCharacterLight->m_pBaseGeom : 0;
+}
+
 void LightsEnvironment(ZGeomDrawEntry *pGeomDraw, SLightSetSDL *pSet)
 {
     pSet->bEnvironment = false;
     ZLightDrawEntry *pEnvironment = pGeomDraw->Environment();
-    if (!pEnvironment || !pEnvironment->m_pBaseGeom)
+    ZBaseGeom *pRoomLight = RoomLight(pGeomDraw->m_pBaseGeom);
+    ZBaseGeom *pLightBase = pRoomLight ? pRoomLight : pEnvironment ? pEnvironment->m_pBaseGeom
+                                                                   : 0;
+    if (!pLightBase || static_cast<int32>(pLightBase->GetPrimHandle()) <= 0)
         return;
-    if (static_cast<int32>(pEnvironment->m_pBaseGeom->GetPrimHandle()) <= 0)
-        return;
-    const SPrimLightEnvironmentPS2 *pEnvLight = static_cast<const SPrimLightEnvironmentPS2 *>(ResolvePrim(pEnvironment->m_pBaseGeom->GetPrimHandle()));
+    const SPrimLightEnvironmentPS2 *pEnvLight = static_cast<const SPrimLightEnvironmentPS2 *>(ResolvePrim(pLightBase->GetPrimHandle()));
     if (!pEnvLight)
         return;
     pSet->bEnvironment = true;
     pSet->bDirectional = pEnvLight->bIsDirectional;
-    v3copy(pSet->vEnvDirection, pEnvironment->m_RootMatrix.m0[0]);
+    if (pRoomLight) {
+        ZMatrix Light;
+        pRoomLight->GetRootTM(Light.m0[0], Light.p0);
+        v3copy(pSet->vEnvDirection, Light.m0[0]);
+    } else {
+        v3copy(pSet->vEnvDirection, pEnvironment->m_RootMatrix.m0[0]);
+    }
     const bool bPcSun = pSet->bDirectional && LightsPcEnvironment();
     for (uint32 c = 0; c != 3; c++) {
         pSet->vEnvDirectionColor[c] = pEnvLight->vDirectionColor[c] * pEnvLight->fMultiplier;

@@ -16,6 +16,53 @@ void supply(const Host &host, const char *name, const Bytes &bytes)
     memcpy(dest, bytes.data(), bytes.size());
 }
 
+// The bytes that a property value takes after its tag.
+static size_t width(const Bytes &data, size_t pos, uint8 t)
+{
+    switch (t) {
+    case 2:
+    case 124:
+    case 125:
+    case 126:
+        return 0;
+    case 5:
+    case 6:
+    case 7:
+        return 1;
+    case 8:
+        return 2;
+    case 11:
+        return 8;
+    case 1:
+    case 3:
+    case 4:
+    case 9:
+    case 10:
+    case 12:
+    case 14:
+        return 4;
+    case 13:
+    case 15: {
+        uint32 len = at(data, pos), size = t == 15 ? 4 : 1;
+        check(len <= (data.size() - pos - 4) / size, "invalid property array");
+        return 4 + size_t(len) * size;
+    }
+    }
+    throw "invalid property type";
+}
+void eachString(const Bytes &props, const std::function<void(size_t)> &fn)
+{
+    for (size_t pos = 0; pos < props.size();) {
+        uint8 t = byte(props, pos++);
+        if (t == 12 || t == 14)
+            fn(pos);
+        // The names of the flags that are set.
+        for (uint32 i = 0; t == 15 && i < at(props, pos); i++)
+            fn(pos + 4 + size_t(i) * 4);
+        pos += width(props, pos, t);
+    }
+}
+
 // Walk tagged property records without interpreting the installed controllers.
 struct Parser {
     Library &lib;
@@ -35,51 +82,9 @@ struct Parser {
         int depth = 0;
         do {
             uint8 t = byte(data, pos++);
-            switch (t) {
-            case 1:
-                pos += 4;
-                ++depth;
-                break;
-            case 2:
-                ++depth;
-                break;
-            case 124:
-            case 126:
-                --depth;
-                break;
-            case 125:
-                break;
-            case 13:
-            case 15: {
-                uint32 len = at(data, pos);
-                pos += 4;
-                uint32 width = t == 15 ? 4 : 1;
-                check(len <= (data.size() - pos) / width, "invalid property array");
-                pos += len * width;
-                break;
-            }
-            case 5:
-            case 6:
-            case 7:
-                ++pos;
-                break;
-            case 8:
-                pos += 2;
-                break;
-            case 11:
-                pos += 8;
-                break;
-            case 3:
-            case 4:
-            case 9:
-            case 10:
-            case 12:
-            case 14:
-                pos += 4;
-                break;
-            default:
-                throw "invalid property type";
-            }
+            depth += t == 1 || t == 2 ? 1 : t == 124 || t == 126 ? -1
+                                                                 : 0;
+            pos += width(data, pos, t);
         } while (depth > 0);
         check(depth == 0, "invalid property nesting");
         return slice(data, first, pos - first);

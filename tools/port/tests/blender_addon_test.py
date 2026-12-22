@@ -187,6 +187,7 @@ class CoordsAndPackagingTest(unittest.TestCase):
             self.assertIn("builder_custom.py", names)
             self.assertIn("lighting.py", names)
             self.assertIn("lightmaps.py", names)
+            self.assertIn("reflections.py", names)
             self.assertIn("builder_campaign.py", names)
             self.assertIn("external_wizard.py", names)
             blender = _find_blender()
@@ -557,6 +558,174 @@ print("GI_OK")
 """
             self.assertIn("GI_OK", _run_blender(self.blender, code).stdout)
 
+    def test_cycles_reflections(self):
+        if not self.blender:
+            self.skipTest("Blender 4.2+ executable not found")
+        with tempfile.TemporaryDirectory(prefix="obm-reflections-") as tmp:
+            code = f"""
+import bpy
+import numpy as np
+from pathlib import Path
+bpy.ops.preferences.addon_enable(module='bl_ext.user_default.openblood_blender')
+from bl_ext.user_default import openblood_blender as addon
+ctx = bpy.context
+addon.repo_bridge.get_prefs(ctx).repo_root = {str(ROOT)!r}
+addon.repo_bridge.ensure_sys_path(ctx)
+from tools.port.scene.glb import Gltf
+reflections = addon.reflections
+# Every direction finds its own colour again, also across the folds.
+size = 64
+yy, xx = np.mgrid[0:size, 0:2*size]
+turn, tilt = (xx + .5) / size * np.pi - np.pi, (yy + .5) / size * np.pi - np.pi / 2
+panorama = np.stack((np.sin(turn)*np.cos(tilt), np.sin(tilt), -np.cos(turn)*np.cos(tilt)), -1).astype(np.float32) + 1
+assert np.abs(reflections.look(panorama, reflections.directions(32)) - 1 - reflections.directions(32)).max() < .02
+sheet = reflections.levels(panorama, size)
+assert sheet.shape == (64, 96, 3) and not sheet[48:, 64:].any()
+top = sheet[31:33, 31:33].mean(axis=(0, 1)) - 1
+assert top[1] > .9 and abs(top[0]) < .02 and abs(top[2]) < .02
+assert sheet[31, 60, 0] > 1.7 and sheet[60, 31, 2] > 1.7  # right is +X, down is +Z
+light = np.array([[[0, .25, 3.9], [9, 60, 1], [200, 0, 0]]], dtype=np.float32)
+c = np.round(reflections.encode(light) * 255) / 255
+assert c[0, 0, 3] == 1 and np.allclose(c[..., :3]**2 * (64 - 60*c[..., 3:]), np.minimum(light, 64), rtol=.05, atol=.02)
+
+bpy.ops.obm.new_empty_level()
+scene = ctx.scene
+settings = scene.obm
+settings.detailed_surfaces = True
+settings.bake_method = 'LIGHTMAP'
+settings.lightmap_size = '256'
+settings.reflection_size = '128'
+settings.bake_samples = 8
+for obj in list(scene.objects):
+    if obj.type == 'LIGHT' or obj.obm.role == 'ROOM':
+        bpy.data.objects.remove(obj)
+
+def cube(name, lo, hi, role='MESH'):
+    lo, hi = np.array(lo), np.array(hi)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=tuple((lo + hi) / 2), scale=tuple(hi - lo))
+    ctx.object.name, ctx.object.obm.role = name, role
+    bpy.ops.object.transform_apply(location=False, rotation=False)
+    return ctx.object
+
+# A room 50 m from the rest of the level, with a block over the middle of its floor.
+x = 50
+room = cube('room_Test', (x, 0, 0), (x+6, 4, 3), 'ROOM')
+room.hide_render = True
+walls = [cube('Floor', (x, 0, -.2), (x+6, 4, 0)), cube('Ceiling', (x, 0, 3), (x+6, 4, 3.2)),
+         cube('West', (x-.2, 0, 0), (x, 4, 3)), cube('East', (x+6, 0, 0), (x+6.2, 4, 3)),
+         cube('South', (x, -.2, 0), (x+6, 0, 3)), cube('North', (x, 4, 0), (x+6, 4.2, 3))]
+block = cube('Block', (x+2.5, 1.5, 0), (x+3.5, 2.5, 2))
+red = bpy.data.materials.new('Red')
+red.use_nodes = True
+red.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (1, 0, 0, 1)
+walls[5].data.materials.append(red)
+brass = bpy.data.materials.new('Brass')
+brass.use_nodes = True
+brass.node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value = 1
+walls[4].data.materials.append(brass)
+# A dim screen in the west shows its own colour, whatever the scale of the lights.
+blue = bpy.data.materials.new('Screen')
+blue.use_nodes = True
+shader = blue.node_tree.nodes['Principled BSDF']
+shader.inputs['Base Color'].default_value = (0, 0, 0, 1)
+shader.inputs['Emission Color'].default_value = (0, 0, 1, 1)
+shader.inputs['Emission Strength'].default_value = .1
+shader.inputs['Specular IOR Level'].default_value = 0
+walls[2].data.materials.append(blue)
+settings.light_scale, settings.default_ambient = 100, (0, 0, 0)
+bpy.ops.object.light_add(type='POINT', location=(x+1.2, 2, 2.5))
+lamp = ctx.object
+lamp.data.energy, lamp.data.shadow_soft_size = 4, .1
+bpy.ops.object.select_all(action='DESELECT')
+for obj in walls:
+    obj.select_set(True)
+
+def state():
+    return (set(scene.objects.keys()), set(bpy.data.scenes.keys()), len(bpy.data.cameras), len(bpy.data.materials),
+            scene.render.engine, set(ctx.selected_objects), ctx.active_object, lamp.visible_camera, scene.camera)
+
+def probe(owner):
+    image = owner.reflection
+    p = np.array(image.pixels[:]).reshape(*image.size[::-1], 4)[::-1]
+    return p[..., :3]**2 * (64 - 60*p[..., 3:])
+
+before = state()
+assert bpy.ops.obm.bake_lighting(selected_only=True) == {{"FINISHED"}}
+assert state() == before
+assert all(obj.obm.lightmap for obj in walls) and walls[4].data.materials[0] == brass
+assert np.array(walls[4].data.color_attributes['OBM Baked Light'].data[0].color[:3]).max() > .01, "metal baked black"
+image, centre = room.obm.reflection, np.array(room.obm.reflection_centre)
+assert image.size[:] == (192, 128) and image.packed_file and image.colorspace_settings.name == 'Non-Color'
+assert x < centre[0] < x+6 and 0 < centre[1] < 4 and 0 < centre[2] < 3
+assert not (x+2.3 < centre[0] < x+3.7 and 1.3 < centre[1] < 2.7 and centre[2] < 2.2), "probe in or on the block"
+picture = probe(room.obm)[:, :128]
+reddest = np.argwhere(picture[..., 0] > 2 * picture[..., 1:].max(axis=-1))[:, 0]
+assert len(reddest) > 100 and np.median(reddest) < 48, "the red wall is not in the north"
+screen = picture[62:66, 8:16]
+assert np.allclose(screen[..., 2], .1, atol=.02) or not reflections.oiio, screen[..., 2]
+assert screen[..., :2].max() < .02, "the screen is not in the west"
+assert picture.max() > 8, "the lamp is missing"
+
+# Bake the probes alone. An empty moves one, and the lamp can stay out of it.
+bpy.ops.object.empty_add(location=(x+5, 1, 1.5))
+ctx.object.name = 'probe_Test'
+bpy.ops.object.empty_add(type='CUBE', location=(x-3.1, 2, 1.5))
+yard = ctx.object
+yard.name, yard.scale = 'probe_Yard', (3, 2, 1.5)
+ctx.view_layer.update()
+lamp.visible_glossy = False
+lightmap = walls[0].obm.lightmap
+assert bpy.ops.obm.bake_reflections() == {{"FINISHED"}}
+assert walls[0].obm.lightmap == lightmap and room.obm.reflection
+assert np.allclose(room.obm.reflection_centre, (x+5, 1, 1.5))
+picture = probe(room.obm)[:, :128]
+assert picture.max() < 5
+assert settings.reflection, "the scenery outside the room needs a probe of its own"
+
+# Validation runs before anything old is dropped.
+kept = room.obm.reflection
+ctx.scene.objects['probe_Test'].location = (x+3, 2, 1)
+ctx.view_layer.update()
+try:
+    bpy.ops.obm.bake_reflections()
+except RuntimeError as exc:
+    assert 'inside solid geometry' in str(exc)
+else:
+    raise AssertionError('Baked from inside a block')
+assert room.obm.reflection == kept
+
+dest = Path({tmp!r}) / "export"
+meta = addon.builder_custom.export_level_mod(ctx, dest)
+path = dest / "levels" / meta["level_id"] / "world.glb"
+model = Gltf.load(path)
+doc = model.json
+inside, fitted, outside = sorted(doc['extras']['obm_probes'], key=lambda p: -p['box'][1][0] if 'box' in p else 0)
+assert np.allclose(fitted['box'], ((x-6.1, 0, -4), (x-.1, 3, 0))) and fitted['centre'][1] == 1.6
+assert np.allclose(inside['centre'], (x+5, 1.5, -1)) and np.allclose(inside['box'], ((x, 0, -4), (x+6, 3, 0)))
+assert 'box' not in outside and outside['index'] != inside['index']
+view = doc['bufferViews'][doc['images'][doc['textures'][inside['index']]['source']]['bufferView']]
+assert model.buffers[0][view['byteOffset']:][:view['byteLength']] == room.obm.reflection.packed_file.data
+textures = addon.external_wizard.audit_map_budget(ctx)['texture_bytes']
+settings.reflections = False
+assert addon.external_wizard.audit_map_budget(ctx)['texture_bytes'] == textures - 3*192*128*4
+addon.builder_custom.export_level_mod(ctx, dest, allow_overwrite=True)
+assert 'obm_probes' not in Gltf.load(path).json['extras']
+settings.reflections = True
+room.location.x += 20
+ctx.view_layer.update()
+try:
+    addon.builder_custom.export_level_mod(ctx, dest, allow_overwrite=True)
+except ValueError as exc:
+    assert 'has moved' in str(exc)
+else:
+    raise AssertionError('Exported reflections of another place')
+room.location.x -= 20
+assert bpy.ops.obm.clear_lighting(selected_only=False) == {{"FINISHED"}}
+assert room.obm.reflection is None and yard.obm.reflection is None and settings.reflection is None
+print("REFLECTIONS_OK")
+"""
+            self.assertIn("REFLECTIONS_OK", _run_blender(self.blender, code).stdout)
+
     def test_world_budget(self):
         if not self.blender:
             self.skipTest("Blender 4.2+ executable not found")
@@ -568,8 +737,8 @@ from bl_ext.user_default.openblood_blender.builder_custom import _check_world_bu
 
 # Three materials sharing a 4K image still need three decoded copies.
 # Use metadata only so testing the caps does not allocate a huge world.
-def check(room_vertices=3, extra_material=False, corners=1_799_997, detailed=False):
-    png = b"\x89PNG\r\n\x1a\n" + bytes(8) + struct.pack(">II", 4096, 4096)
+def check(room_vertices=3, extra_material=False, corners=1_799_997, detailed=False, height=4096):
+    png = b"\x89PNG\r\n\x1a\n" + bytes(8) + struct.pack(">II", 4096, height)
     materials = [dict(pbrMetallicRoughness=dict(baseColorTexture=dict(index=0)))] * 3
     if extra_material:
         materials.append({})  # adds one 8x8 white texture
@@ -589,13 +758,15 @@ def check(room_vertices=3, extra_material=False, corners=1_799_997, detailed=Fal
 check()
 budget = json.loads(bpy.context.scene.obm.budget_cache_json)
 assert budget["texture_bytes"] == 192 * 1024**2 and budget["triangles"] == 599_999
-for label, opts in [("triangles", dict(room_vertices=4)), ("textures", dict(extra_material=True))]:
+for label, opts in [("triangles", dict(room_vertices=4)), ("textures", dict(extra_material=True)),
+                    ("1024 MiB", dict(detailed=True, height=65_537))]:
     try:
         check(**opts)
     except ValueError as exc:
         assert label in str(exc)
     else:
         raise AssertionError("Over-budget export accepted")
+check(detailed=True, height=65_536)
 check(corners=11_999_997, detailed=True)
 budget = json.loads(bpy.context.scene.obm.budget_cache_json)
 assert budget["texture_bytes"] == 64 * 1024**2 and budget["triangles"] == 3_999_999
@@ -900,6 +1071,7 @@ store.obm.container_style = "Closet"
 bpy.ops.obm.regenerate_navmesh()
 net = navigation.Network(s)
 assert net.locate(store.location) is None and net.route(start,end)
+door.obm.panel_swing = "MINUS"
 slider = ops.spawn_entity("DOOR","Sliding door", Vector((-2.5,-4,0)))
 slider.obm.panel_motion = "SLIDE"
 slider.obm.panel_slide = -1.8
@@ -922,6 +1094,7 @@ assert all(n["extras"]["role"] for n in doc["nodes"] if n["name"].startswith("ac
 assert any(n.get("extras", {{}}).get("role") == "guard" for n in doc["nodes"])
 assert '["nativeInteractions"] = true' in lua and "obm.world.bind_sliding_door" in lua
 assert "obm.world.bind_hinged_door" in lua and "obm.world.set_trespassing" in lua
+assert lua.count('["side"] = -1') == 1
 assert len([n for n in doc["nodes"] if n["name"].startswith("nav_")]) == 1
 print("STAIRWELL_OK")
 """
@@ -932,6 +1105,8 @@ print("STAIRWELL_OK")
             self.skipTest("Blender 4.2+ executable not found")
         with tempfile.TemporaryDirectory(prefix="obm-custom-test-") as tmp:
             out_dir = Path(tmp) / "custom_mod"
+            picture = Path(tmp) / "card.png"
+            picture.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", 1920, 1080))
             occupied_dir = Path(tmp) / "occupied_recipe"
             occupied_dir.mkdir()
             sentinel = occupied_dir / "keep_me.txt"
@@ -1051,6 +1226,13 @@ assert any(t['edge'] == 'leave' and t['effect'] == 'fail' for t in trig_items), 
 assert any(o['kind'] == 'Sound' for o in proj['objects'])
 assert any(o['kind'] == 'Camera' for o in proj['objects'])
 
+ctx.scene.obm.level_picture = {str(out_dir.parent / "missing.png")!r}
+try:
+    builder_custom.export_level_mod(ctx, Path({str(out_dir)!r}))
+    raise AssertionError('a missing picture was accepted')
+except ValueError as exc:
+    assert 'Picture not found' in str(exc)
+ctx.scene.obm.level_picture = {str(picture)!r}
 res = builder_custom.export_level_mod(ctx, Path({str(out_dir)!r}))
 # Verify original JPEG texture node was restored intact after non-destructive PNG swap
 assert tex_node.image == jpg_img
@@ -1064,6 +1246,8 @@ print('CUSTOM_OK', res['mod_id'])
             self.assertFalse((out_dir / "raw").exists())
             self.assertTrue((out_dir / "levels/custom_contract/mission.lua").is_file())
             self.assertTrue((out_dir / "levels/custom_contract/sounds/editor_hum.wav").is_file())
+            level, = json.loads((out_dir / "mod.json").read_text(encoding="utf-8"))["levels"]
+            self.assertEqual((out_dir / level["picture"]).read_bytes(), picture.read_bytes())
             lua_txt = (out_dir / "levels/custom_contract/mission.lua").read_text(encoding="utf-8")
             self.assertIn('["nativeInteractions"] = true', lua_txt)
             self.assertIn("obm.world.place_disguise", lua_txt)

@@ -1,24 +1,26 @@
 #include "engine/mods/_sdl/worldsurfaces.h"
+#include "engine/mods/_sdl/worldtextures.h"
 #include "engine/mods/_sdl/modglbparse.h"
 #include "engine/drawing/old/_sdl/drawlistsdl.h"
 #include "engine/drawing/old/_sdl/texturemipsdl.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
 
 namespace {
-struct Image {
-    STextureImageSDL layout;
-    uint8 *pixels;
-    SDL_GPUTexture *texture;
-};
+typedef SWorldImage Image;
 
 struct Batch {
     SDrawWorldVertexSDL *vertices;
     uint32 *indices;
     uint32 vertexCapacity, indexCapacity, vertexCount, indexCount;
     SDL_GPUBuffer *vb, *ib;
-    uint32 maps[4];
+    uint32 maps[4], probe;
     float properties[4][4];
     float bounds[6];
+};
+
+struct Probe {
+    uint32 image;
+    float uniforms[3][4];
 };
 
 // The original primitive still owns the transform, visibility, door
@@ -26,44 +28,120 @@ struct Batch {
 struct Scene {
     Image images[1025];
     Batch batches[8193];
-    uint16 handles[0xf000];
-    uint32 imageCount, batchCount, vertexCount, indexCount;
+    Probe probes[513];
+    uint16 handles[0x3f000];
+    uint32 imageCount, batchCount, probeCount, vertexCount, indexCount;
     size_t textureBytes;
     SDL_GPUDevice *device;
 };
 Scene scene;
 
-} // namespace
-
-uint32 WorldSurfaceImage(const uint8 *data, size_t bytes)
+// A PNG as RGBA, counted towards the texture budget.
+SDL_Surface *Decode(const uint8 *data, size_t bytes, uint32 *w, uint32 *h)
 {
-    uint32 w, h;
-    if (scene.imageCount >= SDL_arraysize(scene.images) - 1 ||
-        !ModGlbPngSizeAllowed(reinterpret_cast<const uint8 *>(data), bytes, &w, &h) ||
-        (scene.textureBytes += size_t(w) * h * 4) > 512u * 1024 * 1024)
-        return SDL_SetError("invalid or oversized world surface image");
+    if (scene.imageCount >= SDL_arraysize(scene.images) - 1 || !ModGlbPngSizeAllowed(data, bytes, w, h) ||
+        (scene.textureBytes += size_t(*w) * *h * 4) > 1024u * 1024 * 1024) {
+        SDL_SetError("invalid or oversized world surface image");
+        return nullptr;
+    }
     SDL_Surface *src = SDL_LoadPNG_IO(SDL_IOFromConstMem(data, bytes), true);
-    if (!src)
-        return SDL_SetError("could not decode surface PNG");
+    if (!src) {
+        SDL_SetError("could not decode surface PNG");
+        return nullptr;
+    }
     SDL_Surface *pixels = SDL_ConvertSurface(src, SDL_PIXELFORMAT_RGBA32);
     SDL_DestroySurface(src);
     if (!pixels)
-        return SDL_SetError("could not convert surface PNG");
+        SDL_SetError("could not convert surface PNG");
+    return pixels;
+}
+
+} // namespace
+
+uint32 WorldSurfaceImage(const uint8 *data, size_t bytes, uint32 use)
+{
+    uint32 w, h;
+    if (scene.imageCount >= SDL_arraysize(scene.images) - 1 ||
+        !ModGlbPngSizeAllowed(reinterpret_cast<const uint8 *>(data), bytes, &w, &h))
+        return SDL_SetError("invalid or oversized world surface image");
+    // Count decoded sizes, as the exporter does, and a file once however it is used.
+    size_t size = size_t(w) * h * 4;
+    for (uint32 i = 1; i <= scene.imageCount; ++i)
+        if (scene.images[i].png == data)
+            size = 0;
+    if ((scene.textureBytes += size) > 1024u * 1024 * 1024)
+        return SDL_SetError("surface textures take more than 1,024 MiB decoded");
     Image &im = scene.images[++scene.imageCount];
-    const uint32 size = TextureMipLayout(w, h, &im.layout);
-    im.pixels = static_cast<uint8 *>(SDL_malloc(size));
-    if (!im.pixels || pixels->w != int(w) || pixels->h != int(h)) {
-        SDL_DestroySurface(pixels);
-        return SDL_SetError("invalid world texture dimensions or allocation failure");
-    }
-    for (uint32 y = 0; y < h; ++y)
-        SDL_memcpy(im.pixels + y * w * 4, static_cast<uint8 *>(pixels->pixels) + y * pixels->pitch, w * 4);
-    SDL_DestroySurface(pixels);
-    TextureBuildMips(im.pixels, &im.layout, false);
+    TextureMipLayout(w, h, &im.layout);
+    im.png = data;
+    im.pngBytes = bytes;
+    im.use = use;
     return scene.imageCount;
 }
 
-uint32 WorldSurfaceBegin(uint32 nv, uint32 ni, const uint32 *maps, const double *properties)
+// The levels come in one picture: the sharpest on the left and the others below
+// each other to its right, down to 16 pixels.
+uint32 WorldSurfaceProbe(const uint8 *data, size_t bytes, const double *centre, const double *box)
+{
+    enum { SMALLEST = 16 };
+    uint32 w, h;
+    if (scene.probeCount >= SDL_arraysize(scene.probes) - 1)
+        return SDL_SetError("too many reflection probes");
+    SDL_Surface *pixels = Decode(data, bytes, &w, &h);
+    if (!pixels)
+        return 0;
+    if (pixels->w != int(w) || pixels->h != int(h) || h < 4 * SMALLEST || h > 1024 || h & (h - 1) || w != h + h / 2) {
+        SDL_DestroySurface(pixels);
+        return SDL_SetError("a reflection probe needs 64, 128, 256, 512 or 1024 rows and half as many columns again");
+    }
+    Image &im = scene.images[++scene.imageCount];
+    STextureImageSDL &m = im.layout;
+    TextureMipLayout(h, h, &m);
+    while (m.LevelWidth[m.lLevels - 1] < SMALLEST)
+        m.lSize = m.LevelOffset[--m.lLevels];
+    im.pixels = static_cast<uint8 *>(SDL_malloc(m.lSize));
+    if (!im.pixels) {
+        SDL_DestroySurface(pixels);
+        return SDL_SetError("could not allocate a reflection probe");
+    }
+    for (uint32 i = 0, x = 0, y = 0; i < m.lLevels; ++i) {
+        const uint32 n = m.LevelWidth[i];
+        for (uint32 row = 0; row < n; ++row)
+            SDL_memcpy(im.pixels + m.LevelOffset[i] + row * n * 4,
+                static_cast<uint8 *>(pixels->pixels) + (y + row) * pixels->pitch + x * 4, n * 4);
+        y += i ? n : 0;
+        x = h;
+    }
+    SDL_DestroySurface(pixels);
+
+    Probe &p = scene.probes[++scene.probeCount];
+    p.image = scene.imageCount;
+    for (int i = 0; i < 3; ++i) {
+        const double lo = box ? box[i] : centre[i], hi = box ? box[i + 3] : centre[i];
+        if (!(SDL_fabs(lo) < 1e6 && SDL_fabs(hi) < 1e6 && lo <= centre[i] && centre[i] <= hi))
+            return SDL_SetError("the centre of a reflection probe lies outside its room");
+        p.uniforms[0][i] = static_cast<float>(lo);
+        p.uniforms[1][i] = static_cast<float>(hi);
+        p.uniforms[2][i] = static_cast<float>(centre[i]);
+    }
+    // The mean brightness of the blurriest level, as the shader decodes it.
+    const uint8 *texel = im.pixels + m.LevelOffset[m.lLevels - 1];
+    float mean = 0;
+    for (uint32 i = 0; i < SMALLEST * SMALLEST; ++i, texel += 4) {
+        float light = 0;
+        for (int k = 0; k < 3; ++k) {
+            static const float weights[] = { .2126f, .7152f, .0722f };
+            light += weights[k] * texel[k] * texel[k] / (255.f * 255.f);
+        }
+        mean += light * (64 - 60 * texel[3] / 255.f) / (SMALLEST * SMALLEST);
+    }
+    p.uniforms[0][3] = 1 / SDL_max(1e-4f, mean);
+    p.uniforms[1][3] = box ? 1.f : 0.f;
+    p.uniforms[2][3] = static_cast<float>(m.lLevels - 1);
+    return scene.probeCount;
+}
+
+uint32 WorldSurfaceBegin(uint32 nv, uint32 ni, const uint32 *maps, uint32 probe, const double *properties)
 {
     if (scene.batchCount >= SDL_arraysize(scene.batches) - 1 || !nv || !ni ||
         nv > 12000000 - scene.vertexCount || ni > 12000000 - scene.indexCount)
@@ -74,6 +152,9 @@ uint32 WorldSurfaceBegin(uint32 nv, uint32 ni, const uint32 *maps, const double 
         if (b.maps[i] > scene.imageCount)
             return SDL_SetError("unknown world texture");
     }
+    b.probe = probe;
+    if (probe > scene.probeCount)
+        return SDL_SetError("unknown reflection probe");
     for (int i = 0; i < 3; ++i) {
         b.bounds[i] = 1e6f;
         b.bounds[i + 3] = -1e6f;
@@ -292,9 +373,7 @@ static bool Upload(const void *src, uint32 bytes, SDL_GPUBuffer *buffer, const I
         return false;
     }
     if (image) {
-        const STextureImageSDL &m = image->layout;
-        for (uint32 i = 0; i < m.lLevels; ++i)
-            GpuUploadTextureLevel(pass, transfer, m.LevelOffset[i], image->texture, i, 0, m.LevelWidth[i], m.LevelHeight[i]);
+        TextureUploadLevels(pass, transfer, 0, image->texture, image->layout);
     } else {
         SDL_GPUTransferBufferLocation start = { transfer, 0 };
         SDL_GPUBufferRegion dest = { buffer, 0, bytes };
@@ -319,7 +398,7 @@ static bool UploadScene()
 {
     for (uint32 i = 1; i <= scene.imageCount; ++i) {
         Image &im = scene.images[i];
-        im.texture = GpuCreateTexture2D(scene.device, im.layout.lWidth, im.layout.lHeight, im.layout.lLevels);
+        im.texture = TextureCreateForImage(scene.device, im.layout);
         if (!im.texture || !Upload(im.pixels, im.layout.lSize, nullptr, &im))
             return false;
         SDL_free(im.pixels);
@@ -337,7 +416,8 @@ static bool UploadScene()
         b.indices = nullptr;
         triangles += b.indexCount / 3;
     }
-    SDL_Log("world: uploaded %u triangles in %u surface batches with %u images", triangles, scene.batchCount, scene.imageCount);
+    SDL_Log("world: uploaded %u triangles in %u surface batches with %u images, %u of them reflections", triangles, scene.batchCount,
+        scene.imageCount, scene.probeCount);
     return true;
 }
 } // namespace
@@ -360,6 +440,11 @@ void WorldSurfacesClear()
             SDL_ReleaseGPUBuffer(scene.device, b.ib);
     }
     SDL_zero(scene);
+}
+
+bool WorldSurfaceImagesPrepare(bool (*progress)(int), int from, int to)
+{
+    return WorldTexturesPrepare(scene.images + 1, scene.imageCount, progress, from, to);
 }
 
 bool WorldSurfacesUpload(SDL_GPUDevice *device)
@@ -395,6 +480,8 @@ void DrawWorldSurface(SDrawListSDL *list, uint32 tempHeader, SDrawStateSDL &stat
     SDL_memcpy(fragment.BoneColor[1], b.properties[3], 4 * sizeof(float));
     for (int i = 0; i < 3; i++)
         fragment.BoneColor[2][i] = vertex.ColorScale[i];
+    const Probe &probe = scene.probes[b.probe];
+    SDL_memcpy(fragment.Material, probe.uniforms, sizeof(probe.uniforms));
     // The surface shader tests alpha itself. Zero picks its variant without.
     state.lAlphaFail = DRAW_ALPHA_FAIL_NONE;
     fragment.AlphaTest[0] = b.properties[3][3] > 0 ? 6.0f : 0.0f;
@@ -402,8 +489,8 @@ void DrawWorldSurface(SDrawListSDL *list, uint32 tempHeader, SDrawStateSDL &stat
     const uint32 sampler = DRAW_SAMPLER_LINEAR_REPEAT;
     if (DrawListAddMesh(list, &state, scene.images[b.maps[0]].texture, sampler, u, fixAlpha, b.vb, b.ib, false, 0, b.indexCount, 0)) {
         SDL_GPUTexture *maps[] = { scene.images[b.maps[1]].texture, scene.images[b.maps[2]].texture,
-            scene.images[b.maps[3]].texture };
-        uint32 samplers[] = { sampler, sampler, DRAW_SAMPLER_LINEAR_CLAMP };
-        DrawListSetExtraTextures(list, 3, maps, samplers);
+            scene.images[b.maps[3]].texture, scene.images[probe.image].texture };
+        uint32 samplers[] = { sampler, sampler, DRAW_SAMPLER_LINEAR_CLAMP, DRAW_SAMPLER_LINEAR_CLAMP };
+        DrawListSetExtraTextures(list, 4, maps, samplers);
     }
 }

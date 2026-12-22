@@ -1,10 +1,10 @@
--- Time scale, ragdolls, a patrol and dialogue.
+-- Time scale, ragdolls, a patrol and text.
 --
 -- Two time modes (setting "mode"): Superhot slows time to 0.14 while 47
 -- stands still; BulletTime slows it to 0.3, switched with the [ key. The ]
 -- key throws a living person within 6 m as a ragdoll, which kills them
 -- (obm.physics.ragdoll). The nearest person gets a two-point patrol
--- (obm.ai.set_patrol), and a handler line is shown with obm.dialogue.say.
+-- (obm.ai.set_patrol), and the keys are explained with obm.mission.say.
 
 local state = {
   active = false,
@@ -27,8 +27,8 @@ obm.on("scene_loaded", function(scene_name)
   if not state.active then return end
 
   obm.camera.set_fov(obm.config.get("fov_boost", 1.15))
-  obm.dialogue.say("ICA HANDLER", state.mode == "Superhot" and "Time moves when you move, 47. The [ key switches to bullet time."
-                                  or "The [ key switches bullet time on and off, 47.", "", 6.0)
+  obm.mission.say(state.mode == "Superhot" and "Time moves when you move, 47. The [ key switches to bullet time."
+                  or "The [ key switches bullet time on and off, 47.")
 
   -- Give the nearest person a two-point patrol.
   local actors = obm.world.actors()
@@ -65,7 +65,7 @@ obm.on("frame", function(dt)
     else
       state.bullet_time = not state.bullet_time
     end
-    obm.dialogue.say("CHRONOS", state.bullet_time and "Bullet time on." or "Normal time restored.", "", 2.5)
+    obm.mission.say(state.bullet_time and "Bullet time on." or "Normal time restored.")
   end
 
   if obm.input.just_pressed("]") then

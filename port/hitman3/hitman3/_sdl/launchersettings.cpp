@@ -369,7 +369,9 @@ static void DrawTextureCacheRows()
         "the PC version's own (most phones). Afterwards they load without decoding and take a quarter of the memory. About 80 MB "
         "of storage a level.";
     if (pDevice && TextureCodecSupported(pDevice, TEXTURE_CODEC_BC1))
-        pszHelp = "Not needed here: this graphics chip reads the PC version's textures as they are, without converting them.";
+        pszHelp =
+            "Compress the detailed textures of custom levels once, the first time you load the level. Afterwards it loads faster. "
+            "At most 350 MB of storage a level. This graphics chip reads the PC version's textures as they are.";
     else if (pDevice && !TextureCodecSupported(pDevice, TEXTURE_CODEC_ASTC_4X4))
         pszHelp = "Not available here: this graphics chip reads neither the PC version's textures nor the converted ones.";
     ToggleRow("Texture cache", pszHelp, &S.bTextureCache);

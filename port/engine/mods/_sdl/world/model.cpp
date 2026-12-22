@@ -70,12 +70,25 @@ struct Surface {
     WorldPrimitive part;
 };
 struct Batch {
-    uint32 nv = 0, ni = 0, maps[4] = {};
+    uint32 nv = 0, ni = 0, maps[4] = {}, probe = 0;
     double props[16] = {};
     int rooms = 0;
     bool blended = false;
     string moving, pane;
     vector<WorldPrimitive> parts;
+};
+// What a room looks like from its centre. One without a box is for the outside.
+struct Probe {
+    uint32 id = 0;
+    Box box;
+    bool outside = false;
+    double distance(Vec p) const
+    {
+        for (int i = 0; i < 3; i++)
+            p[i] -= std::max(box.lo[i], std::min(box.hi[i], p[i]));
+        // Outdoors, the general one is better than a box more than a metre away.
+        return outside ? 100 : length(p);
+    }
 };
 struct Reader {
     const Host &host;
@@ -92,6 +105,7 @@ struct Reader {
     vector<Surface> surfaces;
     deque<vector<uint32> > indices;
     vector<Batch> batches;
+    map<int, vector<Probe> > probes; // by room
     Reader(const Host &h, Scene &s, Json g, const uint8 *b, size_t len)
         : host(h), scene(s), doc(g), binary(b), size(len), detailed(g["extras"]["obm_surfaces"].number() == 1),
           budget(detailed ? 12000000 : 1800000)
@@ -140,20 +154,68 @@ struct Reader {
     }
     Json texture(Json ref) { return doc["textures"].item(ref["index"].index()); }
     uint32 imageView(Json ref) { return doc["images"].item(texture(ref)["source"].index())["bufferView"].index(); }
-    uint32 image(Json ref, bool atlas = false)
+    uint32 image(Json ref, uint32 use = WORLD_IMAGE_COLOR)
     {
         if (!ref)
             return 0;
-        check(atlas || ref["texCoord"].number() == 0, "world surfaces require UV0");
+        check(use == WORLD_IMAGE_LIGHT || ref["texCoord"].number() == 0, "world surfaces require UV0");
         uint32 key = imageView(ref);
-        auto &id = images[key];
+        auto &id = images[key * 4 + use];
         if (!id) {
             auto data = view(key);
-            id = WorldSurfaceImage(data.data, data.length);
+            id = WorldSurfaceImage(data.data, data.length, use);
             if (!id)
                 throw string(SDL_GetError());
         }
         return id;
+    }
+    void reflections()
+    {
+        Json list = doc["extras"]["obm_probes"];
+        for (size_t i = 0; detailed && i < list.size(); i++) {
+            Json source = list.item(i), box = source["box"];
+            check(bool(source["centre"]), "a reflection probe needs a centre");
+            Vec centre = Matrix{}.point(source["centre"].vec());
+            Probe p;
+            p.outside = !box;
+            if (box)
+                for (int k : { 0, 1 })
+                    p.box.add(Matrix{}.point(box.item(k).vec()));
+            double bounds[] = { p.box.lo[0], p.box.lo[1], p.box.lo[2], p.box.hi[0], p.box.hi[1], p.box.hi[2] };
+            auto data = view(imageView(source));
+            p.id = WorldSurfaceProbe(data.data, data.length, &centre[0], box ? bounds : nullptr);
+            if (!p.id)
+                throw string(SDL_GetError());
+            // It belongs to the room with this volume.
+            int room = box ? scene.rooms.at(centre) : 0;
+            for (size_t r = 1; box && r < scene.rooms.list.size(); r++)
+                for (auto &b : scene.rooms.list[r].boxes)
+                    if (length(b.lo - p.box.lo) + length(b.hi - p.box.hi) < 2)
+                        room = r;
+            probes[room].push_back(p);
+        }
+    }
+    // The probe that shows what a triangle faces.
+    uint32 probe(const array<Vec, 3> &t) const
+    {
+        Vec normal = cross(t[1] - t[0], t[2] - t[0]), middle = (t[0] + t[1] + t[2]) * (1 / 3.);
+        double size = length(normal), least = 1e9;
+        auto found = probes.find(scene.rooms.before(middle, normal * (size > 1e-9 ? 1 / size : 0)));
+        uint32 id = 0;
+        if (found != probes.end())
+            for (auto &p : found->second)
+                if (p.distance(middle) < least) {
+                    least = p.distance(middle);
+                    id = p.id;
+                }
+        return id;
+    }
+    // Matt finishes look the same without one.
+    static bool reflects(Json source)
+    {
+        Json pbr = source["pbrMetallicRoughness"];
+        return pbr["metallicRoughnessTexture"] || pbr["roughnessFactor"].number(1) < .75 || pbr["metallicFactor"].number(1) > 0 ||
+            source["extensions"]["KHR_materials_clearcoat"]["clearcoatFactor"].number() > 0;
     }
     bool sameTexture(Json a, Json b)
     {
@@ -243,7 +305,8 @@ struct Reader {
         s.moving = moving;
         s.pane = pane;
         s.baked = extra["obm_baked_light"].boolean();
-        s.light = image(atlas, true);
+        scene.baked |= s.baked;
+        s.light = image(atlas, WORLD_IMAGE_LIGHT);
         s.id = decimal(key) + ":" + moving + ":" + pane + (s.baked ? ":lit" : ":plain") + ":" + decimal(s.light);
         // Each pane is sorted against the others by its own distance.
         s.blended = source["alphaMode"].str() == "BLEND";
@@ -313,36 +376,38 @@ struct Reader {
             return alpha == "BLEND" && solid && moving.empty() ? COVER_GLASS : 0;
         return moving.empty() ? COVER_WALL : COVER_DOOR;
     }
-    // One batch per material, set of rooms and part of the level, so scenery
-    // out of view costs nothing.
+    // One batch per material, set of rooms, part of the level and reflection
+    // probe, so scenery out of view costs nothing.
     void group()
     {
         double extent = std::max({ 1., scene.limits.hi[0] - scene.limits.lo[0], scene.limits.hi[2] - scene.limits.lo[2] });
         double cell = std::max(2400., extent / 6);
         map<string, size_t> groups;
         for (auto &s : surfaces) {
-            map<array<int, 3>, vector<uint32> > parts;
-            if (!s.pane.empty())
-                parts[{ scene.panes.at(s.pane).rooms, 0, 0 }] = {};
-            else if (s.moving.empty())
+            map<array<int, 4>, vector<uint32> > parts;
+            bool whole = !s.pane.empty() || !s.moving.empty(), mirrors = !probes.empty() && reflects(s.source);
+            int rooms = s.pane.empty() ? 0 : scene.panes.at(s.pane).rooms;
+            if (whole && !mirrors)
+                parts[{ rooms, 0, 0, 0 }] = {};
+            else
                 for (uint32 k = 0; k < s.part.ni; k += 3) {
                     if (k % 98304 == 0)
-                        report(host, 50);
+                        report(host, currentProgress);
                     auto t = corners(s, k);
+                    int id = mirrors ? probe(t) : 0;
                     Vec at = (t[0] + t[1] + t[2]) * (1 / 3.);
-                    auto &list = parts[{ scene.rooms.of(t), int(floor((at[0] - scene.limits.lo[0]) / cell)),
-                        int(floor((at[2] - scene.limits.lo[2]) / cell)) }];
+                    auto &list = whole ? parts[{ rooms, 0, 0, id }]
+                                       : parts[{ scene.rooms.of(t), int(floor((at[0] - scene.limits.lo[0]) / cell)),
+                                             int(floor((at[2] - scene.limits.lo[2]) / cell)), id }];
                     for (int i = 0; i < 3; i++)
                         list.push_back(s.part.index.index(k + i));
                 }
-            else
-                parts[{ 0, 0, 0 }] = {};
             for (auto &entry : parts) {
                 auto &at = entry.first;
-                string id = s.id + ":" + decimal(at[0]) + ":" + decimal(at[1]) + ":" + decimal(at[2]);
+                string id = s.id + ":" + decimal(at[0]) + ":" + decimal(at[1]) + ":" + decimal(at[2]) + ":" + decimal(at[3]);
                 auto found = groups.emplace(id, batches.size());
                 if (found.second)
-                    batches.push_back(batch(s, at[0]));
+                    batches.push_back(batch(s, at[0], at[3]));
                 auto &g = batches[found.first->second];
                 auto part = s.part;
                 if (parts.size() > 1) {
@@ -362,12 +427,13 @@ struct Reader {
             }
         }
     }
-    Batch batch(const Surface &s, int rooms)
+    Batch batch(const Surface &s, int rooms, uint32 probe)
     {
         Batch g;
         g.moving = s.moving;
         g.pane = s.pane;
         g.rooms = rooms;
+        g.probe = probe;
         Json pbr = s.source["pbrMetallicRoughness"], ext = s.source["extensions"],
              coat = ext["KHR_materials_clearcoat"], normal = s.source["normalTexture"];
         // The shader reads the last factor as a cut-off, or as see-through when negative.
@@ -379,7 +445,7 @@ struct Reader {
             glow = s.source["emissiveFactor"].vec() *
             ext["KHR_materials_emissive_strength"]["emissiveStrength"].number(1);
         g.maps[0] = image(pbr["baseColorTexture"]);
-        g.maps[1] = image(normal);
+        g.maps[1] = image(normal, WORLD_IMAGE_NORMAL);
         g.maps[2] = image(pbr["metallicRoughnessTexture"]);
         g.maps[3] = s.light;
         double params[] = { pbr["metallicFactor"].number(1), pbr["roughnessFactor"].number(1),
@@ -442,7 +508,7 @@ struct Reader {
         bool sight = extra["sight"].boolean(!shown || cover(source, "", false) == COVER_WALL);
         int kind = hidden ? 0 : cover(source, moving, solid),
             flags = (solid ? MESH_SOLID : 0) | (hidden ? MESH_HIDDEN : 0) | (sight ? 0 : MESH_CLEAR) |
-            (extra["shots"].boolean(true) ? 0 : MESH_OPEN);
+            (extra["shots"].boolean(true) ? 0 : MESH_OPEN) | (solid && extra["railing"].boolean() ? MESH_RAIL : 0);
         for (uint32 i = 0; i < count; i += 3) {
             if (i % 12288 == 0 && i)
                 report(host, currentProgress);
@@ -585,7 +651,7 @@ struct Reader {
     }
     void emit(Batch &batch, Mesh mesh, const double *plane)
     {
-        mesh.surface = WorldSurfaceBegin(batch.nv, batch.ni, batch.maps, batch.props);
+        mesh.surface = WorldSurfaceBegin(batch.nv, batch.ni, batch.maps, batch.probe, batch.props);
         if (!mesh.surface)
             throw string(SDL_GetError());
         for (auto p : batch.parts) {
@@ -649,7 +715,7 @@ struct Reader {
             }
         }
         for (auto &batch : batches) {
-            report(host, 50);
+            report(host, currentProgress);
             Mesh mesh;
             mesh.mat = material(batch.blended ? MATERIAL_SURFACE_BLENDED : MATERIAL_SURFACE, {});
             mesh.rooms = batch.rooms;
@@ -678,9 +744,10 @@ struct Reader {
 Mesh &Scene::batch(Material *mat, int flags, int rooms, const Vec &at, const string &moving, int owner, const string &pane)
 {
     BatchKey key = { { int64(reinterpret_cast<uintptr>(mat)), flags, rooms, owner }, moving, pane };
+    // Collision that nobody sees has nothing to cull, so its blocks are larger.
     if (moving.empty() && pane.empty())
         for (int i = 0; i < 3; i++)
-            std::get<0>(key)[4 + i] = int64(floor(at[i] / 1600));
+            std::get<0>(key)[4 + i] = int64(floor(flags & MESH_HIDDEN ? at[i] / 6400 + .5 : at[i] / 1600));
     // A collision window names its chunk of 16 triangles with seven bits.
     size_t capacity = flags & MESH_SOLID ? 128 * 16 : 255 * 16;
     auto entry = batches.emplace(key, meshes.size());
@@ -692,6 +759,7 @@ Mesh &Scene::batch(Material *mat, int flags, int rooms, const Vec &at, const str
     mesh.mat = mat;
     mesh.solid = flags & MESH_SOLID;
     mesh.hidden = flags & MESH_HIDDEN;
+    mesh.railing = flags & MESH_RAIL;
     // The engine tests COLIMASK_NoWalk (16) for sight and COLIMASK_Sight (32)
     // for people's feet. Shots, thrown things and marks use Background (2).
     if (mesh.solid)
@@ -710,11 +778,14 @@ void loadModel(const Host &host, Scene &scene, Json doc, const uint8 *binary, si
     for (size_t i = 0; i < roots.size(); i++)
         reader.survey(roots.item(i).index(), Matrix{}, 0);
     scene.rooms.arrange();
+    reader.reflections();
     for (size_t i = 0; i < roots.size(); i++) {
         reader.visit(roots.item(i).index(), Matrix{}, 0);
-        reader.currentProgress = 10 + 40 * (i + 1) / roots.size();
+        reader.currentProgress = 10 + 20 * (i + 1) / roots.size();
         report(host, reader.currentProgress);
     }
     reader.finish();
+    if (!WorldSurfaceImagesPrepare(host.progress, reader.currentProgress, 55))
+        throw string(SDL_GetError());
 }
 } // namespace World

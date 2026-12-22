@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from app_icons import DESKTOP_ID, install_apple_icon, stage_linux_icon
 from port_units import ROOT, load_port_config
-from setup_port import (FFMPEG_OPTIONS, PORT_TOOLS, astcenc_prefix, emsdk_root, imgui_prefix, lua_prefix,
+from setup_port import (FFMPEG_OPTIONS, PORT_TOOLS, astcenc_prefix, bc7enc_prefix, emsdk_root, imgui_prefix, lua_prefix,
                         web_imgui_prefix)
 
 DESCRIPTION = """Package a built port for a release: the executable, what it needs beside it, and the
@@ -121,6 +121,7 @@ def licences(config, target):
         "Dear-ImGui.txt": (imgui / "LICENSE.txt").read_text(),
         "Lua.txt": lua_licence(config),
         "astc-encoder.txt": (astcenc_prefix(config) / "LICENSE.txt").read_text(),
+        "bc7enc.txt": (bc7enc_prefix(config) / "LICENSE").read_text(),
         "zlib.txt": (sources / f"zlib-{config['zlib']['version']}/LICENSE").read_text(),
         "minizip.txt": minizip_licence(config),
         "Barlow-OFL.txt": (ROOT / "port/launcher/assets/Barlow-OFL.txt").read_text(),

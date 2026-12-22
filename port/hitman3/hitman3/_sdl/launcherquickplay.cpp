@@ -334,7 +334,8 @@ static void DrawMissionTile(ImDrawList *pDraw, int32 lMission, const ImVec2 &Min
     pDraw->AddRectFilled(Min, Max, IM_COL32(24, 23, 25, 255));
     const SModLevelDef *pCustom = CustomMissionAt(lMission);
     SLauncherImage Image;
-    if (!pCustom && LauncherArtMission(lMission, &Image))
+    const bool bPicture = pCustom ? LauncherArtLevel(*pCustom, &Image) : LauncherArtMission(lMission, &Image);
+    if (bPicture)
         DrawCover(pDraw, Image, Min, Max, 0.42f, IM_COL32_WHITE);
     const int iDim = static_cast<int>((1.0f - fChosen) * (bHovered ? 40.0f : 110.0f));
     if (iDim > 0)
@@ -356,7 +357,7 @@ static void DrawMissionTile(ImDrawList *pDraw, int32 lMission, const ImVec2 &Min
     const float fWrap = fW - fPad * 2.0f;
     const ImVec2 TitleSize = HeavyFont()->CalcTextSizeA(fTitleSize, FLT_MAX, fWrap, pszTitle);
     const char *pszError = pCustom ? ModWorldError(pCustom->szId) : 0;
-    if (pCustom && (pszError || pCustom->szBriefing[0])) {
+    if (pCustom && (pszError || (pCustom->szBriefing[0] && !bPicture))) {
         const ImVec2 Start(Min.x + fPad, Min.y + fPad + Scaled(24.0f));
         const ImVec2 End(Max.x - fPad, Max.y - fPad - TitleSize.y - Scaled(10.0f));
         if (End.y > Start.y) {

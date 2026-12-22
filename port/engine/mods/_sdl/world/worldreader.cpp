@@ -31,8 +31,9 @@ struct Mood {
     {
         uint32 result = color & 0xff000000;
         for (int k = 0; k < 3; k++) {
+            int shift = 16 - 8 * k; // Red is the highest byte.
             double scale = lit ? std::max(.6, std::min(1.6, .55 + .45 * lamps[k] / usual[k])) : 1;
-            result |= uint32(std::min(255., (color >> (8 * k) & 255) * scale)) << (8 * k);
+            result |= uint32(std::min(255., (color >> shift & 255) * scale)) << shift;
         }
         return result;
     }
@@ -146,7 +147,8 @@ void Builder::rooms(Node &root)
     vector<size_t> counts(list.size());
     int meshIndex = 0;
     for (auto &m : scene.meshes) {
-        string name = "Mesh" + decimal(++meshIndex);
+        // The engine knows a railing by its name.
+        string name = (m.railing ? "Railing" : "Mesh") + decimal(++meshIndex);
         uint32 flags = m.solid ? 0x20080 | m.blocks : 0x20082;
         if (!m.moving.empty()) {
             name = (m.hinged ? "Leaf_" : "Panel_") + m.moving + "_" + decimal(++parts[m.moving]);
@@ -209,8 +211,8 @@ void Builder::rooms(Node &root)
         openings += r.exits.size();
         if (counts[i] > counts[fullest])
             fullest = i;
-        if (counts[i] > 2000)
-            throw "room " + r.name + " holds " + decimal(counts[i]) + " mesh batches of at most 2000. Add room volumes " +
+        if (counts[i] > 4000)
+            throw "room " + r.name + " holds " + decimal(counts[i]) + " mesh batches of at most 4000. Add room volumes " +
                 "or use fewer materials";
         auto light = mood(scene, i);
         double x = light.direction[0], y = light.direction[1], z = light.direction[2], h = sqrt(x * x + z * z);
@@ -227,8 +229,10 @@ void Builder::rooms(Node &root)
             centre[1] = r.boxes[0].hi[1] - 50;
         }
         for (bool sun : { false, true }) {
-            uint32 front = light.tinted(sun ? 0xff657a8d : 0xff424242, sun ? warm : grey);
-            uint32 back = light.tinted(sun ? 0xff2d373f : 0xff282828, sun ? warm : grey);
+            uint32 front = light.tinted(sun ? 0xff8d7a65 : 0xff424242, sun ? warm : grey);
+            // Baked walls carry the light that bounces between them. People
+            // take the same from the side that faces away from the lamps.
+            uint32 back = light.tinted(sun ? (scene.baked ? 0xff6a5d4e : 0xff3f372d) : 0xff282828, sun ? warm : grey);
             // Characters read the packed colours, props and the marks on walls
             // the same ones as floats at half strength.
             uint32 handle = prim.add(zeros(2) + tag(12) + zeros(9) + word(3) + word(front) + f32(1) + zeros(4) + word(sun ? 0xff888888 : 0) +
@@ -257,7 +261,7 @@ void Builder::rooms(Node &root)
             i32(shared[i].empty() ? 0 : neighbours) + lib.token("ROOT\\" + paths[i] + "\\_env_ambient") +
             vectorProperty({}) + endObject();
     }
-    SDL_Log("world: budget %zu rooms, %zu openings, %zu mesh batches (%zu of 2000 in %s)", list.size() - 1,
+    SDL_Log("world: budget %zu rooms, %zu openings, %zu mesh batches (%zu of 4000 in %s)", list.size() - 1,
         openings / 2, scene.meshes.size(), counts[fullest], list[fullest].name.c_str());
 }
 // The pages of the pause map lie outside the room tree, so nobody is ever in one.
@@ -310,6 +314,12 @@ void Builder::instantiate()
             n = nullptr;
         }
     }
+    // The clothes of the people from other missions.
+    for (auto &entry : scene.imported)
+        if (entry.second) {
+            shared->insert(entry.second);
+            entry.second = nullptr;
+        }
     for (auto n : lib.root->children) {
         const string &s = n->name;
         if (s == "AllLevels/mainsceneincludes.zip" || s == "TrackLinkObjects" || s == "ZParticleController" ||
@@ -371,8 +381,16 @@ void Builder::instantiate()
         moveNode(a, o.pos, o.yaw + 180);
         auto ground = a->insert(lib.clone(src->first(), "Ground", 0x10000));
         moveNode(ground, {});
-        if (o.appearance.handle)
+        if (o.appearance.handle) {
             appearance(ground, o.appearance);
+            // Whoever has no outfit of their own keeps their clothes.
+            string outfit = o.appearance.outfit.empty() ? "" : "ROOT\\" + cast->name + "\\" + o.appearance.outfit;
+            eachString(ground->props, [&](size_t k) {
+                auto it = lib.paths.find(lower(lib.strings.at(at(ground->props, k))));
+                if (it != lib.paths.end() && it->second->type == 0x100446)
+                    put(ground->props, k, at(lib.token(outfit), 1));
+            });
+        }
         if (o.extra["role"])
             ground->controls = { actorController(lib, cast, o.extra["role"].str()) };
     }

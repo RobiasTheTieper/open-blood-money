@@ -37,12 +37,17 @@ public:
     void RenderScene();
     void Present();
     void PresentOverlay(float fLeft, float fTop, float fRight, float fBottom, uint32 lColor, uint32 lAlpha);
+    // The picture under the progress bar, in place of the last frame. The
+    // renderer takes the texture and releases it at the next call.
+    void SetBackdrop(SDL_GPUTexture *pTexture, float fAspect);
 
     SFlipCallBack m_FlipCallBacks[RENDER_MAX_FLIP_CALLBACKS];
     uint32 m_lNrFlipCallBacks;
     bool m_bInScene;
     bool m_bGpu;
     uint64 m_lNextFrameTime;
+    SDL_GPUTexture *m_pBackdrop;
+    float m_fBackdropAspect;
     SGpuSDL &m_Gpu;
     SDrawListSDL &m_DrawList;
 };

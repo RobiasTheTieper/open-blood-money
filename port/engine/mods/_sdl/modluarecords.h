@@ -62,6 +62,8 @@ struct SModContextAction {
     REF rGeom;
     float vPos[3];
     float fRadius;
+    // How far from straight ahead of 47 it may be, as a cosine.
+    float fFacing;
     bool bEnabled;
     int32 lPriority;
     int32 lMod;

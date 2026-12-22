@@ -13,7 +13,7 @@ The game's executable is found in `build/port` or in `OPENBLOOD_GAME`, Blender i
 
 ## export
 
-The source is a `.blend` file or a Python script that builds the scene with `bpy`. The [scripted level](../../../tools/port/scene/examples/scripted_level/scene.py) is a small complete example: two rooms, a window, a door, a guard with a patrol, a target, an exit, cameras and a hand-written part of the mission in `files/scripts/story.lua`. A script gets the add-on's own operators and properties, so everything the sidebar can do is there for it. `--save scene.blend` also writes the scene for a look in Blender, and `--overlay folder` copies hand-written files over the result. Arguments after `--` reach the scene script.
+The source is a `.blend` file or a Python script that builds the scene with `bpy`. The [scripted level](../../../tools/port/scene/examples/scripted_level/scene.py) is a small complete example: two rooms, a window, a door, a guard with a patrol, a target, an exit, cameras and a hand-written part of the mission in `files/scripts/story.lua`. A script gets the add-on's own operators and properties, so everything the sidebar can do is there for it. `--save scene.blend` also writes the scene for a look in Blender, `--log build.txt` keeps everything Blender and the script print, and `--overlay folder` copies hand-written files over the result. Arguments after `--` reach the scene script.
 
 An export replaces the earlier one in that folder. The game finds mods by their id, so do not keep two copies of a level side by side. Every camera in the scene becomes a view for `shots`.
 

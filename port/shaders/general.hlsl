@@ -47,6 +47,12 @@ cbuffer FragmentUniforms : register(b0, space3)
     float4 BoneDirection[3];
     float4 BoneColor[3];
     float4 BoneAmbient;
+#ifdef WORLD_REFLECTIONS
+    // SFragmentUniformsSDL::Material (worldsurfaces.cpp).
+    float4 ProbeLow;    // the room's box, w: 1 / the probe's mean brightness
+    float4 ProbeHigh;   // w: 1 with a box, 0 for the outside
+    float4 ProbeCentre; // w: the blurriest level, or 0 without a probe
+#endif
 };
 
 static const float GS_COLOR_SCALE = 255.0 / 128.0;
