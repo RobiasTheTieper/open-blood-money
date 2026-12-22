@@ -21,6 +21,7 @@ struct WorldStream {
 
 struct WorldPrimitive {
     uint32 nv, ni;
+    uint32 used; // how many vertices the index names, or 0 for all of them
     WorldStream pos, normal, uv, color, index, lightUV;
     double transform[12];
 };

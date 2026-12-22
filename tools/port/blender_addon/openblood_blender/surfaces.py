@@ -26,8 +26,9 @@ def references(objects):
                 if mat not in proxies:
                     plain = bpy.data.materials.new("Surface reference")
                     proxies[mat] = plain
-                    for key in ("obm_texture_source", "obm_texture_id"):
-                        plain[key] = mat[key]
+                    for key in ("obm_texture_source", "obm_texture_id", "surface"):
+                        if key in mat:
+                            plain[key] = mat[key]
                 swaps.append((slot, mat))
                 slot.material = proxies[mat]
         yield

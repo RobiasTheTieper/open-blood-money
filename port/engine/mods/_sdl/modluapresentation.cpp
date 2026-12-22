@@ -15,6 +15,7 @@
 #include "engine/drawing/old/_sdl/texturesdl.h"
 #include "engine/pathfinder4/pf4runtime.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
+#include "hitman3/gui/gui.h"
 #include "hitman3/gui/spritecreator.h"
 #include "hitman3/gui/_sdl/itemsilhouettesdl.h"
 
@@ -695,6 +696,10 @@ bool PortModLightTint(float *pRgb)
 {
     if (!pRgb || (!g_ModLua.bLightTint && !g_ModLua.bBlackout))
         return false;
+    // The pause map is no part of the level.
+    const ZGui *pGui = g_pGameData ? GetHM3GameData()->GetGUI() : 0;
+    if (pGui && pGui->IsMapOpen())
+        return false;
     float r = g_ModLua.bLightTint ? g_ModLua.afLightTint[0] : 1.0f;
     float g = g_ModLua.bLightTint ? g_ModLua.afLightTint[1] : 1.0f;
     float b = g_ModLua.bLightTint ? g_ModLua.afLightTint[2] : 1.0f;
@@ -898,7 +903,7 @@ bool ModRuntimeHudWanted()
 {
     if (!g_ModLua.L)
         return false;
-    if (ModLuaHoldCover() > 0.0f)
+    if (ModLuaHoldCover() > 0.0f || ModLuaViewShown())
         return true;
     if (g_ModLua.bUiVisible || g_ModLua.bConsoleOpen || g_ModLua.lWeatherType || g_ModLua.bBlackout || g_ModLua.bFlashlight ||
         g_ModLua.fDialogTimer > 0.0f || g_ModLua.lNearestAction >= 0 || g_ModLua.Shader.ePreset == MOD_SHADER_CRT ||

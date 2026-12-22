@@ -77,6 +77,11 @@ static const char *BehaviourName(ZHM3Actor *pActor, bool bMoving)
     return "idle";
 }
 
+const char *ModActorBehaviour(ZHM3Actor *pActor)
+{
+    return BehaviourName(pActor, pActor->m_Path.GetSize() > 0);
+}
+
 static const char *ActorScriptName(REF rActor)
 {
     for (int32 i = 0; i < g_ModLuaSceneScripts.lCount; i++) {

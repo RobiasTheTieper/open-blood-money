@@ -13,6 +13,8 @@ local sbRuleFailed = false
 local sbActionId = nil
 local sbActionKey = nil
 local sbTrespassWarned = 0
+local sbKept = nil
+local sbKeepers = {}
 
 local function sbClearAction()
     if sbActionId then
@@ -32,7 +34,7 @@ local function sbApplyAtmosphere()
     end
 end
 
-local function sbApplyActors()
+local function sbApplyActors(resumed)
     if sbActorsApplied then return end
     local list = editorSandbox.actorOverrides or {}
     if #list == 0 then sbActorsApplied = true return end
@@ -42,8 +44,9 @@ local function sbApplyActors()
         if ref and ref ~= 0 then
             if spec.role and obm.world.set_actor_role then obm.world.set_actor_role(ref, spec.role) end
             if spec.enforcer ~= nil and obm.ai and obm.ai.set_enforcer then obm.ai.set_enforcer(ref, spec.enforcer) end
-            if spec.weapon and spec.weapon ~= "" and obm.world.set_actor_weapon then obm.world.set_actor_weapon(ref, spec.weapon) end
-            if spec.health and obm.world.set_actor_hp then obm.world.set_actor_hp(ref, spec.health) end
+            -- A loaded save has the weapon and health they had.
+            if not resumed and spec.weapon and spec.weapon ~= "" and obm.world.set_actor_weapon then obm.world.set_actor_weapon(ref, spec.weapon) end
+            if not resumed and spec.health and obm.world.set_actor_hp then obm.world.set_actor_hp(ref, spec.health) end
         else
             pending = pending + 1
         end
@@ -448,7 +451,7 @@ local function sbOfferNearest(player)
                             obm.mission.say("Requires " .. (el.lockedLabel ~= "" and el.lockedLabel or el.lockedItem), "warning")
                             return
                         end
-                        if used(el, player, "ride") then liftTravel(el, curIdx, nextIdx, player.ref) end
+                        if used(el, player, "ride") then liftTravel(el, curIdx, nextIdx, player) end
                     end, 180)
                 elseif el.hasRoofHatch and math.abs(player.y - (curY + 240)) < 120 then
                     consider("elhatch." .. el.id, "Drop into " .. el.name .. " Cab", el.x, curY + 240, el.z, function()
@@ -586,6 +589,49 @@ local function sbWriteTelemetry(dt, player)
     end
 end
 
+local function sbKeep()
+    if not sbActive or sbElapsed == 0 then return end
+    local kept = {
+        elapsed = sbElapsed, evidence = sbRecordedEvidence, ruleFailed = sbRuleFailed, cameras = {},
+        disguises = sbUsedDisguises, devices = sbDisabledDevices, bodies = sbContainerBodies,
+        hiding = sbHidingIn and sbHidingIn.id, hidingFrom = sbHidingPrev,
+        armed = sbArmedAccidents, triggered = sbTriggeredAccidents, floors = sbElevatorFloor,
+        interactions = keepInteractions(), scripts = {},
+    }
+    for id, st in pairs(sbCamState) do
+        kept.cameras[id] = {phase = st.phase, seen = st.seen, tripped = st.tripped, disabled = st.disabled}
+    end
+    for key, script in pairs(sbKeepers) do kept.scripts[key] = script.save() end
+    return kept
+end
+
+-- In the first frame, once the doors and people are in place.
+local function sbResume(player)
+    local kept = sbKept
+    sbElapsed, sbRecordedEvidence, sbRuleFailed = kept.elapsed, kept.evidence, kept.ruleFailed
+    sbUsedDisguises, sbDisabledDevices, sbContainerBodies = kept.disguises, kept.devices, kept.bodies
+    sbArmedAccidents, sbTriggeredAccidents, sbElevatorFloor = kept.armed, kept.triggered, kept.floors
+    sbTrespassWarned = sbElapsed
+    for id, st in pairs(kept.cameras) do
+        if sbCamState[id] then sbCamState[id] = st end
+    end
+    for _, c in ipairs(editorSandbox.containers or {}) do
+        if c.id == kept.hiding then sbHidingIn, sbHidingPrev = c, kept.hidingFrom end
+    end
+    for _, dev in ipairs(editorSandbox.devices or {}) do
+        if sbDisabledDevices[dev.id] then
+            if dev.deviceType == "FuseBox" then obm.lights.set_blackout(true)
+            elseif dev.deviceType == "VCR" then
+                for _, c in ipairs(obm.world.cameras()) do obm.world.set_camera_disabled(c.ref, true) end
+            end
+        end
+    end
+    restoreInteractions(kept.interactions, player, sbElevatorFloor)
+    sbApplyActors(true)
+end
+
+obm.save.keep("editor.sandbox", sbKeep, function(kept) sbKept = kept end)
+
 local function sbResetAll()
     sbArmedAccidents = {}
     sbTriggeredAccidents = {}
@@ -608,8 +654,15 @@ obm.on("frame", function(dt)
     local player = obm.player.get()
     if not player then sbClearAction() return end
     -- Scene loading can run before native events finish PostInit2.
+    local kept = sbKept
     if sbElapsed == 0 then resetInteractions() end
-    if sbElapsed == 0 and editorSandbox.nativeInteractions then
+    if kept then
+        sbResume(player)
+        sbKept = nil
+        for key, script in pairs(sbKeepers) do
+            if kept.scripts[key] ~= nil then script.load(kept.scripts[key]) end
+        end
+    elseif sbElapsed == 0 and editorSandbox.nativeInteractions then
         for _, d in ipairs(editorSandbox.disguises) do
             local ref, err = obm.world.place_disguise(d.outfit, d.x, d.y, d.z, d.yaw)
             d.bundle = ref

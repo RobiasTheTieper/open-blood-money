@@ -765,7 +765,13 @@ end)
             for name in ("test.writer", "test.reader"):
                 package(root / "mods", name, """
 local name=obm.mods.current()
+local count=0
+obm.save.keep("count",function() assert(not obm.save.loading()) return count>0 and {n=count} or nil end,
+    function(kept) count=kept.n+100 end)
+obm.save.keep("empty",function() end,function() error("called without a value") end)
+obm.on("scene_loaded",function() loading=obm.save.loading() end)
 obm.on("mission_ready",function()
+    count=count+1
     local n=(obm.storage.read("written") or 0)+1
     assert(obm.storage.write("written",n))
     if n~=2 then return end
@@ -791,6 +797,7 @@ end)
 obm.on("game_loaded",function(slot)
     local data=assert(obm.save.get_data())
     assert(slot==1 and data.owner==name and data.items[3]==8)
+    assert(loading and not obm.save.loading() and count>100,"kept "..count)
     obm.log("SAVE PASSED",name)
 end)
 """)

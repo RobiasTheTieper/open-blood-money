@@ -4,17 +4,25 @@ A standalone level belongs to an enabled mod. Its [manifest](packages.md) select
 
 ## Loading
 
-1. The launcher selects the mod and level. The port reads the world before entering the engine's scene allocation sequence. A broken model is logged and the game opens its title screen.
+1. The launcher selects the mod and level. The port reads the world before entering the engine's scene allocation sequence. A broken model opens the title screen, where the level's card gives the reason that is also in the log.
 2. The engine's trusted Lua reader in `port/engine/mods/_sdl/world/` runs in a private state. It reads data through `modworld.cpp`. The mod's Lua never runs in this state.
-3. The reader creates a new object tree with a generic level controller, geometry, collision, lighting, navigation, actors and exit actions. It supplies temporary in-memory members for the existing scene loader. The virtual scene is `OBM/OBM_Main`. The resulting buffers are released after loading.
+3. The reader creates a new object tree with a generic level controller, geometry, rooms and the openings between them, collision, lighting, navigation, a floor plan for the map, actors and exit actions. It supplies temporary in-memory members for the existing scene loader. The virtual scene is `OBM/OBM_Main`. The resulting buffers are released after loading.
 4. The normal mod runtime starts the selected mission Lua in the owning mod's environment. Mission registrations are scoped to that scene. Lua receives room events from named GLB volumes. The world reader instantiates actors without their source controllers. The mission assigns roles and starts authored routines. The pathfinder handles individual movement requests, and Lua decides where and when to move.
-5. The standard exit signals `WorldExit`. On completion or failure, Lua receives the outcome and has three seconds to display a message before the launcher returns. The campaign progression and movie sequence are bypassed.
+5. The standard exit signals `WorldExit`. On completion or failure, Lua receives the outcome and the mission library shows the [results](mission-script.md#briefing-and-results), from which the player goes to the launcher, plays again or loads a save. Without them the launcher returns after three seconds, or later if the script asks with `obm.mission.stay`. The campaign progression and movie sequence are bypassed.
 
 ## Installation dependencies
 
 The PC game stores its common objects across mission archives. The current reader uses the installed M01 archive as a resource library for player and actor templates, inventory, animation, audio, HUD and shared native scripts. It imports selected object groups, strips references to omitted objects and uses the generic level controller. The profile code still expects a valid loadout and statistics index, so the port uses slot 1 internally. The launcher leaves the campaign scene table intact.
 
 No campaign location, briefing, establishing movie, campaign level controller or escape sequence is attached to the custom world. Only authored assets and scripts travel with the mod. The same runtime code runs in the port's shared SDL target.
+
+## Rooms
+
+`world/rooms.cpp` makes an engine `ZROOM` of each room volume. For each face of a volume it tests, at a spacing of 12.5 cm, what the scenery leaves uncovered, and turns the open parts into the engine's exits. The renderer's portal walk, collision queries, the sound graph and hearing all work from these. Scenery that touches several rooms belongs to each of them. Door scripts mark their exit closed, which hides the room behind. The scene ends without running the destructors of its events, so code that lists them, such as the doors of one opening, must start its list anew with every scene (`ModWorldForgetDoors`).
+
+## Saves
+
+The engine writes its scene to a save, and events that the port adds to it, such as the doors, are made again by name: each needs a producer registered under its `EventName()`. Lua keeps its own part. The mission library stores its progress, the exported mission its doors, lifts, routines, chains and interactions, and a script what it passes to `obm.save.keep`.
 
 ## Older levels
 

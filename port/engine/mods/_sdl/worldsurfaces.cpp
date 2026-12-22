@@ -25,8 +25,8 @@ struct Batch {
 // controller and bounds. Its temporary header handle identifies the draw.
 struct Scene {
     Image images[1025];
-    Batch batches[1025];
-    uint16 handles[0x9000];
+    Batch batches[8193];
+    uint16 handles[0xf000];
     uint32 imageCount, batchCount, vertexCount, indexCount;
     size_t textureBytes;
     SDL_GPUDevice *device;
@@ -116,19 +116,12 @@ static uint8 Byte(float f)
     return static_cast<uint8>(SDL_clamp(f, 0.0f, 1.0f) * 255.f + .5f);
 }
 
-// Streams are validated against the GLB view before the reader queues them.
-bool WorldSurfaceAppend(const WorldPrimitive &p, const double *clip)
+// Transform a primitive's vertices and add its triangles to a batch.
+static bool AppendTriangles(Batch &b, const WorldPrimitive &p, const uint32 *slots, const double *clip)
 {
-    Batch &b = scene.batches[scene.batchCount];
-    const uint32 nv = p.nv, ni = p.ni;
-    if (!nv || !ni || ni % 3 || nv > b.vertexCapacity - b.vertexCount || ni > b.indexCapacity - b.indexCount)
-        return SDL_SetError("invalid surface dimensions");
     const WorldStream &pos = p.pos, &normal = p.normal, &uv = p.uv, &color = p.color;
     const WorldStream &index = p.index, &lightUV = p.lightUV;
-    if (b.maps[3] && !lightUV.data)
-        return SDL_SetError("missing lightmap coordinates");
-    if (!pos.data || !normal.data)
-        return SDL_SetError("surface needs positions and normals");
+    const uint32 ni = p.ni;
     // Three columns and a translation in game centimetres. The inverse
     // transpose preserves authored normals under non-uniform node scales.
     float m[4][3], n[3][3];
@@ -147,8 +140,10 @@ bool WorldSurfaceAppend(const WorldPrimitive &p, const double *clip)
         det += n[0][i] * m[0][i];
     if (!(SDL_fabsf(det) > 1e-12f))
         return SDL_SetError("singular world surface transform");
-    for (uint32 i = 0; i < nv; ++i) {
-        SDrawWorldVertexSDL &out = b.vertices[b.vertexCount + i];
+    for (uint32 i = 0; i < p.nv; ++i) {
+        if (slots && !slots[i])
+            continue;
+        SDrawWorldVertexSDL &out = b.vertices[b.vertexCount + (slots ? slots[i] - 1 : i)];
         float norm[3] = {}, length = 0;
         for (int k = 0; k < 3; ++k) {
             float p = m[3][k];
@@ -202,9 +197,9 @@ bool WorldSurfaceAppend(const WorldPrimitive &p, const double *clip)
         float side = 0;
         for (int j = 0; j < 3; ++j) {
             uint32 id = index.index(i + j);
-            if (id >= nv)
+            if (id >= p.nv)
                 return SDL_SetError("invalid surface index");
-            ids[j] = b.vertexCount + id;
+            ids[j] = b.vertexCount + (slots ? slots[id] - 1 : id);
             for (int k = 0; k < 3; ++k)
                 side += b.vertices[ids[j]].base.Position[k] * plane[k];
         }
@@ -220,8 +215,41 @@ bool WorldSurfaceAppend(const WorldPrimitive &p, const double *clip)
             }
         }
     }
-    b.vertexCount += nv;
+    b.vertexCount += p.used ? p.used : p.nv;
     return true;
+}
+
+// Streams are validated against the GLB view before the reader queues them.
+bool WorldSurfaceAppend(const WorldPrimitive &p, const double *clip)
+{
+    Batch &b = scene.batches[scene.batchCount];
+    const uint32 ni = p.ni, nv = p.used ? p.used : p.nv;
+    if (!nv || !ni || ni % 3 || nv > b.vertexCapacity - b.vertexCount || ni > b.indexCapacity - b.indexCount)
+        return SDL_SetError("invalid surface dimensions");
+    if (b.maps[3] && !p.lightUV.data)
+        return SDL_SetError("missing lightmap coordinates");
+    if (!p.pos.data || !p.normal.data)
+        return SDL_SetError("surface needs positions and normals");
+    // Part of a mesh takes only its own vertices along.
+    uint32 *slots = nullptr;
+    if (p.used) {
+        slots = static_cast<uint32 *>(SDL_calloc(p.nv, sizeof(*slots)));
+        if (!slots)
+            return SDL_SetError("could not allocate surface buffers");
+        uint32 count = 0;
+        for (uint32 i = 0; i < ni; ++i) {
+            const uint32 id = p.index.index(i);
+            if (id < p.nv && !slots[id])
+                slots[id] = ++count;
+        }
+        if (count > nv) {
+            SDL_free(slots);
+            return SDL_SetError("invalid surface index");
+        }
+    }
+    const bool ok = AppendTriangles(b, p, slots, clip);
+    SDL_free(slots);
+    return ok;
 }
 
 bool WorldSurfaceFinish(float *bounds)
@@ -367,6 +395,9 @@ void DrawWorldSurface(SDrawListSDL *list, uint32 tempHeader, SDrawStateSDL &stat
     SDL_memcpy(fragment.BoneColor[1], b.properties[3], 4 * sizeof(float));
     for (int i = 0; i < 3; i++)
         fragment.BoneColor[2][i] = vertex.ColorScale[i];
+    // The surface shader tests alpha itself. Zero picks its variant without.
+    state.lAlphaFail = DRAW_ALPHA_FAIL_NONE;
+    fragment.AlphaTest[0] = b.properties[3][3] > 0 ? 6.0f : 0.0f;
     uint32 u = DrawListAddUniforms(list, &vertex, &fragment);
     const uint32 sampler = DRAW_SAMPLER_LINEAR_REPEAT;
     if (DrawListAddMesh(list, &state, scene.images[b.maps[0]].texture, sampler, u, fixAlpha, b.vb, b.ib, false, 0, b.indexCount, 0)) {

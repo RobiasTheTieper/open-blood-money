@@ -750,6 +750,13 @@ static SDL_Point DesktopWindowSize(SDL_DisplayID DisplayId)
     return { SDL_max(1, static_cast<int>(fWidth * fFit)), SDL_max(1, static_cast<int>(fHeight * fFit)) };
 }
 
+// A test run renders without ever showing a window or taking the focus. The
+// debug server's screenshots read the picture, not the window.
+static bool HiddenWindow()
+{
+    return !DISPLAY_FULLSCREEN_ONLY && EnvironmentNumber("OPENBLOOD_HIDDEN_WINDOW", 0) != 0;
+}
+
 SDL_Window *GpuCreateWindow()
 {
     const SDL_DisplayID DisplayId = SDL_GetPrimaryDisplay();
@@ -766,8 +773,12 @@ SDL_Window *GpuCreateWindow()
         return pWindow;
     }
     const SDL_Point Size = DesktopWindowSize(DisplayId);
-    SDL_Window *pWindow = SDL_CreateWindow(pszTitle, Size.x, Size.y,
-        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (DISPLAY_FILLS_PAGE ? SDL_WINDOW_FILL_DOCUMENT : 0));
+    SDL_WindowFlags lFlags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    if (DISPLAY_FILLS_PAGE)
+        lFlags |= SDL_WINDOW_FILL_DOCUMENT;
+    if (HiddenWindow())
+        lFlags |= SDL_WINDOW_HIDDEN;
+    SDL_Window *pWindow = SDL_CreateWindow(pszTitle, Size.x, Size.y, lFlags);
     if (pWindow && Settings().lWindowMode != WINDOW_MODE_WINDOWED)
         GpuApplyDisplaySettings(0, pWindow);
 #if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
@@ -827,6 +838,11 @@ bool GpuSwapchainPaces(const SGpuSDL *pGpu, uint32 lFrameRate)
 void GpuApplyDisplaySettings(SDL_GPUDevice *pDevice, SDL_Window *pWindow)
 {
     const SSettingsSDL &Display = Settings();
+    // Entering fullscreen would show the window.
+    if (HiddenWindow()) {
+        GpuApplyPresentMode(pDevice, pWindow);
+        return;
+    }
     if (DISPLAY_FULLSCREEN_ONLY) {
         SDL_SetWindowFullscreenMode(pWindow, 0);
         SDL_SetWindowFullscreen(pWindow, true);
@@ -1239,6 +1255,21 @@ static SDL_GPUTransferBuffer *Download(SGpuSDL *pGpu, SDL_GPUTexture *pTexture, 
     return pReadback;
 }
 
+// SDL frees finished work when a frame asks for the swapchain. A hidden or
+// minimised window never does, and playing on behind it filled the GPU's memory
+// at 10 MB a frame, so wait for each of those frames instead.
+static void SubmitUnpresented(SGpuSDL *pGpu)
+{
+    SDL_GPUFence *pFence = SDL_SubmitGPUCommandBufferAndAcquireFence(pGpu->pCommands);
+    if (!pFence)
+        return;
+    const uint64 lStart = SDL_GetTicksNS();
+    SDL_WaitForGPUFences(pGpu->pDevice, true, &pFence, 1);
+    SDL_ReleaseGPUFence(pGpu->pDevice, pFence);
+    pGpu->lAcquireWaitNS = SDL_GetTicksNS() - lStart;
+    DebugStatsAddSwapchainWait(static_cast<float>(static_cast<double>(pGpu->lAcquireWaitNS) / SDL_NS_PER_MS));
+}
+
 static void Capture(SGpuSDL *pGpu, SDL_GPUTexture *pTexture, uint32 lWidth, uint32 lHeight, bool bSwapRedBlue, const char *pszPath = 0)
 {
     SDL_GPUTransferBuffer *pReadback = Download(pGpu, pTexture, lWidth, lHeight);
@@ -1380,7 +1411,10 @@ void GpuEndFrame(SGpuSDL *pGpu, SGpuPresentSDL present)
         Capture(pGpu, pGpu->pColorTarget, s_View.lWidth, s_View.lHeight, false, pszWindowPicture);
     else {
         const uint64 lSubmitStart = SDL_GetPerformanceCounter();
-        SDL_SubmitGPUCommandBuffer(pGpu->pCommands);
+        if (pGpu->bPresented)
+            SDL_SubmitGPUCommandBuffer(pGpu->pCommands);
+        else
+            SubmitUnpresented(pGpu);
         g_DebugPresent.lSubmit = SDL_GetPerformanceCounter() - lSubmitStart;
     }
     if (pszWindowPicture && present.capture) {

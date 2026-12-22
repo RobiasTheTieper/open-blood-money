@@ -160,6 +160,11 @@ static bool InMapLegend(const ZGEOM *pLegend, const ZGEOM *pGeom)
     return false;
 }
 
+bool MapLegendSample(const CIngameMap *map, const ZGEOM *geom)
+{
+    return InMapLegend(MapLegendRoot(map), geom);
+}
+
 // The icon's geom, or the owner of an item someone carries, as the map does;
 // none for the legend's sample icons.
 static ZGEOM *IconGeom(const ZGEOM *pLegend, const SIconInstance *pIcon)
@@ -253,6 +258,10 @@ static void AddFloorMesh(const SPrimDecodeMesh &mesh, const SPrimDecodeSubMesh &
             triangle.xz[j][1] = pos[2];
         }
         triangle.height /= 3.0f;
+        for (int j = 1; j < 3; ++j) {
+            const float x = triangle.xz[j][0] - triangle.xz[0][0], z = triangle.xz[j][1] - triangle.xz[0][1];
+            triangle.reach = SDL_max(triangle.reach, SDL_sqrtf(x * x + z * z));
+        }
         s_Floor.push_back(triangle);
     }
 }
@@ -281,7 +290,9 @@ const SMapFloorTriangle *MapFloorTriangles(int32 *pCount)
             return 0;
         s_Floor.resize(0);
         for (const ZBaseGeom *part = root->m_pBaseGeom; part; root->RecurGetNext(&part)) {
-            if (part->GetPrimHandle())
+            // A generated plan shows furniture, which is too small for the minimap.
+            const char *name = BaseGeomName(part);
+            if (part->GetPrimHandle() && !(name && SDL_strncmp(name, "PlanFittings", 12) == 0))
                 PortVisitSolidSubMeshes(part, AddFloorMesh, const_cast<ZBaseGeom *>(part));
         }
         if (s_Floor.Size > 1)
@@ -292,8 +303,9 @@ const SMapFloorTriangle *MapFloorTriangles(int32 *pCount)
     return s_Floor.Data;
 }
 
-// Standalone worlds lack campaign map groups. Match their minimap's
-// navigation floorplan, including streets outside authored room volumes.
+// A standalone level without a pause map has no map groups. Match its
+// minimap's navigation floorplan, including streets outside authored room
+// volumes.
 struct MapFloorFilter {
     CIngameMap *map;
     REF group;
@@ -301,7 +313,7 @@ struct MapFloorFilter {
     float playerY;
 
     MapFloorFilter(CIngameMap *pMap, ZHitman3 *player)
-        : map(pMap), group(0), useHeight(player && ModWorldActive()), playerY(0)
+        : map(pMap), group(0), useHeight(player && ModWorldActive() && !(pMap->*OBM_PRIVATE(IngameMapFindGroup))(player)), playerY(0)
     {
         if (useHeight) {
             V3 pos;

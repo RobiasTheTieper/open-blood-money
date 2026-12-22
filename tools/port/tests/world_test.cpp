@@ -3,6 +3,26 @@
 #include "engine/drawing/old/_sdl/drawlistsdl.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
 #include <cstdio>
+#include <cstdlib>
+#include <new>
+
+// The game's operator new belongs to the engine heap. Give this test its own
+// as well, so memory that crosses between it and the host heap aborts here
+// rather than corrupting a Windows build.
+static const size_t HEAP_PREFIX = 32;
+void *operator new(size_t size) {
+    char *memory = static_cast<char *>(std::malloc(size + HEAP_PREFIX));
+    if (!memory)
+        throw std::bad_alloc();
+    return memory + HEAP_PREFIX;
+}
+void operator delete(void *memory) noexcept {
+    if (memory)
+        std::free(static_cast<char *>(memory) - HEAP_PREFIX);
+}
+void operator delete(void *memory, size_t) noexcept {
+    operator delete(memory);
+}
 
 // Preparation is CPU-only. No render device or draw list is needed.
 uint8 ShaderIndexSDL(const char *) {
@@ -159,6 +179,342 @@ void model() {
     WorldSurfacesClear();
 }
 
+// A row of three rooms, 400 cm each, with 20 cm walls: Hall, a doorway, Office,
+// a window, Yard. A closet lies inside the hall.
+void rooms() {
+    Rooms r;
+    auto box = [](Vec lo, Vec hi) {
+        Box b;
+        b.add(lo);
+        b.add(hi);
+        return b;
+    };
+    // A rectangle across the x axis.
+    auto wall = [&](double x, double y0, double y1, double z0, double z1, int kind) {
+        Vec a = { x, y0, z0 }, b = { x, y1, z0 }, c = { x, y1, z1 }, d = { x, y0, z1 };
+        r.cover({ a, b, c }, kind);
+        r.cover({ a, c, d }, kind);
+    };
+    r.add("Hall", box({ 0, 0, 0 }, { 400, 300, 400 }));
+    r.add("Office", box({ 420, 0, 0 }, { 820, 300, 400 }));
+    r.add("Yard", box({ 840, 0, 0 }, { 1240, 300, 400 }));
+    r.add("Closet", box({ 0, 0, 0 }, { 100, 300, 100 }));
+    r.arrange();
+    auto named = [&](const Vec &p) { return r.list[r.at(p)].name; };
+    check(named({ 200, 100, 200 }) == "Hall" && named({ 50, 100, 50 }) == "Closet" && named({ 1000, 100, 200 }) == "Yard" && named({ 200, 900, 200 }) == "World",
+        "wrong room at a point");
+    int hall = r.at({ 200, 100, 200 }), office = r.at({ 600, 100, 200 }), yard = r.at({ 1000, 100, 200 });
+    // Both faces of each wall. The doorway is 100 cm wide and 200 cm high, the
+    // window 200 by 100.
+    for (double x : { 400., 420. }) {
+        wall(x, 0, 300, 0, 150, COVER_WALL);
+        wall(x, 0, 300, 250, 400, COVER_WALL);
+        wall(x, 200, 300, 150, 250, COVER_WALL);
+    }
+    for (double x : { 820., 840. }) {
+        wall(x, 0, 300, 0, 100, COVER_WALL);
+        wall(x, 0, 300, 300, 400, COVER_WALL);
+        wall(x, 0, 100, 100, 300, COVER_WALL);
+        wall(x, 200, 300, 100, 300, COVER_WALL);
+    }
+    wall(830, 100, 200, 100, 300, COVER_GLASS);
+    r.open();
+    auto between = [&](int from, int to) {
+        const Exit *found = nullptr;
+        for (auto &e : r.list[from].exits)
+            if (e.room == to) {
+                check(!found, "a doorway was split");
+                found = &e;
+                auto &back = r.list[to].exits.at(e.back);
+                check(back.room == from && r.list[from].exits.at(back.back).room == to, "one-way opening");
+            }
+        return found;
+    };
+    const Exit *door = between(hall, office), *window = between(office, yard);
+    check(door && window && !between(hall, yard), "missing opening");
+    check(!door->glass && window->glass, "wrong kind of opening");
+    Box hole;
+    for (auto &corner : door->corners)
+        hole.add(corner);
+    check(hole.lo[2] <= 150 && hole.lo[2] > 100 && hole.hi[2] >= 250 && hole.hi[2] < 300 && hole.hi[1] >= 200 && hole.hi[1] < 250,
+        "opening does not fit the doorway");
+    // The doorway itself belongs to both rooms.
+    check(!r.list[hall].gaps.empty() && !r.list[office].gaps.empty(), "nobody can stand in the doorway");
+    // Scenery is drawn with every room it touches.
+    auto &table = r.sets.at(r.around(box({ 500, 0, 100 }, { 600, 80, 200 })));
+    check(table == RoomSet{ office }, "furniture in the wrong room");
+    auto &frame = r.sets.at(r.around(box({ 395, 0, 140 }, { 425, 210, 260 })));
+    check(frame.size() == 2, "door frame missing from a room");
+    // Header, openings, then the pairs of openings that share a room.
+    vector<int> order;
+    for (size_t i = 0; i < r.list.size(); i++)
+        order.push_back(i);
+    Bytes graph = r.soundGraph(order, {});
+    size_t openings = 0;
+    for (auto &room : r.list)
+        openings += room.exits.size();
+    check(at(graph, 0) == openings / 2 && at(graph, 8) == r.list.size(), "bad sound graph");
+
+    // Two rooms behind a solid wall connect only through an authored portal.
+    for (bool authored : { false, true }) {
+        Rooms sealed;
+        sealed.add("A", box({ 0, 0, 0 }, { 400, 300, 400 }));
+        sealed.add("B", box({ 400, 0, 0 }, { 800, 300, 400 }));
+        if (authored)
+            sealed.portals.push_back(box({ 400, 0, 150 }, { 400, 200, 250 }));
+        sealed.arrange();
+        sealed.cover({ Vec{ 400, 0, 0 }, Vec{ 400, 300, 0 }, Vec{ 400, 300, 400 } }, COVER_WALL);
+        sealed.cover({ Vec{ 400, 0, 0 }, Vec{ 400, 300, 400 }, Vec{ 400, 0, 400 } }, COVER_WALL);
+        sealed.open();
+        int from = sealed.at({ 200, 100, 200 }), to = sealed.at({ 600, 100, 200 }), joined = 0;
+        for (auto &e : sealed.list[from].exits)
+            joined += e.room == to;
+        check(joined == authored, "wrong opening in a sealed wall");
+    }
+}
+
+struct Document {
+    std::unique_ptr<SModJson, decltype(&ModJsonFree)> root;
+    explicit Document(const char *text) : root(ModJsonParse(text, strlen(text)), ModJsonFree) {
+        check(bool(root), "fixture parse");
+    }
+    Json json() const {
+        return Json{ root.get() };
+    }
+};
+
+// An office with a table, a doorway and a window, a room above it and a street
+// in front.
+struct House {
+    Scene s;
+    Material *mat;
+    explicit House(double base = 0) {
+        s.materials[MATERIAL_UNLIT];
+        mat = &s.materials[0];
+        s.meshes.emplace_back();
+        s.meshes[0].mat = mat;
+        s.meshes[0].solid = true;
+        s.objects["start"] = {};
+        room("Office", { 0, base, 0 }, { 400, base + 300, 400 });
+        room("Attic", { 0, base + 320, 0 }, { 400, base + 620, 400 });
+        s.rooms.arrange();
+        flat(-600, 1000, -600, 1000, base);
+        flat(0, 400, 0, 400, base + 320);
+        flat(0, 400, 0, 400, base + 625);
+        flat(100, 200, 100, 200, base + 75);
+        // A wall 20 cm thick. The doorway is at z 50 to 150, the window at 250 to 350.
+        for (double x : { 400., 420. })
+            for (auto &part : { array<double, 4>{ 0, 50, 0, 300 }, { 50, 150, 210, 300 }, { 150, 250, 0, 300 },
+                     { 250, 350, 0, 90 }, { 250, 350, 210, 300 }, { 350, 400, 0, 300 } })
+                upright(x, part[0], part[1], base + part[2], base + part[3], x < 410);
+        flat(400, 420, 250, 350, base + 90);
+        // Low enough to stay below the cut.
+        for (double x : { 0., -20. })
+            upright(x, 0, 400, base, base + 100, x < -10);
+        flat(-20, 0, 0, 400, base + 100);
+        s.rooms.open();
+    }
+    void room(const char *name, Vec lo, Vec hi) {
+        Box b;
+        b.add(lo);
+        b.add(hi);
+        s.rooms.add(name, b);
+    }
+    void quad(const Vec &a, const Vec &b, const Vec &c, const Vec &d) {
+        for (auto &t : { array<Vec, 3>{ a, b, c }, array<Vec, 3>{ a, c, d } }) {
+            Triangle tri;
+            for (int i = 0; i < 3; i++)
+                tri[i].pos = t[i];
+            s.meshes[0].add(tri);
+            s.rooms.cover(t, COVER_WALL);
+        }
+    }
+    void flat(double x0, double x1, double z0, double z1, double y) {
+        quad({ x0, y, z0 }, { x0, y, z1 }, { x1, y, z1 }, { x1, y, z0 });
+    }
+    // Faces -x, or +x.
+    void upright(double x, double z0, double z1, double y0, double y1, bool left) {
+        Vec a = { x, y0, z0 }, b = { x, y0, z1 }, c = { x, y1, z1 }, d = { x, y1, z0 };
+        left ? quad(a, b, c, d) : quad(d, c, b, a);
+    }
+    // What a page shows at a point: 0 ground, 1 floor, 2 furniture, 3 wall.
+    int shown(const char *page, double x, double z) {
+        for (auto &storey : s.storeys) {
+            if (storey.name != page)
+                continue;
+            double top = -1;
+            for (auto &mesh : storey.meshes)
+                for (auto &t : mesh.triangles) {
+                    auto side = [&](int i) {
+                        auto &p = t[i].pos, &q = t[(i + 1) % 3].pos;
+                        return (q[0] - p[0]) * (z - p[2]) - (x - p[0]) * (q[2] - p[2]);
+                    };
+                    if (side(0) >= 0 && side(1) >= 0 && side(2) >= 0)
+                        throw "the map faces down";
+                    if (side(0) <= 0 && side(1) <= 0 && side(2) <= 0)
+                        top = std::max(top, (t[0].pos[1] - storey.base) / 40);
+                }
+            return int(floor(top + .5));
+        }
+        throw "missing map page";
+    }
+};
+void plans() {
+    House h;
+    plan(h.s);
+    check(h.s.storeys.size() == 2 && h.s.storeys[1].base == 320, "wrong storeys");
+    auto on = [&](double x, double z) { return h.shown("Ground Floor", x, z); };
+    check(on(800, 200) == 0 && on(300, 300) == 1 && on(150, 150) == 2, "wrong floor plan");
+    check(on(401, 200) == 3 && on(410, 200) == 3 && on(419, 200) == 3, "a wall is not filled");
+    check(on(410, 100) < 2, "a doorway is closed");
+    check(on(410, 300) == 2 && on(-10, 200) == 2, "a sill or low wall is missing");
+    check(h.shown("First Floor", 200, 200) == 1 && h.shown("First Floor", 800, 200) == -1, "wrong upper floor");
+
+    // Names and heights by hand, and a cellar.
+    House named;
+    named.s.storeys = { { "Loft", 320, {}, nullptr }, { "Shop", 0, {}, nullptr } };
+    plan(named.s);
+    check(named.s.storeys.size() == 2 && named.s.storeys[0].name == "Shop" && named.shown("Loft", 200, 200) == 1,
+        "wrong authored floors");
+    House cellar(-320);
+    plan(cellar.s);
+    check(cellar.s.storeys[0].name == "Basement" && cellar.s.storeys[1].name == "Ground Floor", "wrong floor names");
+
+    // A roof has a page when there is a way up.
+    for (bool ramp : { false, true }) {
+        House roof;
+        auto walk = [&](double x0, double x1, double y0, double y1) {
+            Vec a = { x0, y0, 0 }, b = { x0, y0, 400 }, c = { x1, y1, 400 }, d = { x1, y1, 0 };
+            roof.s.walk.push_back({ a, b, c });
+            roof.s.walk.push_back({ a, c, d });
+        };
+        walk(-600, 100, 0, 0);
+        walk(500, 1100, 625, 625);
+        if (ramp)
+            walk(100, 500, 0, 625);
+        plan(roof.s);
+        check(roof.s.storeys.size() == (ramp ? 3 : 2) && (!ramp || roof.shown("Roof", 200, 200) == 0), "wrong roof page");
+    }
+}
+
+void skies() {
+    auto make = [](Scene &s, const char *text) {
+        s.materials[MATERIAL_UNLIT];
+        s.limits.add({ -1000, 0, -1000 });
+        s.limits.add({ 1000, 500, 1000 });
+        Document doc(text);
+        sky(s, doc.json()["sky"]);
+    };
+    Scene plain, sunset, none;
+    make(plain, "{}");
+    check(plain.meshes.size() == 1 && plain.meshes[0].sky && !plain.meshes[0].solid && plain.horizon, "no default sky");
+    check(plain.meshes[0].box.lo[1] < -10000 && plain.meshes[0].box.hi[1] > 10000, "the sky is too close");
+    make(sunset, R"({"sky":{"horizon":[1,0.5,0]}})");
+    check(sunset.horizon == 0xff8000, "wrong horizon");
+    make(none, R"({"sky":false})");
+    check(none.meshes.empty() && !none.horizon, "unwanted sky");
+    try {
+        Scene bad;
+        make(bad, R"({"sky":{"zenith":[2,0,0]}})");
+    } catch (const char *) {
+        return;
+    }
+    throw "accepted a sky colour out of range";
+}
+
+// The pieces of a pane cover it exactly, on both sides.
+void panes() {
+    auto quad = [](Pane &pane, Vec a, Vec b, Vec c, Vec d) {
+        Triangle s, t;
+        s[0].pos = t[0].pos = a, s[1].pos = b, s[2].pos = t[1].pos = c, t[2].pos = d;
+        s[1].u = s[2].u = t[1].u = s[2].v = t[1].v = t[2].v = 1;
+        pane.triangles.push_back(s);
+        pane.triangles.push_back(t);
+    };
+    for (int tilt : { 0, 100 }) {
+        Pane pane;
+        double z = 10, t = tilt;
+        quad(pane, { 0, 0, z }, { 200, 0, z }, { 200, 120, z + t }, { 0, 120, z + t });
+        quad(pane, { 200, 0, z - 2 }, { 0, 0, z - 2 }, { 0, 120, z + t - 2 }, { 200, 120, z + t - 2 });
+        auto pieces = shatter(pane);
+        check(pieces.size() >= 8 && pieces.size() <= 20, "wrong number of pieces");
+        double sum = 0;
+        for (auto &m : pieces)
+            for (auto &tri : m.triangles) {
+                sum += length(cross(tri[1].pos - tri[0].pos, tri[2].pos - tri[0].pos)) / 2;
+                for (auto &v : tri) {
+                    Vec at = v.pos + m.pivot;
+                    check(at[0] > -1 && at[0] < 201 && at[1] > -1 && at[1] < 121, "a piece outside its pane");
+                    check(fabs(v.u - at[0] / 200) < .01 && fabs(v.v - at[1] / 120) < .02, "a piece lost its picture");
+                }
+            }
+        double whole = 2 * 200 * hypot(120, t);
+        check(fabs(sum - whole) < whole * .002, "pieces overlap or leave gaps");
+    }
+    Pane speck;
+    quad(speck, {}, {}, {}, {});
+    try {
+        shatter(speck);
+    } catch (const char *) {
+        return;
+    }
+    throw "broke something without a flat side";
+}
+
+// What a document says about glass, surfaces and the map's floors.
+void document() {
+    Document doc(R"({
+ "scenes":[{"nodes":[0,1,2]}],"nodes":[{"name":"start"},{"mesh":0},{"name":"map_Cellar.001","translation":[0,-3,0]}],
+ "materials":[{"name":"Pane","alphaMode":"BLEND","pbrMetallicRoughness":{"baseColorFactor":[1,1,1,0.25]}}],
+ "meshes":[{"primitives":[{"material":0,"attributes":{"POSITION":0}}]}],
+ "bufferViews":[{"buffer":0,"byteLength":36}],
+ "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}]})");
+    float data[] = { 0, 0, 0, 0, 0, 1, 1, 0, 0 };
+    Scene s;
+    loadModel(host, s, doc.json(), reinterpret_cast<uint8 *>(data), sizeof data);
+    check(s.meshes.size() == 1 && s.meshes[0].mat->alpha == .25, "opaque glass");
+    check(s.storeys.size() == 1 && s.storeys[0].name == "Cellar" && s.storeys[0].base == -300, "map marker ignored");
+    check(s.meshes[0].blocks == 0x62 && s.meshes[0].mat->surface == SURFACE_GLASS, "people cannot see through glass");
+    // Sight is 16 and shots are 2.
+    auto surfaces = [&](const char *node, const char *material) {
+        string text = R"({"scenes":[{"nodes":[0,1]}],"nodes":[{"name":"start"},{"mesh":0,)" + string(node) + R"(}],"materials":[{"name":"Rug",)" + material +
+            R"(}],"meshes":[{"primitives":[{"material":0,"attributes":{"POSITION":0}}]}],
+ "bufferViews":[{"buffer":0,"byteLength":36}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}]})";
+        Document doc(text.c_str());
+        Scene s;
+        loadModel(host, s, doc.json(), reinterpret_cast<uint8 *>(data), sizeof data);
+        return std::make_pair(s.meshes.at(0).blocks, s.meshes.at(0).mat->surface);
+    };
+    using Pair = std::pair<uint32, uint32>;
+    check(surfaces(R"("name":"rug")", R"("extras":{"surface":"fabric"})") == Pair(0x72, 2), "wrong surface");
+    check(surfaces(R"("name":"hedge","extras":{"sight":true})", R"("alphaMode":"MASK")") == Pair(0x72, 0),
+        "sight went through");
+    check(surfaces(R"("name":"col_edge","extras":{"shots":false})", R"("alphaMode":"BLEND")") == Pair(0x70, 0),
+        "an invisible wall stopped a shot");
+    check(surfaces(R"("name":"rail","extras":{"sight":false})", R"("extras":{"surface":"metal"})") == Pair(0x62, 14),
+        "a rail blocked sight");
+    check(surfaces(R"("name":"nocol_leaf")", R"("extras":{})") == Pair(0, 0), "a leaf stopped something");
+    try {
+        surfaces(R"("name":"rug")", R"("extras":{"surface":"velvet"})");
+    } catch (const char *) {
+        return;
+    }
+    throw "accepted an unknown surface";
+}
+
+// A failed level names what is wrong with it.
+void errors() {
+    try {
+        Subject outer("node", "wall_12"), inner("material", "Brick");
+        check(false, "no colour");
+    } catch (const char *text) {
+        check(!strcmp(text, "no colour, material Brick, node wall_12"), "unhelpful error");
+        check(!Subject::current(), "stale error context");
+        return;
+    }
+    throw "a failed check went on";
+}
+
 Bytes stacked() {
     Scene s;
     s.objects["start"] = {};
@@ -183,6 +539,12 @@ int main(int argc, char **argv) {
     try {
         collision();
         model();
+        rooms();
+        plans();
+        skies();
+        panes();
+        document();
+        errors();
         auto bytes = stacked();
         if (argc > 1)
             check(SDL_SaveFile(argv[1], bytes.data(), bytes.size()), "navigation output failed");

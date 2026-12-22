@@ -110,6 +110,10 @@ curl -s -X POST 'localhost:7900/wait?timeout=600' --data 'obm.scene.is_gameplay(
 
 `port/engine/debug/_sdl/debugserversdl.cpp` holds the server, and `debugmcpsdl.cpp` the MCP tool list and the translation of a tool call into an endpoint request. `ModRuntimeEval` (`modluadev.cpp`) runs `/lua` as a task, and the same file holds the task scheduler and `obm.dev`, `InputScriptAdd` (`sysinputsdl.cpp`) takes `/input`, and `RenderSavePictureSDL` and `RenderReadPictureSDL` (`rendersdl.cpp`) read the colour target back for `/screenshot` and `obm.dev.pixel`. `RenderRequestWindowPictureSDL` asks `GpuComposeFrame` (`gpusdl.cpp`) to compose the next frame in the overlay capture texture that `OPENBLOOD_CAPTURE_OVERLAY` uses and save it, for `window=1`. `tracesdl.cpp` holds the traces that switch at runtime; `obm.dev.freeze_ai` stops `ZHM3Actor::ClassFrameUpdate` (`actorframerateoverridesdl.cpp`) and `ZBoidSystem::FrameUpdate` (`boidsystemoverridesdl.cpp`).
 
+## Levels
+
+`tools/port/level.py` uses the server to test standalone levels: it starts the game with `--hidden-window` in a throwaway user directory, waits for the level, runs Lua files in it and takes pictures from fixed views ([Build and test a level from the command line](../../modding/levels/command-line.md)). When the game stops answering, `tools/port/hang_stack.py` prints the call stack of the running process (Windows).
+
 ## Menu screenshots
 
 `tools/port/menu_screenshots.py` uses the server to take a picture of every menu screen in each input mode (keyboard and mouse, controller, touch) and aspect ratio (16:9 at 1280x720, 4:3 at 1024x768), for checking layouts and button prompts side by side:

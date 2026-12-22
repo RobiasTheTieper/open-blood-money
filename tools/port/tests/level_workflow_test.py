@@ -169,6 +169,7 @@ local function emit(event, dt)
     for _,f in ipairs(callbacks[event] or {}) do f(dt) end
 end
 obm = {
+  save = {keep = function() end, loading = function() return false end},
   on = function(k,f) callbacks[k]=callbacks[k] or {} table.insert(callbacks[k],f) end,
   off = function(k,f) for i,v in ipairs(callbacks[k]) do if f==v then callbacks[k][i]=noop end end end,
   warn = error, scene = {menu_open=function() return false end},
@@ -262,6 +263,7 @@ assert(not I.current(1) and not I.current(2))
 local callbacks, def, x, awake, moves = {}, nil, 0, false, {}
 local function noop() end
 obm = {
+  save = {keep = function() end, loading = function() return false end},
   on = function(k, f) callbacks[k] = f end,
   scene = {menu_open = function() return false end},
   mission = {define = function(d) def = d end, actor = function() return 7 end},
@@ -344,6 +346,7 @@ assert(#moves == 5 and moves[5] == 500)
 local callbacks, slots, lines, sounds, completed = {}, {}, {}, {}, 0
 local function noop() end
 local obm = {
+  save = {keep = function() end, loading = function() return false end},
   on=function(name, fn) callbacks[name]=fn end, log=noop, warn=error,
   level={active=function() return "demo" end, info=function() return {mission="levels/demo/main.lua"} end},
   scene={name=function() return "Main" end},
@@ -392,10 +395,12 @@ assert(#sounds==2 and #lines==4)
 local callbacks, wins, attempts = {}, 0, 0
 local function noop() end
 local obm = {
+  save = {keep = function() end, loading = function() return false end},
   on=function(name, fn) callbacks[name]=fn end, log=noop, warn=error,
   scripts={on_message=noop, send=noop},
-  world={actor=function() return {} end, actors=function() return {{ref=11,name="First"}} end, ref=noop},
+  world={actor=function() return {} end, actors=function() return {{ref=11,name="First"}} end, ref=noop, player=noop},
   api={Silevelcontrol__Settargetnum=noop, Silevelcontrol__Remove_Existing_Eventcam=noop},
+  level={info=function() return {} end},
   mission={complete_objective=noop, complete=function() wins=wins+1 end}
 }
 register_libraries(obm)
@@ -438,11 +443,84 @@ assert(m.escaped and m.state=="escaped" and not m.ended)
         subprocess.run([LIBRARY_TEST], input=harness, text=True, check=True)
 
     @unittest.skipUnless(LIBRARY_TEST, "build openblood_mod_libraries_test")
+    def test_mission_screens(self):
+        harness = r"""
+local callbacks, briefings, results, objectives, begin = {}, {}, {}, 0, nil
+local function noop() end
+local world, saved = "world.glb", nil
+local obm = {
+  save = {keep = function(_, _, load) if saved then load(saved) end end, loading = function() return saved ~= nil end},
+  on=function(name, fn) callbacks[name]=fn end, log=noop, warn=error,
+  scripts={on_message=noop, send=noop},
+  world={actor=function() return {} end, actors=function() return {{ref=11,name="First"}} end, ref=noop, player=noop},
+  api={Silevelcontrol__Settargetnum=noop, Silevelcontrol__Remove_Existing_Eventcam=noop},
+  level={info=function() return {world=world} end},
+  mission={complete_objective=noop, complete=noop}
+}
+register_libraries(obm)
+obm.mission.briefing=function(def, done, m, once) briefings[#briefings+1]=once or false begin=done end
+obm.mission.results=function(opts, m) results[#results+1]=m.state..":"..tostring(m.reason) end
+obm.mission.show_objectives=function() objectives=objectives+1 end
+
+-- The mission waits for its briefing. The Briefing button shows it once more.
+local starts=0
+local m=obm.mission.define{targets={"First"}, briefing={title="Night"}, on={start=function() starts=starts+1 end}}
+callbacks.scene_loaded()
+assert(#briefings==1 and briefings[1]==true and starts==0)
+callbacks.frame(5)
+callbacks.briefing_menu()
+assert(#briefings==1 and m.time==0)
+begin()
+assert(starts==1)
+callbacks.frame(1)
+assert(m.time==1)
+callbacks.briefing_menu()
+assert(#briefings==2 and briefings[2]==false and objectives==0)
+callbacks.mission_ended("fail", "Seen")
+assert(#results==1 and results[1]=="failed:Seen")
+callbacks.briefing_menu()
+assert(#briefings==2)
+
+-- Without a briefing the button shows the objectives. Results can be left out,
+-- and a level of the campaign has the game's own.
+m=obm.mission.define{targets={"First"}, results=false}
+callbacks.scene_loaded()
+callbacks.briefing_menu()
+assert(objectives==1)
+callbacks.mission_ended("complete")
+assert(m.state=="complete" and #results==1)
+world=nil
+m=obm.mission.define{targets={"First"}}
+callbacks.scene_loaded()
+callbacks.mission_ended("complete")
+assert(m.state=="complete" and #results==1)
+"""
+        subprocess.run([LIBRARY_TEST], input=harness, text=True, check=True)
+
+    @unittest.skipUnless(shutil.which("lua"), "requires a Lua interpreter")
+    def test_level_define(self):
+        library = (Path(triggers.__file__).with_name("level.lua")).read_text(encoding="utf-8")
+        harness = """
+local ran = {}
+local function note(text) return function() ran[#ran+1]=text end end
+editorContract = {def={targets={"Boss"}, objectives={[2]="Visit"}, optional={{objective=3}}, on={start=note("own"), exit={note("a"), note("b")}}}}
+""" + library + """
+local def=level.define{briefing={title="Night"}, results=false, objectives={[1]="Kill"}, optional={{objective=4}},
+                       on={start=note("new"), exit={note("c"), note("d")}, failed=note("e")}}.def
+assert(def.briefing.title=="Night" and def.results==false)
+assert(def.objectives[1]=="Kill" and def.objectives[2]=="Visit")
+assert(#def.optional==2 and def.optional[1].objective==3 and def.optional[2].objective==4)
+for _, name in ipairs({"start","exit","failed"}) do for _, fn in ipairs(def.on[name]) do fn() end end
+assert(table.concat(ran,",")=="own,new,a,b,c,d,e", table.concat(ran,","))
+"""
+        subprocess.run(["lua", "-"], input=harness, text=True, check=True)
+
     def test_mission_exit_lifecycle(self):
         harness = r"""
 local events, messages, completed, y = {}, {}, 0, 1000
 local function noop() end
 local obm = {
+  save = {keep = function() end, loading = function() return false end},
   on=function(name, fn) events[name]=fn end, log=noop, warn=error,
   scripts={on_message=noop, send=function(ref,msg)
     assert(ref==2)
@@ -556,6 +634,7 @@ local done, shown, slot = 0, false, nil
 local function noop() end
 local function fire(k, ...) for _, f in ipairs(callbacks[k] or {}) do f(...) end end
 obm = {
+  save = {keep = function() end, loading = function() return false end},
   on=function(k,f) callbacks[k]=callbacks[k] or {} table.insert(callbacks[k],f) end,
   log=noop, warn=error, scene={menu_open=function() return false end},
   api={Silevelcontrol__Settargetnum=noop, Silevelcontrol__Remove_Existing_Eventcam=noop},
@@ -563,7 +642,7 @@ obm = {
            send=function(_,k)
                if k=="CutSequence_StartScene2" then done=done+1 else shown = k=="ActionShow" end
            end},
-  world={actors=function() return {{ref=1,name="Target"}} end, actor=function() return {} end,
+  world={player=function() end, actors=function() return {{ref=1,name="Target"}} end, actor=function() return {} end,
          ref=function(n) if n=="Exit" then return 2 elseif n=="Controllers!EscapeCut" then return 3 end end},
   player={get=function() return player end}
 }
@@ -606,6 +685,54 @@ assert(slot==6 and m.escaped)
 """
             subprocess.run([LIBRARY_TEST, message], cwd=self.root, input=harness.encode(), check=True)
 
+    @unittest.skipUnless(shutil.which("lua"), "requires a Lua interpreter")
+    def test_event_chain_goes_on_after_a_load(self):
+        def say(text):
+            return dict(kind="text", value=text)
+        branch = [dict(kind="branch", test="flag", value="seen"), say("yes"), dict(kind="wait", seconds=2), say("late"),
+                  dict(kind="otherwise"), say("no"), dict(kind="end_branch")]
+        graph = [dict(event="start", actions=[dict(kind="flag", value="seen"), dict(kind="dialogue", speaker="A", value="hi", seconds=1),
+                                              *branch, dict(kind="wait", seconds=3), say("end")])]
+        path = self.root / "mission.lua"
+        mission_logic.write_logic(path, [], False, graph=graph, standalone=True)
+        program = """
+local function copy(v)
+  if type(v)~="table" then assert(type(v)~="function" and type(v)~="thread") return v end
+  local r={} for k,x in pairs(v) do r[k]=copy(x) end return r
+end
+local def, frame, said
+local function load_mission()
+  said={}
+  obm={on=function(k,f) if k=="frame" then frame=f end end, warn=error, scene={menu_open=function() return false end},
+       dialogue={say=function(_,line) said[#said+1]=line end},
+       mission={define=function(d) def=d end, say=function(line) said[#said+1]=line end}}
+  dofile("mission.lua")
+end
+local function run(list,m)
+  for _,a in ipairs(list) do (type(a)=="table" and a.run or a)(m,{}) end
+end
+local function check(...) assert(table.concat(said,",")==table.concat({...},","), table.concat(said,",")) said={} end
+load_mission()
+local m={data={}}
+run(def.on.start,m)
+check("hi")
+frame(1) check("yes")
+frame(1.5) check()
+m.flags.seen=nil
+-- Saved half a second before "late".
+for _,stop in ipairs({.5,3}) do
+  local data=copy(m.data)
+  load_mission()
+  m={data=data}
+  run(def.on.resume,m)
+  check()
+  frame(stop-.1) check()
+  frame(.2) check(stop==.5 and "late" or "end")
+end
+assert(#m.data.tasks==0)
+"""
+        subprocess.run(["lua", "-"], cwd=self.root, input=program.encode(), check=True)
+
     def test_objective_budget(self):
         path = self.root / "mission.lua"
         mission_logic.write_logic(path, ["Target"], False, [{}]*4, standalone=True)
@@ -625,6 +752,7 @@ local frame, moved
 local actors = {{name="Editor_Worker_1",ref=1,alive=true,x=400,y=0,z=100},
                 {name="Editor_Guard_2",ref=2,alive=true,x=0,y=0,z=0}}
 obm = {
+  save = {keep = function() end, loading = function() return false end},
     on=function(k,f) if k=="frame" then frame=f end end,
     world={actors=function() return actors end},
     player={get=function() return {x=0,y=0,z=0} end},

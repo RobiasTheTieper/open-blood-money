@@ -59,12 +59,14 @@ static void ShowMessage(const char *pszText)
 
 // Gameplay in a mission, as the pause menu's save allows it: not in the hideout
 // or the final mission, with no menu, map, movie or cut sequence over it.
-static bool CanQuickSave()
+// A mod may also load a save once 47 is dead, as the game's own menu does then.
+// His death is a cutsequence until it has played to the end.
+static bool CanLoadSave()
 {
     if (!g_pEngineData || !g_pGameData || !g_pGameData->GetMenuElements())
         return false;
     ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
-    if (!pHitman || pHitman->IsDead() || pHitman->IsInCutsequence() || g_pSysInterface->m_bMoviePlaying)
+    if (!pHitman || (pHitman->IsInCutsequence() && !pHitman->IsDead()) || g_pSysInterface->m_bMoviePlaying)
         return false;
     ZXMLGUISystem *pXMLGUISystem = g_pGameData->GetMenuElements()->GetXMLGUISystem();
     if (pXMLGUISystem && pXMLGUISystem->GetNumOfWindows() > 0)
@@ -77,6 +79,11 @@ static bool CanQuickSave()
         return false;
     const char *pszLevel = GetHM3GameData()->GetLevelLinking()->GetCurrentLevelName();
     return !pszLevel || strcmp(pszLevel, "M13") != 0;
+}
+
+static bool CanQuickSave()
+{
+    return CanLoadSave() && !GetHM3GameData()->GetHitman()->IsDead();
 }
 
 static void QuickSave()
@@ -175,6 +182,11 @@ bool QuickSaveAllowed()
     return CanQuickSave();
 }
 
+bool QuickLoadAllowed()
+{
+    return CanLoadSave();
+}
+
 bool QuickSaveFrame()
 {
     if (s_bSuppressNextLoadPopup && g_pGameData) {
@@ -185,10 +197,12 @@ bool QuickSaveFrame()
     s_lRequest = 0;
     if (lRequest == 3 && CanQuickSave())
         SlotSave(s_lRequestSlot);
-    if (lRequest == 4 && CanQuickSave() && SlotLoad(s_lRequestSlot))
+    if (lRequest == 4 && CanLoadSave() && SlotLoad(s_lRequestSlot))
+        return true;
+    if (lRequest == 2 && CanLoadSave() && QuickLoad())
         return true;
     bool bSave = ActionKeyPressed(INPUT_ACTION_QUICK_SAVE, &s_bSaveKeyDown) || lRequest == 1;
-    bool bLoad = ActionKeyPressed(INPUT_ACTION_QUICK_LOAD, &s_bLoadKeyDown) || lRequest == 2;
+    bool bLoad = ActionKeyPressed(INPUT_ACTION_QUICK_LOAD, &s_bLoadKeyDown);
     if (!(bSave || bLoad) || !CanQuickSave())
         return false;
     if (bSave) {

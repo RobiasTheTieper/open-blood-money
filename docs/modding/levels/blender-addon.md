@@ -22,6 +22,8 @@ Then enable **Open Blood Money Level Editor** in *Edit → Preferences → Add-o
 
 Set **Open Blood Money Repo** to the source checkout. Standalone export uses the repository’s Python tools inside Blender. For **Playtest Mod**, also set **Steam installation** and **Open Blood Money Executable**. Players only need the mod and their installed game.
 
+A level can also be built by a Python script and exported, photographed and tested without opening Blender. See [Build and test a level from the command line](command-line.md).
+
 ### Mission & Playtest
 
 * Use **Create & Place → Game Library** to place models from the installed game. The mod only saves references for these assets.
@@ -50,7 +52,7 @@ Select one static mesh and choose **Bake Lighting → Bake Active to Texture** f
 
 * For a wet pavement or window, place the 3D cursor where the reflection will be viewed. Choose **Add Light Probe at Cursor → Reflection viewpoint**, select the surface and assign that probe under **Reflection viewpoint**. Cycles uses a temporary camera at the probe when baking. The reflection stays fixed as the player moves.
 * **Character fill** samples nearby baked vertex colours into an editable dynamic point light. These lights share the level's 16 dynamic light slots.
-* Set the time, weather intensity, haze and fog distance for the level. Haze adjusts contrast and saturation. Distance fog uses the port's camera fog and ramps from 10% of the chosen distance to full fog. A zero distance restores the scene default.
+* Set the time, weather intensity, haze and fog distance for the level. **Custom Sky Colours** replaces the sky that comes with the time of day by three colours: zenith, horizon and below the horizon. Haze adjusts contrast and saturation. Distance fog uses the port's camera fog and ramps from 10% of the chosen distance to full fog. A zero distance restores the scene default.
 * On a room, enable **Local atmosphere** for a tint, weather shelter, local haze and fog. The smallest enclosing volume at the player's feet wins. **Add Room Ambience** creates an editable looping emitter at the room centre.
 
 ### Playtest diagnostics
@@ -86,10 +88,14 @@ For large maps choose **Movable scenery → Selected at launch** before starting
 * In Object Mode, press **N → Open Blood Money → Interior View** for textured solid shading. This hides generated ceiling slabs, outlines room volumes and simplifies the navigation grid. **Show Ceilings** brings the slabs and grid back. New custom levels and newly created level workspaces start in Interior View. Shared upper floors stay visible. The view uses a temporary viewport mask on generated shells. Leave the modifier unapplied so navigation and export can use the complete building.
 
 * In top view, position the 3D cursor at the desired floor elevation. A Blender reference image can serve as the floor plan. Set **Grid** and **Height**, click **Draw Room**, then click two opposite corners. The rectangle measures the outside walls. Each side needs at least 2.5 m. Press Esc to cancel.
-* Place the cursor within 80 cm of a generated wall, away from corners. **Door** and **Window** cut editable Boolean openings. A door can stand alone if no wall is nearby. A window is an open frame with a 90 cm sill. Move the frame or panel to slide the opening along the wall. Use **Snap Selection** to fit it to another wall. Adjacent rooms share the same cutter when their walls meet.
+* Place the cursor within 80 cm of a generated wall, away from corners. **Door** and **Window** cut editable Boolean openings. A door can stand alone if no wall is nearby. A window is an open frame with a 90 cm sill. For glass, put a thin pane with a see-through material in it and tick **Breakable** if shots should shatter it. Move the frame or panel to slide the opening along the wall. Use **Snap Selection** to fit it to another wall. Adjacent rooms share the same cutter when their walls meet.
 * Select stairs, a room or a group of architectural pieces and use **Snap Selection** to align nearby faces, falling back to the grid. Regenerate navigation after joining rooms or changing floor elevations.
 * To reuse a building, select its room volumes and any contents you want to keep. Position the cursor at the desired origin and choose **Save Selection as Prefab**. This stores a Blender collection asset. **Place Editable Copy** creates independent geometry at the cursor with local links. For another project, append the collection from the source Blender file and choose it in the prefab picker. Include referenced objects when saving a prefab.
 * In **Game Materials**, choose an installed mission and optionally filter by texture name or number. Click **Browse Game Materials**, select a mesh and use the button under a thumbnail to replace its active material slot. Use UV-mapped meshes. The local Blender preview may contain textures. The exported mod references the mission and texture ID and loads them from the player's game.
+* A material's **Surface** decides footsteps, bullet holes, debris and impact sounds. **By Name** works it out from the material's name and shows what it found. Installed game textures keep their own type.
+* On a solid mesh, **Sight** says whether people see through it: by its material, never (frosted glass, a dense hedge) or always (railings modelled as a solid sheet). Untick **Stops Shots** on an invisible barrier that only keeps people in. **Breakable** is for flat objects such as windows and skylights. Make each pane an object of its own.
+* The game draws a room only while an opening leads to it from the camera, so give every room of a large building a room volume. Doorways and windows between them are found by themselves. For an L-shaped room, set **Part of Room** on the second volume to the name of the first. **Area Only** names a part of a room, such as the space behind a counter, for permissions and scripts. [Rooms](packages.md#rooms) has the details.
+* The pause map and minimap are drawn from the level while **Pause Map** is on (**Mission Studio & Overlays**). Floors are found from the rooms. To name them yourself, put the 3D cursor at each floor's height and use **Create & Place → Map Floor**.
 
 ### NPC routines and room permissions
 
@@ -140,7 +146,7 @@ Use **Refresh Map Budget** for a scene estimate. After **Export Mod**, **Last ex
 
 ### High-detail surfaces
 
-In **Export & Playtest**, enable **High-detail surfaces** to render evaluated Blender meshes with their normals, baked lighting, metallic and roughness values, clear coat and texture detail. The setting is saved per scene and applies to playtests and exports. Leave it off for older ports.
+In **Export & Playtest**, enable **High-detail surfaces** to render evaluated Blender meshes with their normals, baked lighting, metallic and roughness values, clear coat and texture detail. The setting is saved per scene and applies to playtests and exports. Leave it off for older ports. Bake the lighting: lamps light standard surfaces on their own, but an unbaked high-detail surface only gets the light of the sky.
 
 Use Principled BSDF and the first UV set. Connect PNG textures directly, or use a Normal Map node for a tangent-space normal map. For a subtle relief effect you can also feed the base colour image into a Bump node. Bake procedural patterns to images before exporting. The port approximates reflections with a sky and ground model.
 
@@ -173,7 +179,7 @@ Use **Create & Place → Walkable Areas → Generate from Geometry** after chang
 
 - **Stack Above** on a generated room adds a staircase when space permits. A Boolean modifier cuts the opening in the lower ceiling. Compact rooms and rooms without a generated shell get a ladder. NPCs use walkable stairs and ramps. Ladders and scripted lifts are player connections.
 - **Stairs / Ramp** places a flight at the cursor. Adjust width, run and rise in **Adjust Last Operation**. Turn off **Visible treads** for a plain ramp. Provide an opening and a landing at each end. Regenerate navigation after placement.
-- The visible `nav_Auto` mesh takes precedence over hand-authored navigation. Hide it to use manual navigation again. Generating replaces the previous automatic mesh, including edits to it. Use at most 10,000 navigation triangles. Increase **Nav Simplify Grid** to reduce triangle count.
+- The visible `nav_Auto` mesh takes precedence over hand-authored navigation. Hide it to use manual navigation again. Generating replaces the previous automatic mesh, including edits to it. Level floor is merged into large pieces, so the 10,000 triangles a level can have cover a big building. **Navigation Grid** is the spacing of the floor samples. Use a smaller one for narrow doorways.
 - **Check Routes & Access** refreshes **Diagnostics**. With overlays enabled, **Reachability** marks connected surfaces green, isolated surfaces red and broken stops with a red cross. **Collision** draws solid mesh edges in blue. Recheck after moving actors or editing curves.
 
 #### Draw and preview a patrol
@@ -186,14 +192,16 @@ In **Selected Object → Waypoint actions**, click a numbered stop to set a wait
 
 Under **Create & Place → Interactions**, select a type, then edit it under **Selected Object**.
 
-- Place an **Outfit** from the library to create a clothing bundle. The game supplies its pickup name and change animation. Use `obm.world.place_disguise(outfit, x, y, z)` to place another bundle from Lua. The older `obm.player.set_disguise` applies an immediate costume change.
+- Place an **Outfit** from the library to create a clothing bundle. The game supplies its pickup name and change animation. A marker without a chosen outfit holds 47's own suit, which he can put on only after changing out of it. Use `obm.world.place_disguise(outfit, x, y, z)` to place another bundle from Lua. The older `obm.player.set_disguise` applies an immediate costume change.
 - Place a **Door** in an opening. New doors swing away from whoever opens them. Under **Opening**, choose **Left hinge** (local −X), **Right hinge** (+X) or **Double doors**. Centre the mesh on the opening. For a pair, model both leaves in one mesh with a seam at local X = 0. Keep each handle and panel on its own side. The engine rotates each leaf and its collision together.
 - Existing sliding doors keep **Sliding** and their signed local X travel. All doors support a starting state and automatic closing delay. Approaching actors can open unlocked doors. Closing waits until the doorway clears. Set **On Use Lua** to intercept the action before it starts.
 - Add a **Switch** and use the target eyedropper to connect a door, dynamic light or elevator. **Links** shows the connection in the viewport. For a locked door, select **Unlock and Open**. **One Use** disables the switch after success.
-- Place an **Elevator** at its lowest landing and set the floor count, spacing and travel speed. Leave the shaft clear and provide a walkable landing at each stop. Use the nearest prompt to call or ride the cab.
+- Place an **Elevator** at its lowest landing and set the floor count, spacing and travel speed. Leave the shaft clear and provide a walkable landing at each stop. Use the nearest prompt to call or ride the cab. The add-on makes a plain cab. Parent meshes to the elevator to use your own: they are modelled at the lowest landing and replace it.
 - Choose a **Container** style and capacity. A closet also supports player hiding. Use the interaction again to leave.
 - **Create On Use Lua** adds an editable Blender text block. It receives `item`, `player`, `action` and per-object `state`. Return `false` to cancel the default interaction. A **Lua Only** switch runs the script by itself.
 - **Save Preset to Current File** creates a Blender asset with the settings and shared Lua text. Select **Current File** in the Asset Browser to place another copy. Reconnect its target after placement.
+
+A level can have several **Exit** markers, which all open when the last target is down. With one its name in Lua is `Exit`, with more it is `Exit_` and the marker's name. `ctx.exit` tells an `exit` handler which one 47 used.
 
 #### Let NPCs use furniture
 
@@ -231,6 +239,10 @@ end
 ```
 
 The example uses game coordinates in centimetres, with Y pointing up. See the [Lua API](../api.md) for movement and actor state.
+
+#### Write larger scripts
+
+For more than a snippet, keep your Lua modules in a folder and name it under **Mission Studio & Overlays → Mod Files**. It is copied into every export and playtest, with sounds and pictures. **Custom Lua Snippet** then only starts them, with `require("story").start(level)`. `level` reaches the doors, lights, switches, people and objectives that you placed in Blender by name. [Custom Lua in a Blender level](mission-script.md#custom-lua-in-a-blender-level) describes it, and the [scripted level](../../../tools/port/scene/examples/scripted_level/scene.py) uses it.
 
 ### Workflow C — Port an External Game Level (e.g. `de_dust2`, CS/Source, FBX, OBJ, glTF)
 

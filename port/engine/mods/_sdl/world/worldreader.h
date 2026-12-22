@@ -11,6 +11,9 @@ struct Host {
     uint8 *(*allocate)(const char *name, size_t size);
     bool (*zone)(const char *name, const double *bounds);
     bool (*progress)(int percent);
+    // The colour of the background and haze, 0xrrggbb, and the texture of
+    // everything that the level's lights do not reach.
+    void (*sky)(uint32 horizon, uint32 unlit);
 };
 
 bool Build(const Host &host, const SModJson *document, const uint8 *binary, size_t size);

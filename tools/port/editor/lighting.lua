@@ -29,3 +29,6 @@ end
 
 resetEditorLights()
 obm.on("scene_loaded", resetEditorLights)
+obm.save.keep("editor.lights", function() return lightStates end, function(kept)
+    for id, on in pairs(kept) do setEditorLight(id, on and "light_on" or "light_off") end
+end)

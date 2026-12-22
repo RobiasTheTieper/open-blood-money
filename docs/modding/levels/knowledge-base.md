@@ -99,6 +99,22 @@ Each of these cost a crash, a black screen or a silent failure.
 - **Upright pure-yaw prop filter.** Only upright, unscaled, non-mirrored `ZSTDOBJ` room props (`tools/port/editor/stock.py:is_editable_prop`, excluding structural room shells and door nodes) are exposed for direct X/Y/Z + Yaw editing so `scene.yaw_matrix` rotation is lossless. `"Hacienda rug"` in M01 remains floor-locked inside its room bounds; all other editable PS2 props and doors move freely in X/Y/Z and yaw.
 - **Glacier ↔ glTF / Blender yaw math.** Glacier's `yaw_matrix(a)` combined with its Z-flipped world position `(wx, wy, -wz)` matches local glTF vertices `(vx, vy, -vz)` rotated by quaternion `(0, sin(a/2), 0, cos(a/2))`, and `tools/port/blender_addon/openblood_blender/coords.py` maps Blender Z-up metres `(X, Y, Z)` cleanly to Glacier Y-up centimetres `(X * 100, Z * 100, Y * 100)` so 3D viewport previews align directly with the running game.
 
+**Standalone worlds (December 2026)**
+
+What the GLB loader (`port/engine/mods/_sdl/world/`) had to follow or work around:
+
+- Two collision bits do not do what their names say. `COLIMASK_NoWalk` (16) is what blocks sight, and `COLIMASK_Sight` (32) is what 47 and `obm.world.raycast` run into. `COLIMASK_Background` (2) stops shots, marks and thrown things.
+- `ZGEOM::GetRootPoint` transforms the vector it is given. For an object's position use `GetWorldPosition`, which clears it first.
+- A strip runs clockwise seen from the front. Drawing and collision work from both sides, but bullet holes, blood and debris only go on the front.
+- `ZShatter` does not cut anything. It hides the objects in its `Removals` and hands the meshes of its shards group to the physics, so the loader cuts each pane into pieces beforehand (`world/glass.cpp`).
+- Events (`ZEventBase` and everything built on it) are freed without their destructors when a scene goes. A static list of them must be emptied at the start of every load. `ModWorldPrepare` is too late: a restart and a loaded save skip it. `ReadWorld` is the place that every load passes.
+- A scene names an event `ZGEOM_<class>` and a save only `<class>`. An event class of the port needs a producer under both names, or loading a save crashes.
+- `CRagdoll2::LoadSave` activates a body before its particles have been read. The PC physics settles a body when it is activated, which crashed on loading a save with one that was still moving, in the campaign too. The port's copy skips that step while loading.
+- `CMapObject::Init2` hides a box that has a map icon, and the action menu leaves out hidden objects. An exit has an icon and an action on one box, so `WorldController` shows it again.
+- `ZPlayer::ClassFrameUpdate` puts 47 back where he last walked to when he is less than a metre from there. `MoveGeomWorldPos` clears `m_RealPosSet` so that short moves from Lua hold.
+- 47's death is a cut sequence of about 25 seconds. Escape or Start skips it. The level control counts as "in a cut sequence" meanwhile, also after the skip, so anything that waits for the end of cut sequences does not run after a death.
+- Meshes take handles from one table of 40,960 on the PS2. A large world overran it, so the port's has 65,536 (`PRIM_HANDLE_COUNT` in `engine-drawing.patch`).
+
 **Hybrid stealth sandbox & hard engine/port caps**
 - Custom missions combine compiled Glacier binary data (rooms, portals, collision, Pathfinder4 navmeshes, native doors/pickups/actors, baked vertex lighting) with a level-scoped Lua 5.5.1 runtime (`tools/port/editor/sandbox.lua`, `triggers.lua`, `lighting.lua`, `sound.lua`, `cameras.lua`, `pickups.lua`) for stealth systems the original PS2 binary builders do not synthesize directly (disguise zones, CCTV cones and VCRs, body containers, climbables, sabotage/accident setups, multi-floor elevators, weather/atmosphere and custom rules).
 - Hard caps to respect when designing levels (verified in `src/` and `port/`): at most **6 objectives** (briefing text and path slots), **6 target slots** (`m_arTargets`), **16 dynamic Lua surface lights** (`MOD_LUA_MAX_DYN_LIGHTS`), **32 custom contextual prompts** (`MOD_LUA_MAX_ACTIONS`), **64 disc overlay files** (`OVERLAY_MAX_FILES` in `cdreadsdl.cpp`), and **500,000 Lua instructions per call** (`MOD_LUA_INSTRUCTION_LIMIT`, 256 MiB Lua heap cap).

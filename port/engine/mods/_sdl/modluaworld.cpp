@@ -91,7 +91,7 @@ static const char *SpeciesName(EActorSpecies eSpecies)
     }
 }
 
-static const char *ActorDisplayName(const ZHM3Actor *pActor)
+const char *ActorDisplayName(const ZHM3Actor *pActor)
 {
     const char *pszName = BaseGeomName(pActor->m_pBaseGeom);
     if (pszName && SDL_strcasecmp(pszName, "Ground") != 0 && SDL_strcasecmp(pszName, "Actor") != 0 &&
@@ -657,6 +657,9 @@ void MoveGeomWorldPos(ZGEOM *pGeom, const float vPos[3])
         float vOld[3];
         pHitman->GetRootTM(m0, vOld);
         pHitman->MoveToMatPos(m0, vPos);
+        // ZPlayer::ClassFrameUpdate puts him back where he last walked to when
+        // that is less than a metre away.
+        pHitman->m_RealPosSet = false;
         return;
     }
     if (IsGeomType<ZActor>(pGeom) || IsGeomType<ZHM3Actor>(pGeom)) {
@@ -759,6 +762,12 @@ static int32 CheckObjectiveIndex(lua_State *L)
     const lua_Integer index = luaL_checkinteger(L, 1);
     luaL_argcheck(L, index >= 1 && index <= 6, 1, "an objective number 1 to 6 expected");
     return static_cast<int32>(index);
+}
+
+static int LuaMissionStay(lua_State *L)
+{
+    ModWorldStay(SDL_clamp(static_cast<float>(ModOptFinite(L, 1, 3.0)), 0.0f, 60.0f));
+    return 0;
 }
 
 static int LuaMissionSetObjectiveText(lua_State *L)
@@ -1596,9 +1605,19 @@ static int LuaPhysicsRagdoll(lua_State *L)
     return 1;
 }
 
+// The names of the game's material database, which numbers them from 1.
+static const char *SurfaceName(uint32 lSurface)
+{
+    static const char *const s_apszNames[] = { "default", "fabric", "stone", "snow", "wood", "flesh", "water", "car",
+        "concrete", "asphalt", "soil", "glass", "grass", "metal", "plastic", "plaster", "cardboard", "gravel",
+        "ceramic" };
+    return lSurface - 1 < SDL_arraysize(s_apszNames) ? s_apszNames[lSurface - 1] : 0;
+}
+
+// *plOutSurface gets the material number of the geometry hit, 0 for anything else.
 bool PerformWorldRaycast(const float vStart[3], const float vEnd[3],
     float vOutHit[3], float vOutNorm[3], float *pfOutDist,
-    REF *prOutGeom, char *pszOutName, size_t lNameSize, bool *pbOutActor)
+    REF *prOutGeom, char *pszOutName, size_t lNameSize, bool *pbOutActor, uint32 *plOutSurface)
 {
     float dx = vEnd[0] - vStart[0];
     float dy = vEnd[1] - vStart[1];
@@ -1614,6 +1633,7 @@ bool PerformWorldRaycast(const float vStart[3], const float vEnd[3],
     REF rBestGeom = 0;
     char szBestName[128] = "";
     bool bBestActor = false;
+    uint32 lSurface = 0;
 
     // 1. Engine static + dynamic geometry collision (walls, floors, doors, objects).
     if (g_pEngineData && g_pEngineData->m_pRoot) {
@@ -1626,11 +1646,13 @@ bool PerformWorldRaycast(const float vStart[3], const float vEnd[3],
         Coli.ln[2] = dz;
         Coli.t = 1.0f;
         Coli.m_bBothSides = true;
+        Coli.m_iColiMaterialDescId = 0;
         if (g_pEngineData->m_pRoot->ChkLineColi(&Coli, GT_StdObjs, COLIMASK_Sight, -1, true, true)) {
             float d = Coli.t * fMaxDist;
             if (d >= 0.0f && d < fBestDist) {
                 bHit = true;
                 fBestDist = d;
+                lSurface = Coli.m_iColiMaterialDescId ? Coli.m_iColiMaterialDescId : 1;
                 vBestPos[0] = Coli.cp[0];
                 vBestPos[1] = Coli.cp[1];
                 vBestPos[2] = Coli.cp[2];
@@ -1707,6 +1729,8 @@ bool PerformWorldRaycast(const float vStart[3], const float vEnd[3],
             SDL_strlcpy(pszOutName, szBestName, lNameSize);
         if (pbOutActor)
             *pbOutActor = bBestActor;
+        if (plOutSurface)
+            *plOutSurface = rBestGeom && !bBestActor ? lSurface : 0;
     }
     return bHit;
 }
@@ -1729,7 +1753,8 @@ static int LuaWorldRaycast(lua_State *L)
     REF rGeom = 0;
     char szName[128] = "";
     bool bActor = false;
-    if (!PerformWorldRaycast(vStart, vEnd, vHit, vNorm, &fDist, &rGeom, szName, sizeof(szName), &bActor)) {
+    uint32 lSurface = 0;
+    if (!PerformWorldRaycast(vStart, vEnd, vHit, vNorm, &fDist, &rGeom, szName, sizeof(szName), &bActor, &lSurface)) {
         lua_pushnil(L);
         return 1;
     }
@@ -1756,6 +1781,10 @@ static int LuaWorldRaycast(lua_State *L)
     lua_setfield(L, -2, "name");
     lua_pushboolean(L, bActor ? 1 : 0);
     lua_setfield(L, -2, "is_actor");
+    if (const char *pszSurface = SurfaceName(lSurface)) {
+        lua_pushstring(L, pszSurface);
+        lua_setfield(L, -2, "surface");
+    }
     return 1;
 }
 

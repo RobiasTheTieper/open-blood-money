@@ -98,6 +98,7 @@ static void RegisterObmGlobals(lua_State *L)
     luaL_setfuncs(L, s_aObmFunctions, 0);
     ModLuaRegisterStorage(L, false);
     ModLuaRegisterDev(L);
+    ModLuaRegisterView(L);
     ModLuaRegisterPlatform(L);
     ModLuaRegisterServices(L);
     ModLuaRegisterWidgets(L);

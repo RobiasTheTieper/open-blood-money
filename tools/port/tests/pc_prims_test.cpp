@@ -39,7 +39,7 @@
 #include <sys/time.h>
 #endif
 
-SPrims *g_apPrimHandleToPointerTable[0xa000];
+SPrims *g_apPrimHandleToPointerTable[PRIM_HANDLE_COUNT];
 
 namespace {
 

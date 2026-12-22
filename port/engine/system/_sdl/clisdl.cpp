@@ -237,6 +237,7 @@ static void PrintHelp()
         "  --no-movies                  --frames <N>               --deterministic\n"
         "  --capture-dir <dir>          --capture-every <N>        --capture-limit <N>\n"
         "  --capture-ring <N>           --input-script <path>\n"
+        "  --hidden-window              Render without showing a window, for tests\n"
         "  --debug-server [port]        Serve a local HTTP API for agents and test tools\n"
         "                               on 127.0.0.1 (7878; 0 picks a free port): Lua,\n"
         "                               screenshots, input, pause and frame stepping,\n"
@@ -310,6 +311,10 @@ bool CliParse(int argc, char **argv)
         if (MatchFlag(pszArg, "--skip-intros")) {
             if (!AddSetOp("game.skip_intros", "true"))
                 return false;
+            continue;
+        }
+        if (MatchFlag(pszArg, "--hidden-window")) {
+            SetEnvStr("OPENBLOOD_HIDDEN_WINDOW", "1");
             continue;
         }
         if (MatchFlag(pszArg, "--no-movies")) {

@@ -8,6 +8,8 @@ what exists, why it is built the way it is, and where it is going.
 | Page | What it holds |
 | --- | --- |
 | [knowledge-base.md](knowledge-base.md) | What we learned: the decisions and why, the dead ends, every non-obvious rule of the engine, the open questions, and how the work is tested. Read this before changing anything. |
+| [Standalone level mods](packages.md) | The format: `mod.json`, the GLB, its rooms, doors, glass, sky and map, and the limits. Start here to make a level. |
+| [Command line](command-line.md) | Export, photograph, test and measure a level without opening Blender |
 | [Runtime architecture](architecture.md) | How the engine loads authored worlds and shared resources |
 | [mission-script.md](mission-script.md) | Mission logic in Lua: how a level declares its `mission.lua`, what the scene needs, the mission library (`obm.mission.define`: targets, exits, objectives, events), the engine's limits and an example. |
 | [Legacy recipes](recipe-format.md) | Offline scene conversion for older mods |
@@ -34,6 +36,7 @@ Built levels go to a mod folder (`mod.json` plus `raw/SCENES/...`). The port's d
 
 | Tool | Purpose |
 | --- | --- |
+| [`tools/port/level.py`](command-line.md) | Exports a standalone level, takes its pictures, runs tests in it and plays it |
 | `tools/port/scene/<type>.py` | Reader and writer for one scene member: `gms`, `buf`, `prp` (+ `prp_schema`), `oct`, `rooms`, `sgp`, `prm`, `tex`, `anm`, `snd`, `loc`, `small` |
 | `tools/port/scene/roundtrip.py` | Rewrites every scene on the disc with every module and reports `N/M identical` |
 | `tools/port/scene/build_scene.py` | Builds a level mod from a JSON spec and the player's ISO |

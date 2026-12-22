@@ -17,7 +17,7 @@ from pathlib import Path
 import bpy
 from mathutils import Vector
 
-from . import coords, external_wizard, ops_create, repo_bridge
+from . import coords, external_wizard, ops_create, repo_bridge, surface_types
 
 _TRIGGER_EDGE_MAP = {
     "interact": "use",
@@ -38,6 +38,15 @@ _TRIGGER_EFFECT_MAP = {
     "unlock": "unlock",
     "toggle_light": "light_toggle",
     "light_toggle": "light_toggle",
+}
+
+
+# Colours at the zenith, at the horizon and below it, as seen on the screen.
+_SKIES = {
+    "day": ((.32, .47, .68), (.72, .79, .85), (.4, .43, .45)),
+    "sunset": ((.27, .3, .47), (.93, .63, .42), (.38, .29, .26)),
+    "night": ((.02, .03, .07), (.09, .11, .17), (.03, .04, .06)),
+    "overcast": ((.52, .56, .6), (.72, .75, .77), (.4, .42, .43)),
 }
 
 
@@ -190,6 +199,11 @@ def _strip_room_prefix(name: str) -> str:
     return clean[5:] if clean.lower().startswith("room_") else clean
 
 
+def room_name(obj) -> str:
+    """The room a volume belongs to in the game. Several volumes can share one."""
+    return _strip_room_prefix(obj.obm.room_part_of) if obj.obm.room_part_of else _room_stem(obj)
+
+
 def _unique_actor_names(actor_objs) -> dict[str, str]:
     """Deterministic unique sanitized actor key per Blender actor object name."""
     used: set[str] = set()
@@ -206,6 +220,14 @@ def _unique_actor_names(actor_objs) -> dict[str, str]:
         used.add(cand.casefold())
         out[aobj.name] = cand
     return out
+
+
+def exit_names(scene) -> dict[str, str]:
+    """What the level calls each exit marker: Exit when there is one, else Exit_ and its name in Blender."""
+    exits = [o for o in scene.objects if o.visible_get() and o.obm.role == "EXIT"]
+    if len(exits) == 1:
+        return {exits[0].name: "Exit"}
+    return {name: f"Exit_{clean}" for name, clean in _unique_actor_names(exits).items()}
 
 
 def validate_custom_scene(context) -> list[dict]:
@@ -245,6 +267,9 @@ def validate_custom_scene(context) -> list[dict]:
         issues.append({"severity": "error", "object": "", "message": "At least 1 TARGET is required for a custom contract."})
     if len(targets) > 4:
         issues.append({"severity": "error", "object": targets[4].name, "message": f"Custom briefing supports at most 4 targets (found {len(targets)})."})
+    for obj in visible:
+        if obj.obm.role == "DISGUISE" and obj.obm.disguise_custom_outfit.strip() in ("", "HitmanTemplate"):
+            issues.append({"severity": "warning", "object": obj.name, "message": "These clothes are 47's own suit, so he can only put them on after changing out of it. Use Choose Outfit to pick another."})
     if not rooms:
         issues.append({"severity": "error", "object": "", "message": "At least 1 ROOM volume is required (or run Prepare External Map)."})
     if not navs:
@@ -261,6 +286,7 @@ def validate_custom_scene(context) -> list[dict]:
         if stem in room_stems:
             issues.append({"severity": "error", "object": r.name, "message": f"Duplicate sanitized room name 'room_{stem}'. Rename {r.name}."})
         room_stems.add(stem)
+    room_stems.update(room_name(r) for r in rooms)
 
     for p in portals:
         ra = _strip_room_prefix(p.obm.portal_room_a) if p.obm.portal_room_a else ""
@@ -529,10 +555,17 @@ def _build_runtime_project_dict(context, include_custom_actors: bool = True) -> 
             it = base_item(obj, "Elevator")
             n_floors = max(2, min(12, int(obj.obm.elevator_floors)))
             fh = max(100.0, round(obj.obm.elevator_floor_height * 100.0, 1))
+            cab = [o for o in obj.children_recursive if o.type == "MESH" and o.visible_get() and external_wizard.lift_of(o) == obj]
+            if cab:
+                bounds = [_world_aabb_glacier(o) for o in cab]
+                for key, axis in (("width", 0), ("depth", 2)):
+                    size = max(hi[axis] for _, hi in bounds) - min(lo[axis] for lo, _ in bounds)
+                    it[key] = round(min(max(size, 100.0), 500.0), 1)
             base_y = it["y"]
             it.update(
                 floors=[round(base_y + i * fh, 1) for i in range(n_floors)],
                 hasRoofHatch=bool(obj.obm.elevator_roof_hatch), speed=obj.obm.lift_speed*100, movingCab=True,
+                customCab=bool(cab),
             )
             objects.append(it)
         elif role == "TRIGGER":
@@ -905,10 +938,29 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
                 exp_name = _unique_exp(f"nocol_geo_{clean}")
             else:
                 exp_name = _unique_exp(f"geo_{clean}")
-            if role == "DOOR" or obj.name in movers or (live and role == "SWITCH"):
+            lift = external_wizard.lift_of(obj)
+            if lift:
+                _set_temp_prop(obj, "obm_mover", _stable_id(lift.name))
+                _set_temp_prop(obj, "obm_travel", (lift.obm.elevator_floors - 1) * lift.obm.elevator_floor_height)
+            elif role == "DOOR" or obj.name in movers or (live and role == "SWITCH"):
                 _set_temp_prop(obj, "obm_mover", _stable_id(obj.name))
             _set_temp_prop(obj, "_obm_export_name", exp_name)
+            if role == "ROOM" and obj.obm.room_part_of:
+                _set_temp_prop(obj, "room", room_name(obj))
+            elif role == "ROOM" and obj.obm.room_zone_only:
+                _set_temp_prop(obj, "zone", True)
             _set_temp_prop(obj, "collide", bool(obj.obm.collide) if role in ("NONE", "MESH") else role != "SWITCH")
+            materials = {slot.material for slot in obj.material_slots if slot.material}
+            for mat in materials:
+                kind = surface_types.resolve(mat)
+                if kind and "surface" not in mat:
+                    _set_temp_prop(mat, "surface", kind)
+            if obj.obm.sight != "AUTO":
+                _set_temp_prop(obj, "sight", obj.obm.sight == "BLOCK")
+            if not obj.obm.stops_shots:
+                _set_temp_prop(obj, "shots", False)
+            if obj.obm.breakable and role in ("NONE", "MESH") and obj.obm.collide:
+                _set_temp_prop(obj, "breakable", True)
             if (scene.obm.detailed_surfaces and obj.type == "MESH"
                     and role in {"NONE", "MESH", "DOOR", "SWITCH"}):
                 _set_temp_prop(obj, "obm_surface", True)
@@ -922,10 +974,18 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
                         if modifier.type in {"BEVEL", "WEIGHTED_NORMAL"}:
                             proxy.modifiers.remove(modifier)
                     del proxy["obm_surface"]
+                    # The loader does not guess from the material of a collider.
+                    if obj.obm.sight == "AUTO" and materials and all(map(surface_types.see_through, materials)):
+                        proxy["sight"] = False
                     proxy["_obm_export_name"] = _unique_exp(f"col_{clean}")
                     obj["collide"] = False
             if obj.type == "LIGHT" and obj.data.type in ("POINT", "SPOT"):
                 _set_temp_prop(obj, "range", float(obj.obm.light_range))
+
+        # The game shows these names on the map.
+        map_floors = external_wizard.map_floors(context) if scene.obm.pause_map else []
+        for obj in map_floors:
+            _set_temp_prop(obj, "_obm_export_name", "map_" + re.sub(r"\.\d{3}$", "", obj.name[4:]))
 
         # Include ancestor parent EMPTY objects so parented hierarchies (e.g. imported glTF/FBX roots)
         # preserve their full world transforms during export_scene.gltf(use_selection=True).
@@ -950,7 +1010,7 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
             obj.select_set(True)
         for obj in colliders:
             obj.select_set(True)
-        for p in parent_empties:
+        for p in (*parent_empties, *map_floors):
             p.select_set(True)
         if export_objs:
             context.view_layer.objects.active = export_objs[0]
@@ -1030,6 +1090,12 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
         gallery.set_marker(writer, "object_EditorTrace", [0,0,0], 0)
         for key, pos in live["anchors"].items():
             gallery.set_marker(writer, "object_Edit_"+key, pos, 0)
+    colours = ((scene.obm.sky_zenith, scene.obm.sky_horizon, scene.obm.sky_ground) if scene.obm.sky_custom
+               else _SKIES[scene.obm.time_of_day])
+    writer.doc.setdefault("extras", {})["obm_sky"] = {
+        key: [round(float(c), 4) for c in colour] for key, colour in zip(("zenith", "horizon", "ground"), colours)}
+    if not scene.obm.pause_map:
+        writer.doc["extras"]["obm_map"] = False
     refs = workflow.placements(scene, movers)
     if refs:
         writer.doc.setdefault("extras", {})["obm_assets"] = refs
@@ -1066,11 +1132,10 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
         start_yaw = coords.marker_yaw_from_object(start_obj)
     gallery.set_marker(writer, "start", start_g, start_yaw)
 
-    # Exit marker
-    exit_obj = next((o for o in scene.objects if o.visible_get() and o.obm.role == "EXIT"), None)
-    exit_g = list(coords.blender_to_glacier(exit_obj.matrix_world.translation))
-    exit_yaw = coords.marker_yaw_from_object(exit_obj)
-    gallery.set_marker(writer, "object_Exit", exit_g, exit_yaw)
+    for name, exported in exit_names(scene).items():
+        exit_obj = scene.objects[name]
+        gallery.set_marker(writer, f"object_{exported}", list(coords.blender_to_glacier(exit_obj.matrix_world.translation)),
+                           coords.marker_yaw_from_object(exit_obj))
 
     # Only appearance and placement live in the GLB. Lua owns routines.
     presets = gallery.PRESETS
@@ -1127,7 +1192,7 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
     if size > glb_limit * 1024**2:
         raise ValueError(f"World GLB is {size / 1024**2:.2f} MiB. "
                          f"Reduce the file to {glb_limit} MiB or less.")
-    return targets_meta, start_obj, exit_obj, actor_objs
+    return targets_meta, start_obj, actor_objs
 
 
 def _sound_room_map(runtime_project: dict, rooms: list) -> dict[str, str]:
@@ -1137,7 +1202,7 @@ def _sound_room_map(runtime_project: dict, rooms: list) -> dict[str, str]:
     emitters = sound.emitters(runtime_project)
     if not emitters or not rooms:
         return {}
-    room_bounds = [(_room_stem(r), *_world_aabb_glacier(r)) for r in rooms]
+    room_bounds = [(room_name(r), *_world_aabb_glacier(r)) for r in rooms]
     out: dict[str, str] = {}
     for item in emitters:
         sx, sy, sz = float(item["x"]), float(item["y"]), float(item["z"])
@@ -1173,12 +1238,25 @@ def write_mission_logic(context, path, level_id, project, rooms):
     project["useGraph"] = [e["object"] for e in graph if e["event"]=="use"]
     mission_logic.write_logic(path, targets, False, goals, any(g["type"] == "R" for g in goals),
                               graph=graph, standalone=True, actors=actor_scripts(actors, names),
-                              stations=smart_objects.definitions(scene),
+                              stations=smart_objects.definitions(scene), scripted=bool(project["customLua"].strip()),
+                              exits=list(exit_names(scene).values()),
                               live=bool(project.get("live")))
     if triggers.needs_script(project):
-        script = triggers.trigger_script(project, bool(goals), level_id, rooms=_sound_room_map(project, rooms))
+        script = triggers.trigger_script(project, bool(goals or project["customLua"].strip()), level_id,
+                                         rooms=_sound_room_map(project, rooms))
         with path.open("ab") as fh:
             fh.write(b"\n" + script.encode("utf-8") + b"\n")
+
+
+def _copy_mod_files(source: str, target: Path):
+    if not source:
+        return
+    folder = repo_bridge._resolve_blender_path(source)
+    if not folder.is_dir():
+        raise ValueError(f"Mod Files folder not found: {folder}")
+    if (folder / "mod.json").exists():
+        raise ValueError(f"The export writes mod.json. Remove it from {folder}")
+    shutil.copytree(folder, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".*", "__pycache__", "*.blend*"))
 
 
 def export_level_mod(context, destination: Path, start_override=None, allow_overwrite=False, live=None) -> dict:
@@ -1216,6 +1294,7 @@ def export_level_mod(context, destination: Path, start_override=None, allow_over
                      world=f"levels/{level_id}/world.glb", mission=f"levels/{level_id}/mission.lua")
         manifest = dict(schema_version=1, id=mod_id, name=title, version="1.0.0", category="level", levels=[level])
         (staging / "mod.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        _copy_mod_files(scene.obm.mod_files, staging)
         _swap_dir_atomically(staging, destination)
     except Exception:
         shutil.rmtree(staging, ignore_errors=True)

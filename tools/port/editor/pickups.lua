@@ -9,6 +9,17 @@ obm.on("scene_loaded", function()
     pickupElapsed, nextInventoryCheck = 0, 0
 end)
 
+-- The game keeps the items themselves.
+obm.save.keep("editor.pickups", function()
+    if spawnPickups then return end
+    local kept = {elapsed=pickupElapsed, placed={}}
+    for ref, id in pairs(placedPickups) do kept.placed[id] = ref end
+    return kept
+end, function(kept)
+    spawnPickups, pickupElapsed, nextInventoryCheck = false, kept.elapsed, kept.elapsed
+    for id, ref in pairs(kept.placed) do placedPickups[ref] = id end
+end)
+
 obm.on("scene_unload", function()
     placedPickups = {}
     spawnPickups = false

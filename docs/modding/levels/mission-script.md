@@ -91,8 +91,11 @@ Use `local ok, reason = obm.mission.validate(def)` to check target entries, obje
 | Field | Meaning |
 | --- | --- |
 | `targets` | Up to 8 entries: an actor's name, or `{ name, actor, objective, on_killed }`. `name` is the name `obm.world.actors()` reports (an actor called `Ground` takes its group's name, so the actor of `ROOT\Level\Don\Ground` is `Don`); `actor` a different name or a scene path; `objective` the objective it completes (default: its position in the list). Several targets may share an objective, which completes when the last of them dies. The first 6 are registered with the level control (`Silevelcontrol__Settargetnum`), which keeps the weapon each was killed with for the debriefing. |
-| `exit` | `{ objects, message, cutsequence, cutsequence_message, objective, show, at, radius }`, or `false` for a mission that completes when the last target dies. `objects`: the exits (names or paths), hidden at the start and shown when the last target dies (`show = "always"` shows them at once, `"never"` leaves them alone). `message`: the message the exits' actions send (defaults to `WorldExit` and `M01_ExitPlane`; a list is allowed). `cutsequence`: the escape sequence to start (with `cutsequence_message`, default `CutSequence_StartScene2`); without it, using the exit completes the mission at once. `objective`: the exit's objective (default: the highest target objective + 1). `at` and `radius` (default 150): an object; once the exits are shown, 47 coming within `radius` of it in 3D (including height) counts as using the exit, for an exit without an action. |
+| `exit` | `{ objects, message, cutsequence, cutsequence_message, objective, show, at, radius }`, or `false` for a mission that completes when the last target dies. `objects`: the exits (names or paths), hidden at the start and shown when the last target dies (`show = "always"` shows them at once, `"never"` leaves them alone). To close one of several, send it `"ActionHide"`: `obm.scripts.send(obm.mission.object("Exit_Roof"), "ActionHide")`. `message`: the message the exits' actions send (defaults to `WorldExit` and `M01_ExitPlane`; a list is allowed). `cutsequence`: the escape sequence to start (with `cutsequence_message`, default `CutSequence_StartScene2`); without it, using the exit completes the mission at once. `objective`: the exit's objective (default: the highest target objective + 1). `at` and `radius` (default 150): an object; once the exits are shown, 47 coming within `radius` of it in 3D (including height) counts as using the exit, for an exit without an action. |
 | `optional` | Optional objectives, checked when 47 uses the exit: a list of `{ type = "no_bodies_found" }`, `{ type = "no_witnesses" }`, `{ type = "suit_only" }` or `{ check = function(mission) ... end }`, each with `objective` (default: the exit objective + its position). |
+| `objectives` | What the briefing, the objectives page and the results say for each objective, by number: `{ [1] = "Eliminate the director", [2] = "Leave" }`. A target, the exit and an optional objective can also have a `text` of their own. Without either, the text comes from the target's name. |
+| `briefing` | Pages shown before the mission starts. See [Briefing and results](#briefing-and-results). |
+| `results` | What the results screen of a standalone level adds, or `false` for no results. |
 | `fail` | `{ protect = { names }, time_limit = seconds, reason = locale key }`: the mission fails when a protected actor dies or the time runs out. 47's death fails it through the engine as always. |
 | `on` | Events, below. |
 | `level`, `scene` | Only act while this custom level, or this scene (base name), is played. A level's own mission file does not need them. |
@@ -101,7 +104,8 @@ Use `local ok, reason = obm.mission.validate(def)` to check target entries, obje
 
 | Event | When | Context fields |
 | --- | --- | --- |
-| `start` | the scene has loaded and the mission has started | |
+| `start` | the scene has loaded, the briefing is over and the mission has started. Not after loading a save. | |
+| `resume` | a save of this mission was loaded, in place of `start`. The mission's progress is back already. | |
 | `target_killed` | a target dies (after its objective is ticked off) | `name`, `index`, `killed`, `total`, `remaining` |
 | a target's `on_killed` | that target dies | the same |
 | `all_targets_killed` | the last target dies (after the exits are shown) | the same |
@@ -110,7 +114,7 @@ Use `local ok, reason = obm.mission.validate(def)` to check target entries, obje
 | `enter_room` | a list of `{ room, once = true, ... }`: 47 enters that room (checked four times a second; `once = false` repeats) | `room` |
 | `time` | a list of `{ at = seconds, ... }`: that long after the start | `time` |
 | `body_found` | the level control counts another body found | `bodies` |
-| `exit` | 47 uses the exit, before the escape starts | `source` |
+| `exit` | 47 uses an exit, before the escape starts | `exit` (its name in `exit.objects`), `source` |
 | `complete`, `failed` | the level control ends the mission | `reason` |
 
 ### Actions
@@ -131,9 +135,79 @@ An event's value is an action table, a list of them, or a function `function(mis
 ### The mission object
 
 `define` returns the mission. Its fields: `targets` (each `{ name, ref, objective, dead }`),
-`exits`, `exit_objective`, `time`, `escaped`, `ended`. Its methods:
+`exits`, `exit_objective`, `time`, `escaped`, `ended`, `briefing` (true while the briefing
+keeps it waiting), `reason` (why it ended) and `data` (below). Its methods:
 `mission:complete_objective(n)`, `mission:complete()`, `mission:fail([reason])`,
 `mission:show_exits()`, `mission:remaining()`.
+
+### Saves
+
+Players can save in a standalone level as in the campaign. The mission keeps its own
+progress: targets, objectives, exits, time and the events that have happened. It is in place
+when `on.resume` runs. `mission.data` is a table for your own values, which starts empty and
+comes back with the save. It takes strings, numbers, booleans and tables of them, and people
+and objects by name, since their refs change.
+
+A script without a mission object keeps values with
+[`obm.save.keep(key, save, load)`](../api.md#obmcheats-obmsave-obmmovies), and `obm.save.loading()` tells it that
+the scene starts from a save. The missions that the Blender add-on writes also keep their
+doors, lifts, switches, routines and event chains.
+
+### Briefing and results
+
+```lua
+obm.mission.define {
+  targets = { { name = "Director", text = "Eliminate the director" } },
+  exit = { objects = { "Exit" }, text = "Leave by the service door" },
+  briefing = {
+    title = "Late Checkout",
+    place = "Hotel Oriole, 23:10",
+    pages = {
+      { text = "The director is in the bar.\n\nHe goes upstairs at midnight.",
+        camera = { from = { 0, 300, -900 }, to = { 0, 260, -700 }, at = "BarCounter", seconds = 9 } },
+      { title = "The Suite", image = "suite.png", voice = "suite.wav", text = "It has one door." },
+    },
+  },
+  results = {
+    newspaper = function(result)
+      return {
+        name = "The Morning Oriole", date = "Tuesday", price = "10 cents",
+        headline = result.stats.witnesses == 0 and "Hotel director found dead" or "Gunman in hotel bar",
+        text = "Police were called to the Hotel Oriole last night.\n\nGuests heard nothing.",
+      }
+    end,
+  },
+}
+```
+
+**Briefing.** The scene loads behind the first page and stands still until the player has read or skipped the pages. Then the mission starts and its clock with it. A page has `text`, where an empty line starts a paragraph, and optionally a `title`, a PNG `image`, a `voice` (WAV) and `seconds` after which it turns by itself. `camera` shows the level behind the text, from `from` towards `at`, moving to `to` and `at_to` over `seconds`. A place is `{ x, y, z }`, a marker's name or a ref. The last page lists the objectives. Restarting the mission or loading a save leaves the briefing out.
+
+**During the mission.** The game's Briefing button opens the same pages again, or the list of objectives in a level without a briefing.
+
+**Results.** When the mission ends, the screen shows the reason for a failure, the rating, statistics and objectives. After a success the player continues to the launcher or plays again, after a failure they load their last save, restart or quit. `results` adds a `newspaper` (`name`, `date`, `price`, `headline`, `subhead`, `text`, `image`, `caption`), shown first after a success, a line of `text`, a background `image`, a `title`, and the `delay` before the screen opens. `text` and `newspaper` can be functions of the result, whose fields are `complete`, `reason`, `rating`, `time`, `stats`, `targets`, `targets_killed` and `objectives`. `on_close(choice, result)` runs with `"leave"`, `"restart"` or `"load"`, and returning `false` keeps the default from happening, for an ending of your own. The launcher returns unless the script keeps the level open with `obm.mission.stay`.
+
+Files are looked up beside the mission file and then in the mod. `obm.mission.briefing(def, done)` and `obm.mission.results(def, mission)` show the same screens at any other moment, and `obm.mission.screen_open()` tells whether one is open.
+
+### Custom Lua in a Blender level
+
+A level from the [Blender add-on](blender-addon.md) has a generated `mission.lua`. Put your own part in a Lua module and call it from **Custom Lua Snippet**. Set **Mod Files** to a folder with `scripts/story.lua`, which is copied into every export, and the snippet to `require("story").start(level)`. `level` finds things by the names they have in Blender:
+
+| Function | |
+| --- | --- |
+| `level.define(fields)` | Adds `briefing`, `results`, `objectives`, `optional`, `fail` and `on` to the generated mission. Handlers in `on` run after the level's own. |
+| `level.on_use(name, fn)` | `fn(item, player, action, state)` when 47 uses a door, switch, container, lift or other gadget. Return `false` to prevent what it does. |
+| `level.door(name [, action [, actor]])` | `"open"`, `"close"`, `"toggle"`, `"lock"` or `"unlock"`. Without an action: `locked`, `opened` and `ref`. |
+| `level.lift(name [, floor])`, `level.on_arrive(name, fn)` | Sends a lift to a floor, and `fn(floor, ridden)` when it gets there. |
+| `level.camera(name, on)` | Switches a security camera. |
+| `level.pane(name [, "break"])` | A breakable object's `ref` and whether it is `broken`. |
+| `level.actor(name)` | A person's ref. |
+| `level.routine(name, steps [, loop])`, `level.patrol(name, points [, mode [, run]])`, `level.stop(name)` | Gives a person something else to do. |
+| `level.signal(name)`, `level.signals(name)` | Starts routines that await this signal, and counts it. |
+| `level.keep(key, save, load)` | Keeps your own value in saves. |
+| `level.object(name)` | The gadget's `id`, `name`, position and `yaw`. |
+| `level.mission()` | The mission object, once it has started. |
+
+Call `define`, `on_use`, `on_arrive` and `keep` while the script loads. The [scripted level](../../../tools/port/scene/examples/scripted_level/files/scripts/story.lua) uses most of these, and [level.py](command-line.md) tests such a script without playing.
 
 ### Helpers
 

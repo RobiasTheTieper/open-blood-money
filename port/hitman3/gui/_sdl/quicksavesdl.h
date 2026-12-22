@@ -12,6 +12,8 @@ bool QuickSaveFrame();
 void QuickSaveRequest(bool bLoad);
 // Gameplay in a mission where the pause menu would allow a save.
 bool QuickSaveAllowed();
+// The same for loading one, which a mission that has ended allows too.
+bool QuickLoadAllowed();
 void QuickSaveRequestSlot(int32 lSlot, bool bLoad, const char *pszName);
 
 #endif

@@ -538,7 +538,7 @@ static int LuaDevInputTick(lua_State *L)
 static int LuaDevScreenshot(lua_State *L)
 {
     char szPath[USER_FILE_MAX_PATH];
-    if (!DebugServerSaveScreenshot(luaL_optstring(L, 1, 0), szPath, sizeof(szPath))) {
+    if (!DebugServerSaveScreenshot(luaL_optstring(L, 1, 0), szPath, sizeof(szPath), lua_toboolean(L, 2) != 0)) {
         lua_pushnil(L);
         lua_pushstring(L, "no picture to capture: nothing has been drawn, or the call came mid-frame (from the F12 console, use a task)");
         return 2;
@@ -779,6 +779,22 @@ static int LuaDevTraces(lua_State *L)
 {
     PushJson(L, DebugServerTracesJson());
     lua_getfield(L, -1, "traces");
+    return 1;
+}
+
+static int LuaDevEnv(lua_State *L)
+{
+    RequireServer(L, "env");
+    const char *pszMod = luaL_checkstring(L, 1);
+    // A level's mission script has its own globals and reads its mod's.
+    const SLuaLevelMission &Mission = g_ModLua.LevelMission;
+    ModContext *pMod = FindModRecord(pszMod);
+    int lEnvRef = pMod ? pMod->lEnvRef : LUA_NOREF;
+    if (Mission.lEnvRef != LUA_NOREF && SDL_strcmp(Mission.szModId, pszMod) == 0)
+        lEnvRef = Mission.lEnvRef;
+    if (lEnvRef == LUA_NOREF)
+        return 0;
+    lua_rawgeti(L, LUA_REGISTRYINDEX, lEnvRef);
     return 1;
 }
 
@@ -1097,6 +1113,7 @@ void ModLuaDevFrame()
         UpdateFreeCam(fRealDt);
     if (s_Noclip.bOn)
         UpdateNoclip(fGameDt);
+    ModLuaViewFrame();
 }
 
 void ModLuaDevSceneUnload()

@@ -63,7 +63,8 @@ end
 
 obm.on("scene_loaded", function()
     endCamera("reset")
-    pendingCamera, cameraTime = startCamera, 0
+    -- The opening shot is not for a loaded save.
+    pendingCamera, cameraTime = obm.save.loading() and "" or startCamera, 0
 end)
 obm.on("scene_unload", function() endCamera("unload") end)
 obm.on("mission_outcome", function() pendingCamera = "" endCamera("outcome") end)

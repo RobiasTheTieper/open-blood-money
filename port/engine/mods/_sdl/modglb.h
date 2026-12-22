@@ -65,6 +65,7 @@ void ModDraw3DClear();
 void ModDrawDecal(SDL_GPUTexture *texture, const float points[4][3], float alpha);
 void ModDropDecals(SDL_GPUTexture *texture);
 void ModDraw3DLine(float x1, float y1, float z1, float x2, float y2, float z2, uint32 lRgb, float fAlpha, bool bXray);
+void ModDraw3DTriangle(const float *a, const float *b, const float *c, uint32 lRgb, float fAlpha, bool bXray);
 void ModDraw3DBox(float cx, float cy, float cz, float hx, float hy, float hz, uint32 lRgb, float fAlpha, bool bXray);
 void ModDraw3DSphere(float cx, float cy, float cz, float fRadius, uint32 lRgb, float fAlpha, bool bXray);
 void ModDraw3DCone(float ox, float oy, float oz, float dx, float dy, float dz, float fLength, float fHalfAngleDeg, uint32 lRgb, float fAlpha, bool bXray);

@@ -3,6 +3,7 @@
 #include "hitman3/hitman3/_sdl/launchermodelsdl.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
 #include "engine/mods/_sdl/modcontracts.h"
+#include "engine/mods/_sdl/modworld.h"
 #include "engine/system/_sdl/disc.h"
 #include "engine/system/_sdl/portstring.h"
 #include "engine/system/_sdl/userfiles.h"
@@ -354,12 +355,16 @@ static void DrawMissionTile(ImDrawList *pDraw, int32 lMission, const ImVec2 &Min
     const float fTitleSize = Scaled(24.0f);
     const float fWrap = fW - fPad * 2.0f;
     const ImVec2 TitleSize = HeavyFont()->CalcTextSizeA(fTitleSize, FLT_MAX, fWrap, pszTitle);
-    if (pCustom && pCustom->szBriefing[0]) {
+    const char *pszError = pCustom ? ModWorldError(pCustom->szId) : 0;
+    if (pCustom && (pszError || pCustom->szBriefing[0])) {
         const ImVec2 Start(Min.x + fPad, Min.y + fPad + Scaled(24.0f));
         const ImVec2 End(Max.x - fPad, Max.y - fPad - TitleSize.y - Scaled(10.0f));
         if (End.y > Start.y) {
             pDraw->PushClipRect(Start, End, true);
-            pDraw->AddText(BodyFont(), MenuSize(15.0f, 22.0f), Start, COLOR_BODY, pCustom->szBriefing, 0, fWrap);
+            char szError[600];
+            if (pszError)
+                SDL_snprintf(szError, sizeof(szError), "This level could not load: %s", pszError);
+            pDraw->AddText(BodyFont(), MenuSize(15.0f, 22.0f), Start, COLOR_BODY, pszError ? szError : pCustom->szBriefing, 0, fWrap);
             pDraw->PopClipRect();
         }
     }

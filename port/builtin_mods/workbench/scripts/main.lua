@@ -23,6 +23,14 @@ local sections = {
   "Navigation",
   "Lua variables",
   "Resource dependencies",
+  "Level view",
+}
+local parts = {
+  { "rooms", "Rooms" },
+  { "openings", "Openings (red: hidden by a door)" },
+  { "nav", "Walkable floor (red: out of reach)" },
+  { "people", "People and their paths" },
+  { "xray", "Through walls" },
 }
 local kinds = { "Spawn", "Interaction", "Patrol", "Meeting", "Object", "Trigger", "Objective" }
 local tab, index, kind = 1, 1, 1
@@ -356,13 +364,28 @@ local function seeds()
   end
 end
 
+local function level_view()
+  local view, changed = obm.dev.view(), false
+  for _, part in ipairs(parts) do
+    local value, clicked = ui.checkbox(part[2], view[part[1]])
+    if clicked then
+      view[part[1]], changed = value, true
+    end
+  end
+  local range, moved = ui.slider_float("Range (m)", view.range / 100, 5, 100)
+  if moved then
+    view.range, changed = range * 100, true
+  end
+  if changed then obm.dev.view(view) end
+end
+
 local function draw()
   local p = obm.world.player()
   local choice = ui.combo("Inspect", tab, sections)
   if choice ~= tab then
     tab, index, filter, message = choice, 1, "", ""
   end
-  if tab ~= 4 and tab ~= 6 then filter = ui.input_text("Filter", filter) end
+  if tab ~= 4 and tab ~= 6 and tab ~= 16 then filter = ui.input_text("Filter", filter) end
   if tab <= 7 and (not p or not key) then
     ui.text("Load a mission first")
     return
@@ -394,6 +417,8 @@ local function draw()
     Inspect.runtime(filter)
   elseif tab == 9 then
     Inspect.profiler(filter)
+  elseif tab == 16 then
+    level_view()
   else
     Studio.draw(tab, p, selected, Inspect.selected(), filter)
   end

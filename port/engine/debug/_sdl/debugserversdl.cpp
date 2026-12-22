@@ -809,13 +809,14 @@ static bool ScreenshotPath(const char *pszPath, char *pszOut)
     return UserFileMakeParent(pszOut);
 }
 
-bool DebugServerSaveScreenshot(const char *pszPath, char *pszWritten, size_t lWrittenSize)
+bool DebugServerSaveScreenshot(const char *pszPath, char *pszWritten, size_t lWrittenSize, bool bWindow)
 {
     char szPath[USER_FILE_MAX_PATH];
     if (!ScreenshotPath(pszPath, szPath))
         return false;
     SDL_strlcpy(pszWritten, szPath, lWrittenSize);
-    return RenderSavePictureSDL(szPath);
+    uint32 lDone;
+    return bWindow ? RenderRequestWindowPictureSDL(szPath, &lDone) : RenderSavePictureSDL(szPath);
 }
 
 // The reply to /screenshot once the picture is in szPath.

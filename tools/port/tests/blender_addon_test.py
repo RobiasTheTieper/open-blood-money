@@ -53,13 +53,19 @@ def _find_iso() -> Path | None:
 
 
 def _run_blender(blender: str, code: str, timeout: int = 180) -> subprocess.CompletedProcess:
-    proc = subprocess.run(
-        [blender, "--background", "--python-expr", code],
-        cwd=str(ROOT),
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    code = f"import sys; sys.path.insert(0, {str(ROOT)!r})\n" + code
+    # A user folder of its own tests this add-on, not the copy and preferences installed in Blender.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as user:
+        shutil.copytree(ADDON_PARENT / "openblood_blender", Path(user) / "extensions/user_default/openblood_blender",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        proc = subprocess.run(
+            [blender, "--background", "--python-expr", code],
+            cwd=str(ROOT),
+            env={**os.environ, "BLENDER_USER_RESOURCES": user},
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
     if proc.returncode != 0 or "Traceback (most recent call last):" in proc.stdout or "Traceback (most recent call last):" in proc.stderr:
         raise AssertionError(
             f"Blender test failed (rc={proc.returncode}):\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
@@ -343,7 +349,7 @@ assert tex.image.packed_file
 root = Path({tmp!r})/'test'
 add.builder_custom.export_level_mod(c,root)
 lua = (root/'levels/custom_contract/mission.lua').read_text(encoding="utf-8")
-assert 'editorUse[id]' in lua and 'coroutine.yield(0.5)' in lua
+assert 'editorUse[id]' in lua and 't:wait(0.5)' in lua
 assert 'm.counters["visits"]' in lua and 'wrong branch' in lua and '["volumes"]' in lua
 assert '"meet"' in lua and '"await"' in lua and 'rehearse.json' not in lua
 add.studio.select(c,obj)
@@ -711,7 +717,7 @@ with zipfile.ZipFile(out / "custom_contract.zip") as archive:
     assert b"WorldExit" in archive.read(level["mission"])
     lua = archive.read(folder + "mission.lua")
     assert b"manual edit retained on export" in lua and b"updates[actor] = patrol(" in lua
-    assert lua.index(b"if actor then stopRoutine(actor)") < lua.index(b"updates[actor] = patrol(")
+    assert lua.index(b"if actor then stopRoutine(actor)") < lua.index(b"updates[actor] = patrol({{")
     assert not any(n.startswith("raw/") for n in archive.namelist())
 print("STEAM_OK")
 """
@@ -1019,6 +1025,11 @@ for t in extra_targets:
 issues = builder_custom.validate_custom_scene(ctx)
 errs = [i for i in issues if i['severity'] == 'error']
 assert not errs, f'Validation errors: {{errs}}'
+clothes = next(o for o in ctx.scene.objects if o.obm.role == 'DISGUISE')
+clothes.obm.disguise_custom_outfit = 'HitmanTemplate'
+assert any(i['object'] == clothes.name and "47's own suit" in i['message'] for i in builder_custom.validate_custom_scene(ctx))
+clothes.obm.disguise_custom_outfit = 'Clothbundles!HMAS_ChileanGuard_01'
+assert not any("47's own suit" in i['message'] for i in builder_custom.validate_custom_scene(ctx))
 
 # Verify export_level_mod refuses to wipe an existing folder when allow_overwrite=False
 try:
@@ -1082,6 +1093,8 @@ from tools.port.scene import oct as octree, prm
 
 ctx = bpy.context
 iso = Path({str(self.iso)!r})
+prefs = ctx.preferences.addons['bl_ext.user_default.openblood_blender'].preferences
+prefs.repo_root, prefs.iso_path = {str(ROOT)!r}, str(iso)
 
 # 1. Verify cross-mission texture isolation (import M00 first, then M01)
 res_m00 = builder_campaign.import_ps2_mission(ctx, 'M00')

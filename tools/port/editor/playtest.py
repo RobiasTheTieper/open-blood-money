@@ -16,7 +16,7 @@ def request(port, endpoint, body="", timeout=6):
         client.request("POST", "/" + endpoint, body.encode())
         response = client.getresponse()
         raw = response.read()
-        if response.status == 200 and endpoint == "screenshot" and raw.startswith(b"\x89PNG"):
+        if response.status == 200 and endpoint.startswith("screenshot") and raw.startswith(b"\x89PNG"):
             return raw
         result = json.loads(raw)
         if not result.get("ok"):

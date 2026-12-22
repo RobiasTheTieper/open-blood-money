@@ -2,7 +2,7 @@
 #include "engine/drawing/_ps2/zprimcontrolps2.h"
 #include "openblood/crt.h"
 
-SPrims *g_apPrimHandleToPointerTable[0xa000];
+SPrims *g_apPrimHandleToPointerTable[PRIM_HANDLE_COUNT];
 
 static const uint32 SHADOW_RECORD_SIZE = 0x60;
 

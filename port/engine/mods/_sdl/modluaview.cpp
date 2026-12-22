@@ -1,0 +1,383 @@
+// obm.dev.view: rooms, their openings, the navigation mesh and what people are
+// doing, drawn over the running game. All of it is read from the engine's own
+// data, so it shows a campaign mission as well as a standalone level.
+
+#include "engine/mods/_sdl/modluavalues.h"
+#include "engine/mods/_sdl/modworld.h"
+#include "engine/debug/_sdl/debugserversdl.h"
+#include "engine/pathfinder4/pf4runtime.h"
+
+namespace {
+const uint32 VIEW_ROOM = 0x4fa8ff;
+const uint32 VIEW_ROOM_CURRENT = 0xffffff;
+const uint32 VIEW_OPENING = 0xffd23c;
+const uint32 VIEW_CLOSED = 0xff4040;
+const uint32 VIEW_NAV = 0x35c46a;
+const uint32 VIEW_ISLAND = 0xff5a3c;
+const uint32 VIEW_PATH = 0xff7be0;
+const float VIEW_RANGE = 3000.0f;
+const float VIEW_LABEL_RANGE = 2500.0f;
+const float VIEW_ROOM_LABEL_RANGE = 250.0f;
+// Lines on a surface need some room to win the depth test.
+const float VIEW_LIFT = 4.0f;
+const float VIEW_INSET = 3.0f;
+
+struct SView {
+    bool bRooms;
+    bool bOpenings;
+    bool bNav;
+    bool bPeople;
+    bool bXray;
+    float fRange;
+    bool Any() const { return bRooms || bOpenings || bNav || bPeople; }
+};
+SView s_View = { false, false, false, false, false, VIEW_RANGE };
+
+struct SField {
+    const char *pszName;
+    bool SView::*pValue;
+};
+const SField s_aFields[] = { { "rooms", &SView::bRooms }, { "openings", &SView::bOpenings }, { "nav", &SView::bNav },
+    { "people", &SView::bPeople }, { "xray", &SView::bXray } };
+
+// The navigation cells people can walk to from where 47 is.
+struct SReach {
+    const PF4RunTime::ZData *pData;
+    uint32 lFrame;
+    ImVector<bool> aCells;
+} s_Reach;
+
+void Line(const float *a, const float *b, uint32 lRgb, float fAlpha = 1.0f)
+{
+    ModDraw3DLine(a[0], a[1], a[2], b[0], b[1], b[2], lRgb, fAlpha, s_View.bXray);
+}
+
+// GetRootPoint moves a point of the object's own space to the level's.
+void Place(const ZGEOM *pGeom, V3 &vPos)
+{
+    vreset(vPos);
+    pGeom->GetRootPoint(vPos);
+}
+
+float Distance(const float *a, const float *b)
+{
+    const float d[3] = { a[0] - b[0], a[1] - b[1], a[2] - b[2] };
+    return SDL_sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+}
+
+float BoxDistance(const float *vPos, const float *pBounds)
+{
+    float vNear[3];
+    for (int i = 0; i < 3; i++)
+        vNear[i] = SDL_clamp(vPos[i], pBounds[i], pBounds[i + 3]);
+    return Distance(vPos, vNear);
+}
+
+template <typename Visit> void EachGeom(Visit visit)
+{
+    if (!g_pEngineData || !g_pEngineData->m_pRoot)
+        return;
+    ZGEOM *pRoot = g_pEngineData->m_pRoot;
+    for (const ZBaseGeom *pBase = pRoot->m_pBaseGeom; pBase; pRoot->RecurGetNext(&pBase))
+        if (pBase->m_pExtraGeom)
+            visit(pBase->m_pExtraGeom);
+}
+
+// Calls visit(name, bounds) for every room volume. A standalone level's
+// volumes, which can also be areas of a room, stand in for its rooms.
+template <typename Visit> void EachRoom(Visit visit)
+{
+    size_t lZones = 0;
+    const SModWorldZone *pZones = ModWorldZones(&lZones);
+    for (size_t i = 0; i < lZones; i++)
+        visit(pZones[i].name, pZones[i].bounds);
+    if (lZones)
+        return;
+    EachGeom([&](ZGEOM *pGeom) {
+        if (!IsGeomType<ZROOM>(pGeom) || IsGeomType<ZBackdrop>(pGeom) || pGeom == g_pEngineData->m_pRoot)
+            return;
+        ZROOM *pRoom = static_cast<ZROOM *>(pGeom);
+        // The pages of the pause map.
+        if (pRoom->NotInRoomTree())
+            return;
+        float vCen[3] = { pRoom->m_vGeometryCen[0], pRoom->m_vGeometryCen[1], pRoom->m_vGeometryCen[2] }, aBounds[6];
+        pRoom->GetRootPoint(vCen);
+        for (int i = 0; i < 3; i++) {
+            aBounds[i] = vCen[i] - pRoom->m_vGeometrySize[i];
+            aBounds[i + 3] = vCen[i] + pRoom->m_vGeometrySize[i];
+        }
+        visit(pRoom->m_pBaseGeom && pRoom->m_pBaseGeom->m_Name ? pRoom->m_pBaseGeom->m_Name : "", aBounds);
+    });
+}
+
+bool Inside(const float *vPos, const float *pBounds)
+{
+    return BoxDistance(vPos, pBounds) <= 0.0f;
+}
+
+void DrawRooms(const float *vEye)
+{
+    EachRoom([&](const char *, const float *pBounds) {
+        if (BoxDistance(vEye, pBounds) > s_View.fRange)
+            return;
+        const bool bCurrent = Inside(vEye, pBounds);
+        float aCorners[8][3];
+        for (int i = 0; i < 8; i++)
+            for (int k = 0; k < 3; k++)
+                aCorners[i][k] = (i >> k) & 1 ? pBounds[k + 3] - VIEW_INSET : pBounds[k] + VIEW_INSET;
+        for (int i = 0; i < 8; i++)
+            for (int k = 0; k < 3; k++)
+                if (!((i >> k) & 1))
+                    Line(aCorners[i], aCorners[i | (1 << k)], bCurrent ? VIEW_ROOM_CURRENT : VIEW_ROOM);
+    });
+}
+
+void DrawOpenings(const float *vEye)
+{
+    EachGeom([&](ZGEOM *pGeom) {
+        if (!IsGeomType<ZROOM>(pGeom))
+            return;
+        const ZROOM *pRoom = static_cast<const ZROOM *>(pGeom);
+        for (uint32 i = 0; i < pRoom->m_lNrExits; i++) {
+            const ZROOM::ZExit *pExit = pRoom->GetExit(static_cast<uint16>(i));
+            // Both rooms hold the opening.
+            if (!pExit->m_pNeighbor || pExit->m_pNeighbor < pRoom || Distance(vEye, pExit->p1) > s_View.fRange)
+                continue;
+            const float *apPoints[] = { pExit->p1, pExit->p2, pExit->p3, pExit->p4 };
+            const uint32 lRgb = pExit->IsGateOpen() ? VIEW_OPENING : VIEW_CLOSED;
+            for (int k = 0; k < 4; k++)
+                Line(apPoints[k], apPoints[(k + 1) % 4], lRgb);
+            Line(apPoints[0], apPoints[2], lRgb, 0.35f);
+            Line(apPoints[1], apPoints[3], lRgb, 0.35f);
+        }
+    });
+}
+
+// Follows shared edges and the links between the parts of the mesh. Doors that
+// people cannot open count as open.
+void FindReach(PF4RunTime::ZData *pData)
+{
+    if (s_Reach.pData == pData && DebugServerFrame() - s_Reach.lFrame < 60)
+        return;
+    s_Reach.pData = pData;
+    s_Reach.lFrame = DebugServerFrame();
+    ImVector<bool> &aCells = s_Reach.aCells;
+    aCells.resize(0);
+    aCells.resize(pData->m_iComponentCount, false);
+    ZHitman3 *pPlayer = ModHitman();
+    PF4::ZLocation At;
+    V3 vPos;
+    if (pPlayer)
+        Place(pPlayer, vPos);
+    if (!pPlayer || !pData->MapLocation(vPos, At) || At.Component() < 0) {
+        for (bool &bReached : aCells)
+            bReached = true;
+        return;
+    }
+    // Chains of the cells each cell links to.
+    struct SLink {
+        int lTo;
+        int lNext;
+    };
+    ImVector<SLink> aLinks;
+    ImVector<int> aFirst;
+    aFirst.resize(aCells.Size, -1);
+    auto Chain = [&](int lFrom, int lTo) {
+        aLinks.push_back({ lTo, aFirst[lFrom] });
+        aFirst[lFrom] = aLinks.Size - 1;
+    };
+    for (int i = 0; i < pData->m_iNodeCount; i++) {
+        const PF4RunTime::ZNode &Node = pData->m_pNodes[i];
+        for (int k = Node.m_iFirstLink; k < Node.m_iLastLink; k++) {
+            const PF4RunTime::ZLink &Link = pData->m_pLinks[k];
+            const int lTo = pData->m_pNodes[pData->m_pGraphs[Link.m_Graph].m_iFirstNode + Link.m_iNode].m_iComponent;
+            if (Node.m_iComponent >= 0 && lTo >= 0) {
+                Chain(Node.m_iComponent, lTo);
+                Chain(lTo, Node.m_iComponent);
+            }
+        }
+    }
+    ImVector<int> aQueue;
+    aQueue.push_back(At.Component());
+    aCells[At.Component()] = true;
+    auto Visit = [&](int lCell) {
+        if (lCell >= 0 && lCell < aCells.Size && !aCells[lCell]) {
+            aCells[lCell] = true;
+            aQueue.push_back(lCell);
+        }
+    };
+    while (!aQueue.empty()) {
+        const int lCell = aQueue.back();
+        aQueue.pop_back();
+        const PF4RunTime::ZComponent &Cell = pData->m_pComponents[lCell];
+        for (int i = 0; i < Cell.m_Corners; i++)
+            Visit(pData->m_pCorners[Cell.m_FirstCorner + i].m_iComponent);
+        for (int i = aFirst[lCell]; i >= 0; i = aLinks[i].lNext)
+            Visit(aLinks[i].lTo);
+    }
+}
+
+void DrawNav(const float *vEye)
+{
+    PF4RunTime::ZData *pData = static_cast<PF4RunTime::ZData *>(g_pEngineData->m_pPathfinder4Data);
+    if (!pData)
+        return;
+    FindReach(pData);
+    // The lists of shapes are limited, so begin with what is near.
+    enum { RINGS = 4 };
+    ImVector<int> aRings[RINGS];
+    for (int i = 0; i < pData->m_iComponentCount; i++) {
+        const PF4RunTime::ZComponent &Cell = pData->m_pComponents[i];
+        float fNear = s_View.fRange;
+        for (int k = 0; k < Cell.m_Corners; k++) {
+            const PF4RunTime::ZVertex &V = pData->m_pVertices[pData->m_pCorners[Cell.m_FirstCorner + k].m_iVertex];
+            const float vPos[3] = { V.m_kPos[0], V.m_fHeight, V.m_kPos[1] };
+            fNear = SDL_min(fNear, Distance(vEye, vPos));
+        }
+        if (fNear < s_View.fRange)
+            aRings[static_cast<int>(fNear / s_View.fRange * RINGS)].push_back(i);
+    }
+    for (const auto &aRing : aRings)
+        for (int lCell : aRing) {
+            const PF4RunTime::ZComponent &Cell = pData->m_pComponents[lCell];
+            const uint32 lRgb = s_Reach.aCells[lCell] ? VIEW_NAV : VIEW_ISLAND;
+            float vFirst[3], vLast[3], vPos[3];
+            for (int k = 0; k <= Cell.m_Corners; k++) {
+                const int lCorner = Cell.m_FirstCorner + k % Cell.m_Corners;
+                const PF4RunTime::ZVertex &V = pData->m_pVertices[pData->m_pCorners[lCorner].m_iVertex];
+                vPos[0] = V.m_kPos[0];
+                vPos[1] = V.m_fHeight + VIEW_LIFT;
+                vPos[2] = V.m_kPos[1];
+                if (!k)
+                    SDL_memcpy(vFirst, vPos, sizeof(vPos));
+                else {
+                    const int lNext = pData->m_pCorners[Cell.m_FirstCorner + k - 1].m_iComponent;
+                    // Bright where walking ends, faint between two cells.
+                    if (lNext < 0 || lNext > lCell)
+                        Line(vLast, vPos, lRgb, lNext < 0 ? 1.0f : 0.4f);
+                    if (k >= 2 && k < Cell.m_Corners)
+                        ModDraw3DTriangle(vFirst, vLast, vPos, lRgb, 0.18f, s_View.bXray);
+                }
+                SDL_memcpy(vLast, vPos, sizeof(vPos));
+            }
+        }
+}
+
+void DrawPeople(const float *vEye)
+{
+    EachGeom([&](ZGEOM *pGeom) {
+        if (!IsGeomType<ZHM3Actor>(pGeom) || IsGeomType<ZHitman3>(pGeom))
+            return;
+        const ZHM3Actor *pActor = static_cast<const ZHM3Actor *>(pGeom);
+        V3 vLast, vPos;
+        Place(pActor, vLast);
+        if (Distance(vEye, vLast) > s_View.fRange || pActor->m_Path.GetSize() <= 0)
+            return;
+        vLast[1] += 2.0f * VIEW_LIFT;
+        for (int i = 0; i < pActor->m_Path.GetSize(); i++) {
+            pActor->m_Path.GetPosition(i, vPos);
+            vPos[1] += 2.0f * VIEW_LIFT;
+            Line(vLast, vPos, VIEW_PATH);
+            SDL_memcpy(vLast, vPos, sizeof(vPos));
+        }
+        ModDraw3DCircle(vLast[0], vLast[1], vLast[2], 20.0f, VIEW_PATH, 1.0f, s_View.bXray);
+    });
+}
+
+void Label(ImDrawList *pList, const SHudPicture &Picture, const float *vPos, uint32 lRgb, const char *pszText)
+{
+    float fU, fV, fDepth;
+    if (!HighlightProject(vPos, &fU, &fV, &fDepth) || fU < 0.0f || fU > 1.0f || fV < 0.0f || fV > 1.0f)
+        return;
+    const float fSize = Picture.fHeight * 0.02f;
+    const ImVec2 Size = HudTextSize(HudBody(), fSize, pszText);
+    const ImVec2 At(Picture.fX + Picture.ProjectX(fU) - Size.x * 0.5f, Picture.fY + Picture.ProjectY(fV) - Size.y);
+    pList->AddRectFilled(ImVec2(At.x - 4.0f, At.y - 1.0f), ImVec2(At.x + Size.x + 4.0f, At.y + Size.y + 1.0f),
+        HudColor(0x000000, 0.6f), 3.0f);
+    HudText(pList, HudBody(), fSize, At, HudColor(lRgb, 1.0f), pszText);
+}
+
+int LuaDevView(lua_State *L)
+{
+    if (lua_isboolean(L, 1)) {
+        const bool bOn = lua_toboolean(L, 1) != 0;
+        s_View = { bOn, bOn, bOn, bOn, false, VIEW_RANGE };
+    } else if (!lua_isnoneornil(L, 1)) {
+        luaL_checktype(L, 1, LUA_TTABLE);
+        SView View = { false, false, false, false, false, VIEW_RANGE };
+        for (const SField &Field : s_aFields) {
+            lua_getfield(L, 1, Field.pszName);
+            View.*Field.pValue = lua_toboolean(L, -1) != 0;
+            lua_pop(L, 1);
+        }
+        ModReadFloatField(L, 1, "range", &View.fRange);
+        luaL_argcheck(L, View.fRange > 0.0f, 1, "range must be positive");
+        s_View = View;
+    }
+    lua_createtable(L, 0, 6);
+    for (const SField &Field : s_aFields)
+        SetBoolField(L, Field.pszName, s_View.*Field.pValue);
+    SetNumberField(L, "range", s_View.fRange);
+    return 1;
+}
+
+const luaL_Reg s_aViewFunctions[] = OBM_REG_s_aViewFunctions;
+} // namespace
+
+void ModLuaRegisterView(lua_State *L)
+{
+    ModLuaAddNamespace(L, "dev", s_aViewFunctions);
+}
+
+bool ModLuaViewShown()
+{
+    return s_View.Any() && g_ModLua.bHasCamPose;
+}
+
+void ModLuaViewFrame()
+{
+    if (!ModLuaViewShown() || !g_pEngineData)
+        return;
+    const float *vEye = g_ModLua.vCamPos;
+    if (s_View.bNav)
+        DrawNav(vEye);
+    if (s_View.bRooms)
+        DrawRooms(vEye);
+    if (s_View.bOpenings)
+        DrawOpenings(vEye);
+    if (s_View.bPeople)
+        DrawPeople(vEye);
+}
+
+void ModLuaViewLabels(ImDrawList *pList, const SHudPicture &Picture)
+{
+    if (!ModLuaViewShown())
+        return;
+    const float *vEye = g_ModLua.vCamPos;
+    const float fRange = SDL_min(s_View.fRange, VIEW_LABEL_RANGE);
+    if (s_View.bRooms)
+        EachRoom([&](const char *pszName, const float *pBounds) {
+            // Names of the rooms next to this one, or the picture is full of them.
+            if (BoxDistance(vEye, pBounds) > (s_View.bXray ? fRange : VIEW_ROOM_LABEL_RANGE))
+                return;
+            const float vPos[3] = { (pBounds[0] + pBounds[3]) * 0.5f, pBounds[1] + 20.0f, (pBounds[2] + pBounds[5]) * 0.5f };
+            Label(pList, Picture, vPos, Inside(vEye, pBounds) ? VIEW_ROOM_CURRENT : VIEW_ROOM, pszName);
+        });
+    if (s_View.bPeople)
+        EachGeom([&](ZGEOM *pGeom) {
+            if (!IsGeomType<ZHM3Actor>(pGeom) || IsGeomType<ZHitman3>(pGeom))
+                return;
+            ZHM3Actor *pActor = static_cast<ZHM3Actor *>(pGeom);
+            V3 vPos;
+            Place(pActor, vPos);
+            if (Distance(vEye, vPos) > fRange)
+                return;
+            vPos[1] += 195.0f;
+            // Campaign names begin with the groups the person is in.
+            const char *pszName = ActorDisplayName(pActor);
+            const char *pszLast = SDL_strrchr(pszName, '!');
+            char szText[160];
+            SDL_snprintf(szText, sizeof(szText), "%s  %s  %.0f", pszLast ? pszLast + 1 : pszName, ModActorBehaviour(pActor), pActor->m_fTension);
+            Label(pList, Picture, vPos, pActor->m_fTension >= 30.0f ? VIEW_OPENING : 0xffffff, szText);
+        });
+}

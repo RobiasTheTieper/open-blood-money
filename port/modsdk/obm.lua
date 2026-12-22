@@ -178,6 +178,8 @@
 ---@field y number
 ---@field z number
 
+---@alias obm.Surface "default"|"fabric"|"stone"|"snow"|"wood"|"flesh"|"water"|"car"|"concrete"|"asphalt"|"soil"|"glass"|"grass"|"metal"|"plastic"|"plaster"|"cardboard"|"gravel"|"ceramic"
+
 ---@class obm.RaycastHit
 ---@field hit true
 ---@field x number
@@ -190,6 +192,7 @@
 ---@field ref obm.Ref 0 for a prop.
 ---@field name string `"prop:<id>"` for a prop.
 ---@field is_actor boolean
+---@field surface? obm.Surface What the geometry is made of, nil for an actor or a prop.
 
 ---@class obm.Door
 ---@field ref obm.Ref
@@ -614,6 +617,7 @@ function ScriptSelf:wait(seconds) end
 ---@field time? number
 ---@field bodies? integer
 ---@field source? string
+---@field exit? string The exit 47 used, as `exit.objects` names it.
 ---@field reason? string
 
 ---@alias obm.MissionHandler obm.MissionAction|obm.MissionAction[]|fun(mission: obm.Mission, ctx: obm.MissionContext)
@@ -639,6 +643,7 @@ function ScriptSelf:wait(seconds) end
 
 ---@class obm.MissionEvents
 ---@field start? obm.MissionHandler
+---@field resume? obm.MissionHandler In place of `start` when a save is loaded. Without it, `start` runs again.
 ---@field target_killed? obm.MissionHandler
 ---@field all_targets_killed? obm.MissionHandler
 ---@field actor_killed? obm.MissionHandler
@@ -654,6 +659,7 @@ function ScriptSelf:wait(seconds) end
 ---@field name? string The name `obm.world.actors()` reports.
 ---@field actor? string|obm.Ref A different name or a scene path.
 ---@field objective? integer Default: its position in the list.
+---@field text? string The objective as the player reads it. Default "Eliminate" and the name.
 ---@field on_killed? obm.MissionHandler
 
 ---@class obm.MissionExitDef
@@ -662,6 +668,7 @@ function ScriptSelf:wait(seconds) end
 ---@field cutsequence? string The escape sequence to start.
 ---@field cutsequence_message? string Default `"CutSequence_StartScene2"`.
 ---@field objective? integer Default: the highest target objective + 1.
+---@field text? string The objective as the player reads it. Default "Escape".
 ---@field show? "always"|"never" By default the last kill shows the exits. "never" leaves visibility to the script.
 ---@field at? string An object; 47 coming within `radius` of it uses the exit.
 ---@field radius? number Default 150.
@@ -670,14 +677,82 @@ function ScriptSelf:wait(seconds) end
 ---@field type? "no_bodies_found"|"no_witnesses"|"suit_only"
 ---@field check? fun(mission: obm.Mission): boolean
 ---@field objective? integer Default: the exit objective + its position.
+---@field text? string The objective as the player reads it.
 
 ---@class obm.MissionFailDef
 ---@field protect? string[] Actors whose death fails the mission.
 ---@field time_limit? number Seconds.
 ---@field reason? string A locale key.
 
+---A place in the level: a marker's name, an object, `{x, y, z}` or a table with `x`, `y` and `z`.
+---@alias obm.Place string|number[]|obm.Position
+
+---A view of the level behind a page's text. It moves when `to` or `at_to` is given with `seconds`.
+---@class obm.PageCamera
+---@field from obm.Place
+---@field at obm.Place What it looks at.
+---@field to? obm.Place
+---@field at_to? obm.Place
+---@field seconds? number
+---@field fov? number A factor on the field of view, default 1.
+
+---@class obm.BriefingPage
+---@field text? string Blank lines separate paragraphs.
+---@field title? string Default: the briefing's title.
+---@field label? string The small line over the title. Default: the briefing's place.
+---@field image? string A PNG that fills the screen, next to the mission file or in the mod.
+---@field focus? number Which part of a picture too wide or too high stays: 0 left or top, 1 right or bottom, default 0.5.
+---@field camera? obm.PageCamera The level itself behind the text, in place of a picture.
+---@field voice? string A WAV that plays with the page.
+---@field seconds? number Goes on to the next page by itself after this long.
+---@field width? number The text's part of the screen's width, default 0.46.
+
+---@class obm.Briefing
+---@field pages obm.BriefingPage[]
+---@field title? string Default: the level's title.
+---@field place? string Where and when, such as "Boston, 14 November".
+---@field objectives? boolean False leaves the list of objectives out of the last page.
+
+---@class obm.Newspaper
+---@field name string
+---@field headline string
+---@field subhead? string
+---@field text? string
+---@field date? string
+---@field price? string
+---@field image? string A PNG, next to the mission file or in the mod.
+---@field caption? string
+
+---@class obm.MissionResult
+---@field complete boolean
+---@field reason? string Why the mission failed.
+---@field rating string
+---@field time number Seconds.
+---@field stats obm.Rating
+---@field targets integer
+---@field targets_killed integer
+---@field objectives obm.MissionObjective[]
+---@field mission? obm.Mission
+
+---@class obm.MissionObjective
+---@field number integer
+---@field text? string
+---@field done boolean
+---@field optional? boolean
+
+---@class obm.MissionResults
+---@field delay? number Seconds the game runs on first, default 2.5, or 0.5 after 47's death.
+---@field title? string Default: the level's title.
+---@field text? string|fun(result:obm.MissionResult):string? A few words under the rating.
+---@field image? string A PNG behind the results. By default the last moment of the mission shows through.
+---@field newspaper? obm.Newspaper|fun(result:obm.MissionResult):obm.Newspaper? Shown first when the mission was completed.
+---@field on_close? fun(choice:"leave"|"restart"|"load", result:obm.MissionResult):boolean? Return false to do something else than what the player chose. A standalone mission then ends after `obm.mission.stay`'s time.
+
 ---@class obm.MissionDef
 ---@field targets? (string|obm.Ref|obm.MissionTargetDef)[] Up to 8 distinct targets.
+---@field objectives? table<integer,string> What the objectives say, by their numbers. Needed for those that are neither a target nor the exit.
+---@field briefing? string|obm.Briefing|obm.BriefingPage[] Shown before `on.start` runs, once in each launch, and again when the player asks for it.
+---@field results? obm.MissionResults|false How a standalone mission ends. False leaves the results out.
 ---@field exit? obm.MissionExitDef|false False completes the mission when the last target dies.
 ---@field optional? obm.MissionOptionalDef[]
 ---@field fail? obm.MissionFailDef
@@ -702,6 +777,9 @@ function ScriptSelf:wait(seconds) end
 ---@field time number
 ---@field escaped boolean
 ---@field ended boolean
+---@field briefing boolean The briefing is shown and the mission has not started.
+---@field reason? string The outcome's reason, once the mission has ended.
+---@field data table A table of your own that saves keep: strings, numbers, booleans and tables of them. Empty when the mission starts.
 local Mission = {}
 
 ---@param number integer
@@ -760,6 +838,7 @@ function Mission:exit_used(source) end
 ---| "mission_ended"
 ---| "property_changed"
 ---| "cheat_menu"
+---| "briefing_menu"
 ---| "movie_start"
 ---| "player_damaged"
 ---| "actor_damaged"
@@ -771,6 +850,7 @@ function Mission:exit_used(source) end
 ---| "door_changed"
 ---| "objective_changed"
 ---| "pause_menu"
+---| "game_saving"
 ---| "game_saved"
 ---| "game_loaded"
 ---| "room_changed"
@@ -1036,6 +1116,7 @@ function obm.warn(text) end
 ---@overload fun(event: "mission_ended", fn: fun(outcome: "complete"|"fail", reason: string), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "property_changed", fn: fun(ref: obm.Ref, property: string, owner: string), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "cheat_menu", fn: fun(), opts?: obm.ListenerOptions): obm.Subscription
+---@overload fun(event: "briefing_menu", fn: fun(), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "movie_start", fn: fun(movie: string, is_intro: boolean), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "player_damaged", fn: fun(damage: number, source: obm.Ref?), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "actor_damaged", fn: fun(actor: obm.Actor|obm.Ref, damage: number, source: obm.Ref?), opts?: obm.ListenerOptions): obm.Subscription
@@ -1047,6 +1128,7 @@ function obm.warn(text) end
 ---@overload fun(event: "door_changed", fn: fun(door: obm.Door, action: obm.DoorAction), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "objective_changed", fn: fun(index: integer, state: "open"|"completed"|"hidden"), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "pause_menu", fn: fun(open: boolean), opts?: obm.ListenerOptions): obm.Subscription
+---@overload fun(event: "game_saving", fn: fun(), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "game_saved", fn: fun(slot: integer|"quick"), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "game_loaded", fn: fun(slot: integer|"quick"), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "room_changed", fn: fun(room: obm.Room, previous: obm.Room?), opts?: obm.ListenerOptions): obm.Subscription
@@ -1100,6 +1182,7 @@ function obm.on(event, fn, opts) end
 ---@overload fun(event: "mission_ended", fn: fun(outcome: "complete"|"fail", reason: string), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "property_changed", fn: fun(ref: obm.Ref, property: string, owner: string), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "cheat_menu", fn: fun(), opts?: obm.ListenerOptions): obm.Subscription
+---@overload fun(event: "briefing_menu", fn: fun(), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "movie_start", fn: fun(movie: string, is_intro: boolean), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "player_damaged", fn: fun(damage: number, source: obm.Ref?), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "actor_damaged", fn: fun(actor: obm.Actor|obm.Ref, damage: number, source: obm.Ref?), opts?: obm.ListenerOptions): obm.Subscription
@@ -1111,6 +1194,7 @@ function obm.on(event, fn, opts) end
 ---@overload fun(event: "door_changed", fn: fun(door: obm.Door, action: obm.DoorAction), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "objective_changed", fn: fun(index: integer, state: "open"|"completed"|"hidden"), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "pause_menu", fn: fun(open: boolean), opts?: obm.ListenerOptions): obm.Subscription
+---@overload fun(event: "game_saving", fn: fun(), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "game_saved", fn: fun(slot: integer|"quick"), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "game_loaded", fn: fun(slot: integer|"quick"), opts?: obm.ListenerOptions): obm.Subscription
 ---@overload fun(event: "room_changed", fn: fun(room: obm.Room, previous: obm.Room?), opts?: obm.ListenerOptions): obm.Subscription
@@ -2147,6 +2231,11 @@ function obm.mission.release(fade) end
 ---True while a hold is on.
 ---@return boolean
 function obm.mission.held() end
+
+-- @bind s_aObmMissionFunctions LuaMissionStay
+---A standalone mission returns to the launcher 3 seconds after its end. This puts that off to `seconds` from now, at most 60, so call it again while you show something. Does nothing while the mission runs.
+---@param seconds? number Default 3.
+function obm.mission.stay(seconds) end
 
 -- @bind s_aObmMissionGameFunctions LuaMissionRestart
 ---Loads the current scene again, as the pause menu's Restart does; true when queued.
@@ -3199,6 +3288,17 @@ function obm.input.fast_descend_prompt() end
 ---@return boolean
 function obm.input.pointer_down() end
 
+-- @bind s_aObmInputGameFunctions LuaInputPointer
+---Where the mouse or the last finger is, in the units `obm.hud` draws in. Nil while the mouse turns the camera.
+---@return number? x
+---@return number? y
+function obm.input.pointer() end
+
+-- @bind s_aObmInputGameFunctions LuaInputKeyboardPrompts
+---True while the game's prompts name keys, false while they name controller buttons.
+---@return boolean
+function obm.input.keyboard_prompts() end
+
 -- @bind s_aObmInputGameFunctions LuaInputSetLookScale
 ---Scales 47's look and aim speed, 0..4; each mod has its own and they multiply.
 ---@param scale number
@@ -4022,6 +4122,14 @@ function obm.debug.is_open() end
 ---@field running boolean
 ---@field source "eval"|"run"
 
+---@class obm.DevView
+---@field rooms? boolean Room volumes with their names; the one the camera is in is white.
+---@field openings? boolean The openings between rooms, red while a door hides what is behind.
+---@field nav? boolean Where people can walk; red where they cannot get to from 47's place.
+---@field people? boolean What people are doing, their tension and the way they are walking.
+---@field xray? boolean Draw the lines over the walls.
+---@field range? number How far from the camera to draw, 3000 by default.
+
 ---@class obm.DevLogOptions
 ---@field since? integer
 ---@field tail? integer
@@ -4087,7 +4195,7 @@ function obm.dev.is_paused() end
 function obm.dev.step(n) end
 
 -- @bind s_aDevFunctions LuaDevPress
----Holds an input for `frames` ticks from now (1 by default) at `value` (1 by default); the number of lines added.
+---Holds an input for `frames` ticks from now (1 by default) at `value` (1 by default); the number of lines added. `name` is a pad input such as `"cross"` or `"lefty"`, a mouse input such as `"mouseleft"`, or an SDL key name such as `"E"`: the game's controls, `obm.input` and prompts with a `key` all read it.
 ---@param name string
 ---@param frames? integer
 ---@param value? number
@@ -4095,7 +4203,7 @@ function obm.dev.step(n) end
 function obm.dev.press(name, frames, value) end
 
 -- @bind s_aDevFunctions LuaDevKey
----Presses and releases the key `name` (an SDL key name such as `"Escape"`, `"Return"` or `"Down"`) through SDL's event queue, for the screens that read SDL events: the launcher's settings over the game and the F12 console. The game's own controls read the keyboard state; use `obm.dev.press` for those.
+---Presses and releases the key `name` (an SDL key name such as `"Escape"`, `"Return"` or `"Down"`) through SDL's event queue, for the screens that read SDL events: the launcher's settings over the game and the F12 console. The game's own controls and mods read the keyboard state; use `obm.dev.press` for those.
 ---@param name string
 function obm.dev.key(name) end
 
@@ -4114,10 +4222,12 @@ function obm.dev.input_tick() end
 
 -- @bind s_aDevFunctions LuaDevScreenshot
 ---Writes the last presented frame as a PNG; the path, or nil and a message.
+---With `window`, the next frame as the window shows it, with what mods draw over the game.
 ---@param path? string
+---@param window? boolean
 ---@return string? path
 ---@return string? error
-function obm.dev.screenshot(path) end
+function obm.dev.screenshot(path, window) end
 
 -- @bind s_aDevFunctions LuaDevLog
 ---Lines from the captured log, and the sequence number to pass as `since` next.
@@ -4205,6 +4315,18 @@ function obm.dev.trace(name, value) end
 ---@return { name: string, env: string, value: string? }[]
 function obm.dev.traces() end
 
+-- @bind s_aDevFunctions LuaDevEnv
+---The globals of a running mod or its level's mission script, for a test that reads or sets them; nil when no such mod runs.
+---@param mod string
+---@return table?
+function obm.dev.env(mod) end
+
+-- @bind s_aViewFunctions LuaDevView
+---Draws the level's structure over the game: `true` for everything, `false` for nothing, or a table with the parts wanted. Stays on between levels. Returns what is shown.
+---@param what? obm.DevView|boolean
+---@return obm.DevView
+function obm.dev.view(what) end
+
 -- @bind s_aDevFunctions LuaDevFreezeAi
 ---Stops the frame update of every person but 47 and the crowd steering.
 ---@param on boolean
@@ -4275,12 +4397,12 @@ function obm.save.can_quick_save() end
 function obm.save.quick_save() end
 
 -- @bind s_aObmSaveFunctions LuaSaveQuickLoad
----Loads the quick save slot at the start of the next frame.
+---Loads the quick save slot at the start of the next frame, also when 47 has died.
 ---@return boolean allowed
 function obm.save.quick_load() end
 
 ---@class obm.SaveSlot
----@field slot integer
+---@field slot integer|"quick"
 ---@field empty boolean
 ---@field loadable boolean
 ---@field level? integer
@@ -4295,6 +4417,11 @@ function obm.save.quick_load() end
 ---@return integer saves_left
 function obm.save.slots() end
 
+-- @bind s_aSaveFunctions LuaSaveLast
+---The newest save of the running mission, the quick save included, or nil.
+---@return obm.SaveSlot?
+function obm.save.last() end
+
 -- @bind s_aSaveFunctions LuaSaveSave
 ---Saves to the slot at the start of the next frame, as the pause menu does; true when allowed.
 ---@param slot integer
@@ -4303,8 +4430,8 @@ function obm.save.slots() end
 function obm.save.save(slot, name) end
 
 -- @bind s_aSaveFunctions LuaSaveLoad
----Loads the slot at the start of the next frame, as the pause menu does; true when allowed.
----@param slot integer
+---Loads the slot at the start of the next frame, as the pause menu does; true when allowed. "quick" is the quick save, if it fits the running mission.
+---@param slot integer|"quick"
 ---@return boolean allowed
 function obm.save.load(slot) end
 
@@ -4317,6 +4444,18 @@ function obm.save.set_data(value) end
 ---This mod's value, as set or as read from the last loaded save.
 ---@return any
 function obm.save.get_data() end
+
+-- @bind s_aSaveFunctions LuaSaveKeep
+---Keeps a value in every save. `save` returns it whenever the game is saved; `load` gets it back after that save is loaded, once the scene is in place, and is not called for a save without it.
+---@param key string
+---@param save fun(): any
+---@param load fun(value: any)
+function obm.save.keep(key, save, load) end
+
+-- @bind s_aSaveFunctions LuaSaveLoading
+---True while a loaded save's scene starts, until `game_loaded`: a script can leave out what only a new mission needs.
+---@return boolean
+function obm.save.loading() end
 
 ---@class obm.movies
 obm.movies = {}
@@ -5697,6 +5836,34 @@ function obm.actions.context(id, opts, fn) end
 ---@param initial? table
 ---@return obm.Relations
 function obm.ai.relations(initial) end
+
+---The mission's objectives in order, with what they say and whether they are done.
+---@param mission obm.Mission
+---@return obm.MissionObjective[]
+function obm.mission.objectives(mission) end
+
+---Pauses the game and shows a briefing. `obm.mission.define` does this for a mission with a `briefing`.
+---@param def string|obm.Briefing|obm.BriefingPage[]
+---@param done? fun() Runs when the player has closed it.
+---@param mission? obm.Mission Its objectives go on the last page.
+---@param once? boolean Calls `done` at once when this launch has shown the level's briefing, as after Restart.
+function obm.mission.briefing(def, done, mission, once) end
+
+---Pauses the game and shows the mission's objectives as they stand.
+---@param mission obm.Mission
+function obm.mission.show_objectives(mission) end
+
+---Shows the results and what to do next: go on, play again, load the last save. `obm.mission.define` does this at the end of a standalone mission.
+---@param opts? obm.MissionResults
+---@param mission? obm.Mission
+function obm.mission.results(opts, mission) end
+
+---True while a briefing, the objectives or the results are shown.
+---@return boolean
+function obm.mission.screen_open() end
+
+---Closes the screen that is shown: a briefing goes on to the mission, and results are left without a choice.
+function obm.mission.close_screen() end
 
 ---Persist stage transitions and campaign data.
 ---@param key string

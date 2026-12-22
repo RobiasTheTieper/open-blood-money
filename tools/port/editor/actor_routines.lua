@@ -4,6 +4,9 @@ local updates = {}
 local activeMission, previewMarker
 local signals, playing = {}, {}
 local gatherings, routineClock = {}, 0
+-- For saves: the routines people start with, and how to read and set the place
+-- in one made by patrol or routine below.
+local startup, places, keptActors = {}, setmetatable({}, {__mode="k"}), nil
 
 local function release(actor)
   if playing[actor] then
@@ -28,7 +31,7 @@ local function patrol(points, mode, run)
     if mode == "return" and (next > #points or next < 1) then return index - step end
     return (next - 1) % #points + 1
   end
-  return function(actor, dt, state)
+  local function update(actor, dt, state)
     local point = points[index]
     if waiting then
       elapsed = elapsed + dt
@@ -63,6 +66,12 @@ local function patrol(points, mode, run)
       retry = 2
     end
   end
+  places[update] = {
+    kind="patrol", args={points=points, mode=mode, run=run},
+    save=function() return {index=index, step=step} end,
+    load=function(at) if points[at.index] then index, step = at.index, at.step end end,
+  }
+  return update
 end
 
 -- Count signals per listener so actors can rendezvous in either order.
@@ -70,7 +79,13 @@ local function routine(steps, repeatSteps, interrupt)
   local use
   local index, remaining, retry, seen = 1, nil, 0, {}
   local elapsed, group = 0, nil
-  return function(actor, dt, state)
+  local function animate(actor, step)
+    if not step.animation then return end
+    local ok, err = obm.ai.play_anim(actor, step.animation, {lock=true, loop=true})
+    if ok then playing[actor] = true else obm.warn(tostring(err)) end
+  end
+  local resuming
+  local function update(actor, dt, state)
     if interrupt and interrupt~="continue" and (state.scared or state.searching or (state.awareness or 0)>=30) then
       if use then obm.interactions.cancel(actor) use = nil end
       release(actor)
@@ -83,6 +98,8 @@ local function routine(steps, repeatSteps, interrupt)
     end
     local step = steps[index]
     if remaining then
+      if resuming then animate(actor, step) end
+      resuming = nil
       remaining = remaining - dt
       if remaining > 0 then return end
       release(actor)
@@ -173,11 +190,54 @@ local function routine(steps, repeatSteps, interrupt)
       if elapsed >= (step.timeout or 45) then remaining=0 end
       return
     end
-    if step.animation then
-      local ok, err = obm.ai.play_anim(actor, step.animation, {lock=true, loop=true})
-      if ok then playing[actor] = true else obm.warn(tostring(err)) end
-    end
+    animate(actor, step)
     remaining = step.seconds or 0
+  end
+  places[update] = {
+    kind="routine", args={steps=steps, loop=repeatSteps, interrupt=interrupt},
+    save=function() return {index=index, remaining=remaining, seen=seen} end,
+    load=function(at)
+      if not steps[at.index] then return end
+      index, remaining, seen = at.index, at.remaining, at.seen
+      resuming = remaining ~= nil and steps[index].kind ~= "say"
+    end,
+  }
+  return update
+end
+
+-- A save keeps where everyone is in their routine, and the routines given out
+-- since the start.
+obm.save.keep("editor.actors", function()
+  if not activeMission then return end
+  local people = {}
+  for _, person in ipairs(obm.world.actors()) do
+    local update, first = updates[person.ref], startup[person.ref]
+    local place = places[update]
+    if not update then
+      if first then people[#people+1] = {name=person.name, done=true} end
+    elseif place then
+      local row = {name=person.name, at=place.save()}
+      if update ~= first then row.kind, row.args = place.kind, place.args end
+      people[#people+1] = row
+    end
+  end
+  return {signals=signals, clock=routineClock, people=people}
+end, function(kept) keptActors = kept end)
+
+local function resumeActors()
+  local kept = keptActors
+  keptActors = nil
+  if not kept then return end
+  signals, routineClock = kept.signals, kept.clock
+  for _, row in ipairs(kept.people) do
+    local actor, args = obm.mission.actor(row.name), row.args
+    if actor then
+      if row.done then updates[actor] = nil
+      elseif row.kind == "patrol" then updates[actor] = patrol(args.points, args.mode, args.run)
+      elseif row.kind == "routine" then updates[actor] = routine(args.steps, args.loop, args.interrupt) end
+      local place = places[updates[actor]]
+      if place and row.at then place.load(row.at) end
+    end
   end
 end
 
@@ -197,5 +257,5 @@ end)
 
 obm.on("scene_unload", function()
   activeMission, updates, signals, playing = nil, {}, {}, {}
-  gatherings, routineClock = {}, 0
+  gatherings, routineClock, startup = {}, 0, {}
 end)

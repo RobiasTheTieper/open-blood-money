@@ -250,6 +250,25 @@ static int LuaInputPointerDown(lua_State *L)
     return 1;
 }
 
+// The pointer in the HUD's units, or nil while the mouse turns the camera.
+static int LuaInputPointer(lua_State *L)
+{
+    float fX, fY;
+    SDL_GetMouseState(&fX, &fY);
+    SDL_Window *pWindow = SDL_GetMouseFocus();
+    if (!TouchControlsActive() && pWindow && SDL_GetWindowRelativeMouseMode(pWindow))
+        return 0;
+    lua_pushnumber(L, fX - g_ModLua.HudPicture.fX);
+    lua_pushnumber(L, fY - g_ModLua.HudPicture.fY);
+    return 2;
+}
+
+static int LuaInputKeyboardPrompts(lua_State *L)
+{
+    lua_pushboolean(L, InputKeyboardPrompts() ? 1 : 0);
+    return 1;
+}
+
 static int LuaInputSetLookScale(lua_State *L)
 {
     ModContext *pMod = ModLuaCallerRecord();
@@ -476,7 +495,7 @@ static int LuaSaveQuickSave(lua_State *L)
 
 static int LuaSaveQuickLoad(lua_State *L)
 {
-    const bool bAllowed = QuickSaveAllowed();
+    const bool bAllowed = QuickLoadAllowed();
     if (bAllowed)
         QuickSaveRequest(true);
     lua_pushboolean(L, bAllowed ? 1 : 0);
@@ -1410,6 +1429,12 @@ void PortModCheatMenuRequested()
 {
     if (g_ModLua.L)
         FireEvent("cheat_menu", 0);
+}
+
+void PortModBriefingRequested()
+{
+    if (g_ModLua.L)
+        FireEvent("briefing_menu", 0);
 }
 
 // --- Frame, reset, registration ---

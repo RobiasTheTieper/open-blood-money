@@ -61,7 +61,12 @@ float4 PSWorld(WorldVaryings Input) : SV_Target0
     float3 eye = BoneDirection[0].xyz;
     float4 finish = BoneDirection[1]; // metal, rough, coat, coat roughness
     float4 maps = BoneDirection[2];   // normal scale, height in cm, baked vertices, GI atlas width
-    float3 texel = Diffuse.Sample(DiffuseSampler, Input.UV).rgb;
+    float4 base = Diffuse.Sample(DiffuseSampler, Input.UV);
+    float3 texel = base.rgb;
+    float cover = base.a * BoneColor[0].a, cutoff = BoneColor[1].a; // cut out above 0, see-through below
+#ifndef NO_ALPHA_TEST
+    clip(cover - cutoff);
+#endif
     float3 albedo = texel * texel * BoneColor[0].rgb;
     float2 mr = MetalRough.Sample(MetalSampler, Input.UV).bg;
     float metal = saturate(mr.x * finish.x);
@@ -102,7 +107,7 @@ float4 PSWorld(WorldVaryings Input) : SV_Target0
                       smoothstep(-.18-.6*rough,.18+.6*rough,horizon));
     float3 fresnel = f0+(1-f0)*pow(1-saturate(dot(n,v)),5);
     float reflection = lerp(.42,1,metal) * (1-.85*rough);
-    color += light*(sky*fresnel*reflection
+    float3 shine = light*(sky*fresnel*reflection
         + .42*Specular(n,v,sun,f0,rough)
         + finish.z*.35*Specular(n,v,sun,.04,max(.12,finish.w)));
     for (int i=0;i<LightCount.x;i++) {
@@ -113,14 +118,22 @@ float4 PSWorld(WorldVaryings Input) : SV_Target0
         float3 l = delta*rsqrt(max(.0001,dist));
         float cone = lamp.DirectionCone.w;
         float spot = cone < -1 ? 1 : smoothstep(cone,lerp(cone,1,.25),dot(-l,lamp.DirectionCone.xyz));
-        color += lamp.Radiance.rgb*range*range*spot*(albedo*(1-metal)*saturate(dot(n,l))
-            + Specular(n,v,l,f0,rough) + finish.z*Specular(n,v,l,.04,max(.12,finish.w)));
+        float3 beam = lamp.Radiance.rgb*range*range*spot;
+        color += beam*albedo*(1-metal)*saturate(dot(n,l));
+        shine += beam*(Specular(n,v,l,f0,rough) + finish.z*Specular(n,v,l,.04,max(.12,finish.w)));
     }
-    color += BoneColor[1].rgb * texel * texel;
+    float alpha = 1;
+    if (cutoff < 0) {
+        // Reflections stay visible on clear glass.
+        alpha = saturate(cover + dot(shine, float3(.2126,.7152,.0722)));
+        color *= cover / max(alpha,.001);
+        shine /= max(alpha,.001);
+    }
+    color += shine + BoneColor[1].rgb * texel * texel;
     if (maps.w > 0) {
         float3 highlight = max(0, color - .75);
         color = min(color, .75) + highlight / (1 + 4 * highlight);
     }
     color = saturate(sqrt(max(color,0))*BoneColor[2].rgb);
-    return float4(lerp(color,FogColor.rgb,Input.Fog*FogColor.a),1);
+    return float4(lerp(color,FogColor.rgb,Input.Fog*FogColor.a),alpha);
 }

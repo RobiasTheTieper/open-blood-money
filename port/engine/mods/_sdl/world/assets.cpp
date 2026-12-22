@@ -29,11 +29,12 @@ struct Textures {
     {
         while (used.count(next))
             ++next;
-        check(next < 2048, "too many textures");
+        check(next < 2048, "more than 2,047 textures");
         return next++;
     }
     void add(Material &mat)
     {
+        Subject subject("material", mat.name.c_str());
         mat.id = reserve();
         uint32 w = 8, h = 8;
         Bytes pixels;
@@ -50,15 +51,24 @@ struct Textures {
         } else
             pixels = Bytes(256, char(255));
         total += pixels.size();
-        check(total <= 192 * 1024 * 1024, "world texture budget exceeded");
+        check(total <= 192 * 1024 * 1024, "textures take more than 192 MiB uncompressed. Use smaller images or high-detail surfaces");
         Bytes pctx = "PCTX" + word(3) + u16(w) + u16(h) + word(1) + zeros(16) + word(128) + word(pixels.size()) +
             zeros(88) + pixels;
         uint32 handle = tex.add(pctx);
-        Bytes name = "world" + std::to_string(mat.id);
+        Bytes name = "world" + decimal(mat.id);
         name.resize(24);
         handles += word(tex.add(u16(w) + u16(h) + zeros(16) + name + word(handle) + word(0) + word(0x50430003) +
-            word(pctx.size()) + f32(1) + u16(mat.id) + u16(0) + word(0x3f700000) + word(0) + word(handle) + word(1) +
-            word(1) + zeros(8)));
+            word(pctx.size()) + f32(1) + u16(mat.id) + u16(0) + word(0x3f700000) + word(0) + word(handle) +
+            word(std::max(1u, mat.surface)) + word(1) + zeros(8)));
+    }
+    Bytes record(uint32 id)
+    {
+        for (size_t i = 0; i < handles.size(); i += 4) {
+            Bytes rec = tex.get(at(handles, i));
+            if (half(rec, 64) == id)
+                return rec;
+        }
+        throw "missing installed texture";
     }
 };
 struct Request {
@@ -76,9 +86,10 @@ struct Importer {
     string code;
     std::unique_ptr<Blocks> tex, prm;
     map<uint32, Bytes> entries;
+    map<std::pair<uint32, uint32>, uint32> retyped;
     IdMap ids, mapped = { { 0, 0 } }, skip;
     map<uint32, set<uint32> > arrays;
-    int depth = 0;
+    int depth = 0, instances = 0;
     Importer(Builder &b, Textures &d, const string &mission) : builder(b), dest(d), code(mission)
     {
         if (code == "M01")
@@ -89,6 +100,21 @@ struct Importer {
             Bytes rec = tex->get(at(list, 4 + 4 * i));
             entries[half(rec, 64)] = rec;
         }
+    }
+    // A surface type other than the texture's own needs a record of its own.
+    uint32 surfaced(uint32 id, uint32 surface)
+    {
+        if (!surface || !id)
+            return id;
+        auto &value = retyped[{ id, surface }];
+        if (!value) {
+            Bytes rec = dest.record(id);
+            value = dest.reserve();
+            put(rec, 64, uint16(value));
+            put(rec, 80, surface);
+            dest.handles += word(dest.tex.add(rec));
+        }
+        return value;
     }
     uint32 texture(uint32 id)
     {
@@ -304,16 +330,10 @@ struct Importer {
             int kind = half(r, 2);
             if ((kind != 0 && kind != 6) || (at(r, 16) & 0x800000) || !at(r, 60))
                 continue;
-            scene.props.emplace_back();
-            auto &mat = scene.props.back();
-            mat.id = texture(half(r, 4));
-            mat.draw = at(r, 16) & 0x4e303;
-            mat.cutoff = byte(r, 66);
-            if (!kind)
-                mat.effects = effects(r, kind);
             parts.emplace_back();
             auto &part = parts.back();
-            part.mat = &mat;
+            part.mat = material(texture(half(r, 4)), at(r, 16) & 0x4e303, byte(r, 66),
+                kind ? Bytes{} : effects(r, kind));
             Bytes xyz = source().get(at(r, 32)), uv = at(r, 56) ? source().get(at(r, 56)) : Bytes{},
                   chunks = source().get(at(r, 60));
             double scaleUV = read<float>(r, 68);
@@ -352,17 +372,9 @@ struct Importer {
         Json matrix = ref["matrix"];
         string moving = moverId(ref["mover"]);
         bool solid = ref["solid"].boolean(true);
-        for (auto &part : parts) {
-            Mesh *mesh = nullptr;
-            for (auto &tri : part.triangles) {
-                if (!mesh || mesh->triangles.size() >= 192) {
-                    check(scene.meshes.size() < 2047, "too many world mesh batches");
-                    scene.meshes.emplace_back();
-                    mesh = &scene.meshes.back();
-                    mesh->mat = part.mat;
-                    mesh->moving = moving;
-                    mesh->solid = solid;
-                }
+        Box placed;
+        for (auto &part : parts)
+            for (auto &tri : part.triangles)
                 for (auto &v : tri) {
                     Vec p = v.pos - pivot;
                     auto row = [&](int i) {
@@ -370,11 +382,51 @@ struct Importer {
                         return dot(r.vec(), { p[0], p[2], p[1] }) + 100 * r.item(3).number();
                     };
                     v.pos = { row(0), row(2), row(1) };
-                    scene.limits.add(v.pos);
+                    placed.add(v.pos);
                 }
-                mesh->add(tri);
+        scene.limits.add(placed.lo);
+        scene.limits.add(placed.hi);
+        if (!moving.empty()) {
+            scene.movers[moving].add(placed.lo);
+            scene.movers[moving].add(placed.hi);
+        }
+        // Furniture stands in one room or a doorway. A larger piece, such as a
+        // stretch of wall, is shared out triangle by triangle.
+        int home = moving.empty() ? scene.rooms.around(placed) : 0;
+        ++instances;
+        for (auto &part : parts) {
+            bool blended = part.mat->draw & 0x300;
+            int kind = part.mat->draw & 3 ? 0 : blended ? (solid && moving.empty() ? COVER_GLASS : 0)
+                : moving.empty()                        ? COVER_WALL
+                                                        : COVER_DOOR;
+            for (auto &tri : part.triangles) {
+                array<Vec, 3> points = { tri[0].pos, tri[1].pos, tri[2].pos };
+                if (kind)
+                    scene.rooms.cover(points, kind);
+                // Blended pieces are sorted one by one.
+                scene
+                    .batch(part.mat, (solid ? MESH_SOLID : 0) | (kind == COVER_WALL || kind == COVER_DOOR ? 0 : MESH_CLEAR), home < 0 ? scene.rooms.of(points) : home,
+                        (points[0] + points[1] + points[2]) * (1 / 3.), moving, blended ? instances : 0)
+                    .add(tri);
             }
         }
+    }
+    // Placements of the same furniture share a material, so they can share a
+    // batch as well.
+    Material *material(uint32 id, uint32 draw, uint32 cutoff, const Bytes &effects)
+    {
+        auto &scene = builder.scene;
+        string key = decimal(id) + ":" + decimal(draw) + ":" + decimal(cutoff) + ":" + effects;
+        auto &mat = scene.shared[key];
+        if (!mat) {
+            scene.props.emplace_back();
+            mat = &scene.props.back();
+            mat->id = id;
+            mat->draw = draw;
+            mat->cutoff = cutoff;
+            mat->effects = effects;
+        }
+        return mat;
     }
     void import(const vector<Request> &refs)
     {
@@ -392,13 +444,43 @@ struct Importer {
             if (h && n->props.size() > 87 && byte(n->props, 87) == 9)
                 selected[h].insert(at(n->props, 88));
         };
+        map<string, Node *> found;
         auto lookup = [&](Json ref) {
-            auto it = bank.numbers.find(ref["geom"].index());
-            check(it != bank.numbers.end(), "missing installed object");
-            return it->second;
+            string kind = ref["kind"].str(), name = ref["name"].str();
+            uint32 number = ref["geom"].index();
+            auto entry = found.emplace(kind + ":" + name + ":" + decimal(number), nullptr);
+            if (!entry.second)
+                return entry.first->second;
+            string within = "\\" + name + "\\";
+            auto matches = [&](Node *n) {
+                if (kind == "actor")
+                    return n->type == 0x2003e9 && n->path.find(within) != string::npos;
+                return n->name == name && n->type == (kind == "prop" ? 0x200002u : kind == "outfit" ? 0x100446u
+                                                                                                    : 0x100428u);
+            };
+            // Releases of the game number their objects differently and share
+            // the names. Several objects can have one name: take the nearest.
+            Node *best = nullptr;
+            uint32 distance = 0;
+            auto it = bank.numbers.find(number);
+            if (it != bank.numbers.end() && matches(it->second))
+                best = it->second;
+            else
+                for (auto &other : bank.numbers) {
+                    uint32 d = other.first > number ? other.first - number : number - other.first;
+                    if ((!best || d < distance) && matches(other.second)) {
+                        best = other.second;
+                        distance = d;
+                    }
+                }
+            if (!best)
+                SDL_Log("world: this copy of the game has no %s %s in %s", kind.c_str(), name.c_str(), code.c_str());
+            return entry.first->second = best;
         };
         for (auto &r : refs) {
             Node *n = lookup(r.ref);
+            if (!n)
+                continue;
             if (n->type == 0x2003e9)
                 selectNode(n);
             else if (n->type == 0x100446)
@@ -411,22 +493,23 @@ struct Importer {
             Json ref = r.ref;
             Node *n = lookup(ref);
             string kind = ref["kind"].str(), name = ref["name"].str();
+            Subject subject(kind.c_str(), name.c_str());
+            // A level still plays without a chair or in another costume. Its
+            // script counts on the pickups and disguises.
+            check(n || r.actor || kind == "prop", "this copy of the game has no such object");
+            if (!n)
+                continue;
             if (r.actor) {
-                check(n->type == 0x2003e9 && n->path.find("\\" + name + "\\") != string::npos,
-                    "missing actor appearance");
                 *r.actor = model(n);
                 continue;
             }
             if (kind == "prop") {
-                check(n->type == 0x200002 && n->name == name, "missing prop");
                 prop(ref, at(n->record, 12));
                 continue;
             }
             if (imported.count(name))
                 continue;
-            check(n->name == name, "installed object name mismatch");
             if (kind == "outfit") {
-                check(n->type == 0x100446, "missing outfit");
                 auto src = lib.find("root\\m01/m01_characters.zip\\clothbundles!hmas_chileanguard_01");
                 auto outfit = lib.clone(src, name);
                 auto ground = outfit->insert(lib.clone(src->first(), "Ground"));
@@ -438,8 +521,7 @@ struct Importer {
                 imported[name] = outfit;
             } else {
                 auto &p = n->props;
-                check(kind == "pickup" && n->type == 0x100428 && byte(p, 94) == 14 && byte(p, 99) == 14,
-                    "missing pickup");
+                check(byte(p, 94) == 14 && byte(p, 99) == 14, "unsupported pickup");
                 Bytes props = lib.common() + slice(p, 85, 9);
                 props += lib.token(bank.strings.at(at(p, 95)), 14);
                 props += lib.token(bank.strings.at(at(p, 100)), 14);
@@ -475,7 +557,7 @@ void Builder::textures()
     }
     report(host, 60);
     Json refs = scene.refs;
-    check(refs.size() <= 4096, "too many asset placements");
+    check(refs.size() <= 4096, "more than 4,096 placed props, pickups and outfits");
     if (refs.size())
         for (auto &entry : lib.paths) {
             Node *n = entry.second;
@@ -501,7 +583,7 @@ void Builder::textures()
         Importer importer(*this, textures, entry.first);
         Group &group = entry.second;
         for (auto mat : group.materials) {
-            mat->id = importer.texture(mat->texture);
+            mat->id = importer.surfaced(importer.texture(mat->texture), mat->surface);
             check(mat->id && mat->id < 2048, "missing installed texture");
         }
         if (!group.requests.empty())

@@ -42,6 +42,7 @@ Open **F10 → Workbench** during a mission. Placement and equipment tests chang
 | Items | Select a loaded template, see its silhouette when available, check which maps contain it, give it to the player or place it nearby. |
 | Map and rooms | Browse room bounds, map labels, icons and exits. |
 | Placements | Record a spawn, interaction, patrol point or meeting at the player's feet. Move or remove points, change the radius or wait, and test the interaction or patrol. For meetings, select a partner under People and then select the other person. |
+| Level view | Draw a level's rooms, the openings between them, the walkable floor and what people are doing over the game. An opening is red while a door hides what is behind, and the floor is red where 47 cannot get to. |
 | Events | Start recording, perform an action, then inspect the last 40 events and their arguments. The recorder skips frame and draw events. |
 | Seed tests | Check 1,024 seeded contracts against a snapshot of the current level. Copy a failing code into Randomiser to reproduce it. Changes already made by other mods appear in the snapshot. |
 

@@ -340,6 +340,7 @@ obm.dev.frame()
 | `obm.dev.compare(png_a, png_b)` | `{ mean: number, max: integer, differing: integer, width: integer, height: integer }?`, `string?` |
 | `obm.dev.delete_state(name)` | — |
 | `obm.dev.dump(value)` | `string` |
+| `obm.dev.env(mod)` | `table?` |
 | `obm.dev.frame()` | `integer` |
 | `obm.dev.freecam(on)` | `boolean` |
 | `obm.dev.freeze_ai(on)` | — |
@@ -360,7 +361,7 @@ obm.dev.frame()
 | `obm.dev.resume()` | — |
 | `obm.dev.run(fn, ...)` | `integer` |
 | `obm.dev.save_state(name)` | — |
-| `obm.dev.screenshot(path?)` | `string?`, `string?` |
+| `obm.dev.screenshot(path?, window?)` | `string?`, `string?` |
 | `obm.dev.seed(n?)` | — |
 | `obm.dev.set_setting(path, value)` | `boolean` |
 | `obm.dev.settings()` | `table<string,any>` |
@@ -371,6 +372,7 @@ obm.dev.frame()
 | `obm.dev.tasks()` | `obm.DevTask[]` |
 | `obm.dev.trace(name, value?)` | — |
 | `obm.dev.traces()` | `{ name: string, env: string, value: string? }[]` |
+| `obm.dev.view(what?)` | `obm.DevView` |
 | `obm.dev.wait(n?)` | — |
 | `obm.dev.wait_until(fn, max_frames?)` | `any` |
 
@@ -609,11 +611,13 @@ obm.input.is_down("space")
 | `obm.input.fast_descend_prompt()` | `string\|nil`, `boolean\|nil` |
 | `obm.input.is_down(key)` | `boolean` |
 | `obm.input.just_pressed(key)` | `boolean` |
+| `obm.input.keyboard_prompts()` | `boolean` |
 | `obm.input.mouse_delta()` | `number`, `number` |
 | `obm.input.pad_axis(name)` | `number` |
 | `obm.input.pad_connected()` | `boolean` |
 | `obm.input.pad_down(button)` | `boolean` |
 | `obm.input.pad_pressed(button)` | `boolean` |
+| `obm.input.pointer()` | `number?`, `number?` |
 | `obm.input.pointer_down()` | `boolean` |
 | `obm.input.set_look_scale(scale)` | — |
 
@@ -773,7 +777,9 @@ obm.mission.level_time()
 | --- | --- |
 | `obm.mission.actor(name)` | `obm.Ref?` |
 | `obm.mission.add_objective(text, target?)` | `integer?` |
+| `obm.mission.briefing(def, done?, mission?, once?)` | — |
 | `obm.mission.campaign(key, def)` | `obm.Campaign` |
+| `obm.mission.close_screen()` | — |
 | `obm.mission.complete()` | — |
 | `obm.mission.complete_all()` | `boolean` |
 | `obm.mission.complete_objective(index, tick?)` | — |
@@ -787,17 +793,22 @@ obm.mission.level_time()
 | `obm.mission.hold(opts?)` | — |
 | `obm.mission.level_time()` | `number` |
 | `obm.mission.object(name)` | `obm.Ref?` |
+| `obm.mission.objectives(mission)` | `obm.MissionObjective[]` |
 | `obm.mission.outcome()` | `obm.MissionOutcome?` |
 | `obm.mission.play(sound)` | `boolean\|integer\|nil` |
 | `obm.mission.release(fade?)` | — |
 | `obm.mission.restart()` | `boolean` |
+| `obm.mission.results(opts?, mission?)` | — |
 | `obm.mission.say(text, kind?, seconds?)` | — |
 | `obm.mission.scenario(def)` | `obm.Scenario?`, `string?` |
+| `obm.mission.screen_open()` | `boolean` |
 | `obm.mission.set_custom_rules(on)` | — |
 | `obm.mission.set_objective_text(index, text)` | — |
 | `obm.mission.set_target(ref, slot)` | `boolean`, `string?` |
 | `obm.mission.show_info(text, exclusive?)` | — |
+| `obm.mission.show_objectives(mission)` | — |
 | `obm.mission.show_warning(text, exclusive?)` | — |
+| `obm.mission.stay(seconds?)` | — |
 | `obm.mission.validate(def, resolve?)` | `boolean`, `string?` |
 
 ## obm.models
@@ -1016,7 +1027,10 @@ obm.save.slots()
 | --- | --- |
 | `obm.save.can_quick_save()` | `boolean` |
 | `obm.save.get_data()` | `any` |
+| `obm.save.keep(key, save, load)` | — |
+| `obm.save.last()` | `obm.SaveSlot?` |
 | `obm.save.load(slot)` | `boolean` |
+| `obm.save.loading()` | `boolean` |
 | `obm.save.quick_load()` | `boolean` |
 | `obm.save.quick_save()` | `boolean` |
 | `obm.save.save(slot, name?)` | `boolean` |

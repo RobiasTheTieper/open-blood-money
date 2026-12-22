@@ -23,6 +23,8 @@ from . import coords, navigation, ops_create, repo_bridge
 WORLD_TRIANGLES = 600_000
 WORLD_TEXTURE_MIB = 192
 WORLD_GLB_MIB = 192
+NAV_TRIANGLES = 10_000
+MAX_COLUMNS = 60_000  # floor samples of the automatic navigation
 
 
 def world_limits(settings):
@@ -89,6 +91,20 @@ def export_objects(context):
             yield obj
 
 
+def lift_of(obj):
+    """The elevator a mesh is parented to: it is part of the cab."""
+    parent = obj.parent if obj.obm.role in {"NONE", "MESH", "COL"} else None
+    while parent and parent.obm.role != "ELEVATOR":
+        parent = parent.parent
+    return parent
+
+
+def map_floors(context):
+    """Empties named map_<Name> are the floors of the pause map."""
+    return [obj for obj in context.view_layer.objects
+            if obj.type == "EMPTY" and obj.name.lower().startswith("map_") and not obj.children and obj.visible_get()]
+
+
 def audit_map_budget(context) -> dict:
     """Estimate the export before the exporter adds sandbox props."""
     from . import interior
@@ -144,13 +160,76 @@ def update_budget_cache(context) -> dict:
     return budget
 
 
+def _merge_cells(cells, nodes, adj, corner_of, corner_z, limit):
+    """Join level cells into rectangles. Returns the corners around each one,
+    including those where a neighbour's corner touches its side, so every edge
+    matches the edge beside it."""
+    at = {nodes[nid][:2]: [] for nid in cells}
+    for nid in cells:
+        at[nodes[nid][:2]].append(nid)
+
+    def level(nid):
+        x, y, _ = nodes[nid]
+        z = [corner_z[corner_of[nid, gx, gy]] for gx in (x, x + 1) for gy in (y, y + 1)]
+        return z[0] if max(z) - min(z) < .01 else None
+
+    heights = {nid: level(nid) for nid in cells}
+    used, rects = set(), []
+    for first in sorted(cells, key=lambda n: (nodes[n][2], nodes[n][1], nodes[n][0])):
+        if first in used:
+            continue
+        height = heights[first]
+
+        def beside(nid, dx, dy):
+            """The free level neighbour reachable from a cell."""
+            x, y, _ = nodes[nid]
+            for other in at.get((x + dx, y + dy), ()):
+                if other in adj[nid] and other not in used and heights[other] is not None and \
+                        abs(heights[other] - height) < .01:
+                    return other
+            return None
+
+        def connected(strip):
+            return None not in strip and all(b in adj[a] for a, b in zip(strip, strip[1:]))
+
+        # Growing both ways in turn keeps the pieces compact.
+        rows = [[first]]
+        wide = tall = height is not None
+        while wide or tall:
+            if wide:
+                right = [beside(row[-1], 1, 0) for row in rows]
+                wide = len(rows[0]) < limit and connected(right)
+                if wide:
+                    for row, nid in zip(rows, right):
+                        row.append(nid)
+            if tall:
+                above = [beside(nid, 0, 1) for nid in rows[-1]]
+                tall = len(rows) < limit and connected(above)
+                if tall:
+                    rows.append(above)
+        used.update(nid for r in rows for nid in r)
+        rects.append(rows)
+
+    def sides(rows):
+        """Every grid corner around a rectangle, anticlockwise."""
+        ring = [corner_of[nid, nodes[nid][0], nodes[nid][1]] for nid in rows[0]]
+        ring += [corner_of[r[-1], nodes[r[-1]][0] + 1, nodes[r[-1]][1]] for r in rows]
+        ring += [corner_of[nid, nodes[nid][0] + 1, nodes[nid][1] + 1] for nid in reversed(rows[-1])]
+        return ring + [corner_of[r[0], nodes[r[0]][0], nodes[r[0]][1] + 1] for r in reversed(rows)]
+
+    corners = set()
+    for rows in rects:
+        for nid, dx, dy in ((rows[0][0], 0, 0), (rows[0][-1], 1, 0), (rows[-1][-1], 1, 1), (rows[-1][0], 0, 1)):
+            corners.add(corner_of[nid, nodes[nid][0] + dx, nodes[nid][1] + dy])
+    return [[c for c in sides(rows) if c in corners] for rows in rects]
+
+
 def generate_walkable_navmesh(
     context,
     max_slope_deg: float = 46.0,
-    min_tri_area: float = 0.08,
     min_island_area: float = 8.0,
     headroom_m: float = 1.75,
-    weld_m: float = 0.25,
+    grid_m: float = 0.3,
     check_headroom: bool = True,
 ):
     """Extract a clean, connected, multi-layer walkable navmesh from all visible world meshes.
@@ -173,19 +252,17 @@ def generate_walkable_navmesh(
     size_x = max(1.0, mx.x - mn.x)
     size_y = max(1.0, mx.y - mn.y)
 
-    # Derive cell size from weld_m (Nav Simplify Grid) and map span
-    min_cell = max(math.sqrt(2.01 * min_tri_area), 0.35, min(2.0, float(weld_m) * 2.0))
-    cell = max(min_cell, min(2.0, max(size_x, size_y) / 60.0))
+    # Small enough to find a passage through every doorway. Flat cells are
+    # merged below, so the size hardly affects the number of triangles.
+    cell = max(0.15, float(grid_m), math.sqrt(size_x * size_y / MAX_COLUMNS))
     nx = max(2, int(math.ceil(size_x / cell)))
     ny = max(2, int(math.ceil(size_y / cell)))
 
     # Solid furniture blocks the floor, even when the mesh is hollow.
     obstacles = [compute_world_bounds([o]) for o in meshes if o.get("obm_asset") or o.obm.nav_obstacle]
     obstacles += [compute_world_bounds([o]) for o in context.visible_objects if o.obm.role == "CONTAINER"]
-    floors = {o.name for o in meshes if not o.get("obm_asset") and not o.obm.nav_obstacle}
+    floors = {o.name for o in meshes if not o.get("obm_asset") and not o.obm.nav_obstacle and not lift_of(o)}
     margin = context.scene.obm.nav_clearance
-    if nx * ny > 100000:
-        raise RuntimeError("Too many navigation samples. Increase the grid size or reduce the map bounds.")
     # Temporarily hide existing navmesh, rooms, and gameplay proxies so scene.ray_cast only
     # intersects actual world geometry (even when re-running Generate Auto-Navmesh).
     temp_hidden = []
@@ -322,7 +399,7 @@ def generate_walkable_navmesh(
 
     islands.sort(key=len, reverse=True)
     cell_area = cell * cell
-    min_cells = max(2, int(math.ceil(max(min_island_area, min_tri_area * 12.0) / cell_area)))
+    min_cells = max(2, int(math.ceil(min_island_area / cell_area)))
     kept_islands = [comp for comp in islands if len(comp) >= min_cells]
     if not kept_islands and islands:
         kept_islands = [islands[0]]
@@ -360,41 +437,49 @@ def generate_walkable_navmesh(
             clusters.append((avg_z, comp))
         corner_clusters[(gx, gy)] = clusters
 
-    # Assign unique bmesh vertex per (gx, gy, cluster)
+    # Vertex of the finished mesh at each corner of a cell.
+    corner_of: dict[tuple[int, int, int], tuple[int, int, int]] = {}
+    corner_z: dict[tuple[int, int, int], float] = {}
+    for (gx, gy), clusters in corner_clusters.items():
+        for ci, (cz, members) in enumerate(clusters):
+            corner_z[(gx, gy, ci)] = cz
+            for nid in members:
+                corner_of[(nid, gx, gy)] = (gx, gy, ci)
+    # Small pieces make the most natural paths. A large site needs larger ones.
+    for size in (4, 8, 16, 32):
+        pieces = _merge_cells(kept_set, nodes_xy, adj, corner_of, corner_z, max(1, int(size / cell)))
+        if sum(2 if len(ring) == 4 else len(ring) for ring in pieces) <= NAV_TRIANGLES * .6:
+            break
+
     old = context.scene.objects.get("nav_Auto")
     if old and old.obm.role != "NAV":
         raise RuntimeError("The name nav_Auto is in use by a non-navigation object.")
 
     bm = bmesh.new()
-    cluster_bvert: dict[tuple[int, int, int], object] = {}
-    node_corner_vid: dict[tuple[int, int, int], int] = {}
-    for (gx, gy), clusters in corner_clusters.items():
-        vx = mn.x + gx * cell
-        vy = mn.y + gy * cell
-        for ci, (cz, members) in enumerate(clusters):
-            bv = bm.verts.new((vx, vy, cz + 0.04))
-            cluster_bvert[(gx, gy, ci)] = bv
-            for nid in members:
-                node_corner_vid[(nid, gx, gy)] = ci
+    verts = {}
 
-    for nid in kept_set:
-        ix, iy, _ = nodes_xy[nid]
-        c00 = cluster_bvert[(ix, iy, node_corner_vid[(nid, ix, iy)])]
-        c10 = cluster_bvert[(ix + 1, iy, node_corner_vid[(nid, ix + 1, iy)])]
-        c11 = cluster_bvert[(ix + 1, iy + 1, node_corner_vid[(nid, ix + 1, iy + 1)])]
-        c01 = cluster_bvert[(ix, iy + 1, node_corner_vid[(nid, ix, iy + 1)])]
-        for tri in ((c00, c10, c11), (c00, c11, c01)):
-            area = 0.5 * (tri[1].co - tri[0].co).cross(tri[2].co - tri[0].co).length
-            if area < min_tri_area:
-                continue
-            try:
-                bm.faces.new(tri)
-            except ValueError:
-                pass
+    def vertex(corner):
+        if corner not in verts:
+            verts[corner] = bm.verts.new((mn.x + corner[0] * cell, mn.y + corner[1] * cell, corner_z[corner] + 0.04))
+        return verts[corner]
 
-    if not 1 <= len(bm.faces) <= 10000:
+    for outline in pieces:
+        ring = [vertex(c) for c in outline]
+        if len(ring) == 4:
+            bm.faces.new((ring[0], ring[1], ring[2]))
+            bm.faces.new((ring[0], ring[2], ring[3]))
+        else:
+            # Smaller neighbours meet the sides at extra corners.
+            middle = bm.verts.new(sum((v.co for v in ring), Vector()) / len(ring))
+            xs, ys = [v.co.x for v in ring], [v.co.y for v in ring]
+            middle.co.x, middle.co.y = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+            for a, b in zip(ring, ring[1:] + ring[:1]):
+                bm.faces.new((a, b, middle))
+
+    count = len(bm.faces)
+    if not 1 <= count <= NAV_TRIANGLES:
         bm.free()
-        raise RuntimeError("Navigation needs 1–10,000 triangles. Adjust Nav Simplify Grid and try again.")
+        raise RuntimeError(f"Navigation has {count:,} triangles and needs 1 to {NAV_TRIANGLES:,}. Increase Navigation Grid.")
     if old:
         bpy.data.objects.remove(old, do_unlink=True)
     nav_mesh = bpy.data.meshes.new("nav_Auto_Mesh")
@@ -575,8 +660,7 @@ class OBM_OT_prepare_external_map(bpy.types.Operator):
             nav_obj, stats = generate_walkable_navmesh(
                 context,
                 max_slope_deg=scene.obm.nav_max_slope,
-                min_tri_area=scene.obm.nav_min_tri_area,
-                weld_m=scene.obm.nav_merge_cell,
+                grid_m=scene.obm.nav_merge_cell,
             )
 
         # Pick clean walkable spawn/target/exit points directly from the generated navmesh
@@ -629,8 +713,7 @@ class OBM_OT_regenerate_navmesh(bpy.types.Operator):
                 nav_obj, stats = generate_walkable_navmesh(
                     context,
                     max_slope_deg=scene.obm.nav_max_slope,
-                    min_tri_area=scene.obm.nav_min_tri_area,
-                    weld_m=scene.obm.nav_merge_cell,
+                    grid_m=scene.obm.nav_merge_cell,
                 )
         except RuntimeError as exc:
             self.report({"ERROR"}, str(exc))

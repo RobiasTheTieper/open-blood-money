@@ -19,6 +19,7 @@
 #include "engine/drawing/renderbase.h"
 #include "engine/system/sysinterface.h"
 #include "engine/globals/globals.h"
+#include "engine/serializerlib/serializerstream.h"
 #include "engine/zstdlib/zmath.h"
 #include "engine/eventsbase/coli.h"
 #include "engine/geomsbase/zgroup.h"
@@ -69,10 +70,12 @@ void ZRagdollContainer::DeactivateRagdoll(CRagdoll2 *pRagdoll)
         m_pUsed[index] = false;
 }
 
+static bool s_bLoadingRagdoll;
+
 // Port copy of CRagdoll2::Activate (src/engine/fysix/ragdoll.cpp, 0x00244be8).
 void CRagdoll2::Activate(const ZBone *bones, bool bFromAnim)
 {
-    if (Settings().bPcPhysics) {
+    if (Settings().bPcPhysics && !s_bLoadingRagdoll) {
         // Port: PC CRagdoll2::Activate (PC 0x571c50) always runs ZeroOut,
         // FindFaces, InitOkX and GetLocalPelvis, and when !bFromAnim resolves
         // initial collisions and zeroes particle velocities (PC 0x56bd30).
@@ -109,6 +112,26 @@ void CRagdoll2::Activate(const ZBone *bones, bool bFromAnim)
     m_fLastDeltaTime = 0.0f;
     m_clock = RagdollClock();
     PhysicsTraceCount(PHYSICS_TRACE_RAGDOLL_ACTIVATE);
+}
+
+// Port copy of CRagdoll2::LoadSave (src/engine/fysix/ragdoll.cpp, 0x002459b0).
+// Port: Activate leaves the body alone. Its particles come later in the stream,
+// as they were when the game was saved, and settling them now would crash.
+void CRagdoll2::LoadSave(ISerializerStream &stream, const bool isSaving)
+{
+    REF rLnkObj = m_pLnkObj->GetRef();
+    stream.Exchange("rLnkObj", rLnkObj);
+    stream.ExchangeArray("m_vGroundToPelvis", m_vGroundToPelvis, 3);
+    stream.Exchange("m_bActive", m_bActive);
+    if (!isSaving) {
+        Setup(ref_cast<ZLNKOBJ>(rLnkObj));
+        if (m_bActive) {
+            s_bLoadingRagdoll = true;
+            Activate(m_pLnkObj->m_pBoneModify->GetBones(m_pLnkObj), false);
+            s_bLoadingRagdoll = false;
+        }
+    }
+    m_pParticles->LoadSave(stream, isSaving);
 }
 
 // Port copy of CRagdoll2::Move (src/engine/fysix/ragdoll.cpp, 0x00245048).

@@ -13,13 +13,24 @@
 
 // --- Interactive World Objects: Doors, Security Cameras & Alarms ---
 
+// The opening between two rooms that a door stands in.
+struct WorldOpening {
+    ZROOM *room;
+    uint32 index;
+};
+
+static const uint32 NO_OPENING = 0xffffffff;
+
 // Keep the native door state machine, prompts, operator checks and input.
-// The level script translates its mesh batches from m_fPercentOpen. There
-// is no swinging collision mesh or portal to animate on this fixed handle.
+// The level script translates its mesh batches from m_fPercentOpen. The
+// handle stays outside the rooms, so it looks its opening up by position.
 class WorldSlidingDoor : public CDoor {
 public:
-    WorldSlidingDoor()
+    WorldSlidingDoor() : m_pNext(s_pFirst), m_fOpen(0)
     {
+        s_pFirst = this;
+        m_Opening.room = 0;
+        m_Opening.index = NO_OPENING;
         m_bNotifyGate = false;
         m_nReferenceAxis = 2;
         m_eDoorType = DT_NORMAL;
@@ -36,13 +47,106 @@ public:
         m_lOpenedDirection = 1;
     }
 
+    ~WorldSlidingDoor() override
+    {
+        for (WorldSlidingDoor **ppDoor = &s_pFirst; *ppDoor; ppDoor = &(*ppDoor)->m_pNext) {
+            if (*ppDoor == this) {
+                *ppDoor = m_pNext;
+                break;
+            }
+        }
+    }
+
     void CreateAnimations(EDoorType) override {}
-    void FindGates() override {}
+
+    void FindGates() override
+    {
+        m_ExitIndices = 0xffff;
+        m_Opening.room = 0;
+        m_Opening.index = NO_OPENING;
+        V3 vCentre = { 0.0f, 0.0f, 0.0f }; // GetRootPoint moves this point of the door's own space
+        GetBaseGeom().GetRootPoint(vCentre);
+        // Half the thickest wall that an opening can cross.
+        float fBest = 45.0f;
+        for (const ZBaseGeom *pBase = g_pEngineData->m_pRoot->m_pBaseGeom; pBase;
+            g_pEngineData->m_pRoot->RecurGetNext(&pBase)) {
+            if (!IsGeomType<ZROOM>(pBase))
+                continue;
+            ZROOM *pRoom = static_cast<ZROOM *>(pBase->m_pExtraGeom);
+            for (uint32 i = 0; i < pRoom->m_lNrExits; ++i) {
+                const ZROOM::ZExit &Exit = pRoom->m_pExits[i];
+                if (!(Exit.m_lControl & ZROOM::ZExit::EXIT_CONNECTED))
+                    continue;
+                float fAcross = 0.0f;
+                bool bInside = true;
+                for (int32 k = 0; k < 3; ++k) {
+                    const float fLow = SDL_min(Exit.p1[k], Exit.p3[k]), fHigh = SDL_max(Exit.p1[k], Exit.p3[k]);
+                    if (fHigh - fLow < 0.1f)
+                        fAcross = SDL_fabsf(vCentre[k] - fLow);
+                    else if (vCentre[k] < fLow || vCentre[k] > fHigh)
+                        bInside = false;
+                }
+                if (bInside && fAcross < fBest) {
+                    fBest = fAcross;
+                    m_Opening.room = pRoom;
+                    m_Opening.index = i;
+                }
+            }
+        }
+    }
+
+    // Closing the last leaf hides the room behind an opaque door and keeps
+    // its sounds in. Panels that leave a gap only change the sound.
+    void AdjustOpenness(float fPercent, float fInsulation) override
+    {
+        m_fOpen = SDL_fabsf(fPercent);
+        if (!m_Opening.room || !g_pSysInterface->m_pSoundDll)
+            return;
+        float fOpen = 0.0f;
+        for (const WorldSlidingDoor *pDoor = s_pFirst; pDoor; pDoor = pDoor->m_pNext) {
+            if (pDoor->m_Opening.room == m_Opening.room && pDoor->m_Opening.index == m_Opening.index)
+                fOpen = SDL_max(fOpen, pDoor->m_fOpen);
+        }
+        ZROOM::ZExit &Exit = m_Opening.room->m_pExits[m_Opening.index];
+        ZROOM::ZExit &Other = Exit.m_pNeighbor->m_pExits[Exit.m_lNeighborExitIndex];
+        const bool bHide = Exit.m_lType && fOpen < 0.001f;
+        ZROOM::ZExit *pSides[] = { &Exit, &Other };
+        for (ZROOM::ZExit *pSide : pSides) {
+            if (bHide)
+                pSide->m_lControl |= ZROOM::ZExit::EXIT_CLOSED;
+            else
+                pSide->m_lControl &= ~ZROOM::ZExit::EXIT_CLOSED;
+        }
+        if (fInsulation < 1.0f)
+            fOpen = 1.0f - fInsulation + fOpen * fInsulation;
+        g_pSysInterface->m_pSoundDll->AdjustExit(m_Opening.room, m_Opening.index, fOpen);
+    }
+
+    static void Forget()
+    {
+        s_pFirst = 0;
+    }
+
+    WorldOpening m_Opening;
+
+private:
+    static WorldSlidingDoor *s_pFirst;
+    WorldSlidingDoor *m_pNext;
+    float m_fOpen;
 };
+
+WorldSlidingDoor *WorldSlidingDoor::s_pFirst;
+
+void ModWorldForgetDoors()
+{
+    WorldSlidingDoor::Forget();
+}
 
 static ZROUTCLASSINFO s_SlidingDoorClass("ZGEOM_WorldSlidingDoor", sizeof(WorldSlidingDoor), 0,
     "WorldSlidingDoor", "ZGEOM", 0, 0x480 | ZEventBase::ROUTCASE_Command, 0);
 static ZFactoryProducer<WorldSlidingDoor> s_SlidingDoorProducer("ZGEOM_WorldSlidingDoor", s_SlidingDoorClass);
+// A saved game asks for the event by its name alone.
+static ZFactoryProducer<WorldSlidingDoor> s_SavedSlidingDoorProducer("WorldSlidingDoor", s_SlidingDoorClass);
 
 // Keep the interaction box fixed. The native door controller owns the
 // swing animations for the visible and collision batches of both leaves.
@@ -71,6 +175,7 @@ public:
 static ZROUTCLASSINFO s_SwingDoorClass("ZGEOM_WorldSwingDoor", sizeof(WorldSwingDoor), 0,
     "WorldSwingDoor", "ZGEOM", 0, 0x480 | ZEventBase::ROUTCASE_Command, 0);
 static ZFactoryProducer<WorldSwingDoor> s_SwingDoorProducer("ZGEOM_WorldSwingDoor", s_SwingDoorClass);
+static ZFactoryProducer<WorldSwingDoor> s_SavedSwingDoorProducer("WorldSwingDoor", s_SwingDoorClass);
 
 CDoorBase *FindDoorEvent(ZGEOM *pG)
 {

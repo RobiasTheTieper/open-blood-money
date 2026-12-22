@@ -3,6 +3,7 @@
 
 #include "openblood/engine_types.h"
 
+class CIngameMap;
 class ZGEOM;
 
 // The pause map's live icons (CIngameMap) as the port's HUD additions use
@@ -68,11 +69,14 @@ struct SMapFloorTriangle {
     float xz[3][2];
     uint32 rgb;
     float height;
+    float reach; // from the first corner to the farthest
     int32 drawOrder;
 };
 
 // World-space pause map geometry, valid until the floor or scene changes.
 const SMapFloorTriangle *MapFloorTriangles(int32 *pCount);
+// Whether a geom is one of the map legend's samples, which stand in the level.
+bool MapLegendSample(const CIngameMap *map, const ZGEOM *geom);
 void MapFloorReset();
 
 // Fills pIcons with up to lMax icons and returns how many. Leaves out 47, the

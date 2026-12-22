@@ -498,6 +498,13 @@ void ModLuaControlReset();
 const char *ActionTypeName(int32 eType);
 void PromptText(const char *pszRaw, char *pszOut, size_t lOutSize);
 void ModLuaDevFrame();
+// obm.dev.view, in modluaview.cpp.
+void ModLuaRegisterView(lua_State *L);
+bool ModLuaViewShown();
+void ModLuaViewFrame();
+void ModLuaViewLabels(ImDrawList *pList, const SHudPicture &Picture);
+const char *ModActorBehaviour(ZHM3Actor *pActor);
+const char *ActorDisplayName(const ZHM3Actor *pActor);
 void ModLuaDevSceneUnload();
 ModContext *FindModRecord(const char *pszModId);
 bool LoadModChunk(lua_State *L, const char *pBuffer, size_t lSize, const char *pszChunkName, int lEnvIndex);
@@ -546,7 +553,7 @@ void ClearCoroutines();
 void MoveGeomWorldPos(ZGEOM *pGeom, const float vPos[3]);
 bool PerformWorldRaycast(const float vStart[3], const float vEnd[3],
     float vOutHit[3], float vOutNorm[3], float *pfOutDist,
-    REF *prOutGeom, char *pszOutName, size_t lNameSize, bool *pbOutActor);
+    REF *prOutGeom, char *pszOutName, size_t lNameSize, bool *pbOutActor, uint32 *plOutSurface = 0);
 SModAiTag *FindOrAllocAiTag(REF rActor, bool bCreate);
 CDoorBase *FindDoorEvent(ZGEOM *pG);
 void PushDoor(lua_State *L, ZGEOM *pG, CDoorBase *pDoor);

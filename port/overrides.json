@@ -252,7 +252,7 @@
       "ZGui::ClassFrameUpdate": {
         "port": "port/hitman3/gui/_sdl/guioverridesdl.cpp",
         "source_hash": "9981105ddc54b1bf",
-        "port_hash": "1d034dffb0020391"
+        "port_hash": "28fa00d769714860"
       }
     },
     "src/hitman3/gui/infodisplay.cpp": {
@@ -569,7 +569,12 @@
       "CRagdoll2::Activate": {
         "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
         "source_hash": "848501caf99bb27a",
-        "port_hash": "b5310c84c3e47ae0"
+        "port_hash": "e811997c633ec427"
+      },
+      "CRagdoll2::LoadSave": {
+        "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
+        "source_hash": "949d1bfb47f348b3",
+        "port_hash": "c6a24d61993d7c3a"
       },
       "CRagdoll2::Move": {
         "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
@@ -667,6 +672,11 @@
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
         "source_hash": "67f65313e33a7292",
         "port_hash": "89695a59b8042337"
+      },
+      "CIngameMap::FindMapGroup": {
+        "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
+        "source_hash": "eac9688f3aacddde",
+        "port_hash": "cd887196459d191b"
       },
       "CMapIconDraw::DrawText": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",

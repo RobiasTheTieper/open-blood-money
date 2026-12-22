@@ -361,6 +361,10 @@ add_test(NAME openblood_blender_addon_test
     COMMAND "${Python3_EXECUTABLE}" -m unittest tools.port.tests.blender_addon_test.CoordsAndPackagingTest
     WORKING_DIRECTORY "${OB_ROOT}")
 
+add_test(NAME openblood_level_tool_test
+    COMMAND "${Python3_EXECUTABLE}" -m unittest tools.port.tests.level_tool_test
+    WORKING_DIRECTORY "${OB_ROOT}")
+
 # Always run the bundled mods against the interpreter linked to this build.
 if(TARGET obm-lua AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME openblood_hud_style_rules_test
@@ -484,7 +488,7 @@ endforeach()
 # Ship the standard library with the runtime on every platform, including
 # packages without a filesystem. A source change regenerates the header.
 set(OB_LUA_STANDARD "")
-foreach(module standard persistence ownership gameplay scene routes presentation toolkit systems content directing lifetime contract cleanup)
+foreach(module standard persistence ownership gameplay scene routes presentation toolkit systems content directing screens lifetime contract cleanup)
     set(source "${CMAKE_CURRENT_SOURCE_DIR}/engine/mods/_sdl/lua/${module}.lua")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${source}")
     file(READ "${source}" contents)

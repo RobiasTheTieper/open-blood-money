@@ -398,7 +398,7 @@ def event_chains(scene):
         if node.event == "enter_room":
             if not node.room or node.room.obm.role != "ROOM" or not node.room.visible_get():
                 raise ValueError(f"{node.name} needs a visible room")
-            event["room"] = builder_custom._room_stem(node.room)
+            event["room"] = builder_custom.room_name(node.room)
         if node.event == "use":
             obj = node.room
             if not obj or obj.obm.role not in {"DOOR","SWITCH","CONTAINER","ELEVATOR"} or not obj.visible_get():

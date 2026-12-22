@@ -45,11 +45,13 @@
 #include "engine/system/_sdl/disc.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
 #include "hitman3/gui/_sdl/pchudsdl.h"
+#include "hitman3/gui/_sdl/mapiconssdl.h"
 #include "hitman3/gui/_sdl/menuportsdl.h"
 #include "engine/system/_sdl/frameratesdl.h"
 #include "engine/fysix/_sdl/physicsportsdl.h"
 #include "hitman3/gui/_sdl/menumousesdl.h"
 #include "engine/mods/_sdl/modhooks.h"
+#include "engine/mods/_sdl/modworld.h"
 #include "engine/system/_sdl/portoverride.h"
 #include <SDL3/SDL.h>
 
@@ -647,6 +649,107 @@ void CIngameMap::UpdateIconPositions(float fScale)
         }
     }
     AddModMapEntries(this, m_pDraw, pCurrentMap, pStyle, CachedPositions);
+}
+
+// The highest page of a standalone level's map that lies below the object. The
+// loader puts a page's height into its name (Builder::maps, worldreader.cpp).
+static SMapGroup *WorldStorey(REFTAB &groups, const ZGEOM *object)
+{
+    V3 pos;
+    vreset(pos);
+    object->GetRootPoint(pos);
+    SMapGroup *found = 0, *lowest = 0;
+    float best = 0.0f, bottom = 0.0f;
+    RefRun run;
+    groups.RunInitNxtRef(&run);
+    for (REF *ref = groups.RunNxtRefPtr(&run); ref; ref = groups.RunNxtRefPtr(&run)) {
+        SMapGroup *group = reinterpret_cast<SMapGroup *>(ref);
+        const ZGEOM *page = ZGEOM::RefToPtr(group->rMapGroup);
+        const char *name = page ? BaseGeomName(page->m_pBaseGeom) : 0;
+        if (!name || SDL_strncmp(name, "Map_", 4))
+            continue;
+        const float height = static_cast<float>(SDL_atoi(name + 4));
+        if (!lowest || height < bottom) {
+            lowest = group;
+            bottom = height;
+        }
+        // Someone a metre below a floor is on the stairs to it.
+        if (pos[1] >= height - 100.0f && (!found || height > best)) {
+            found = group;
+            best = height;
+        }
+    }
+    return found ? found : lowest;
+}
+
+// Port copy of 0x003abc78: CIngameMap::FindMapGroup (764 bytes) (src/hitman3/gui/ingamemap.cpp)
+SMapGroup *CIngameMap::FindMapGroup(ZGEOM *pObject)
+{
+    REF *pRef;
+    ZGEOM *pParentGroup = pObject->GetOwnerRoom();
+    if (pParentGroup == g_pEngineData->m_pRoot) {
+        pParentGroup = pObject->Parent();
+    }
+    ZGEOM *pRoom = pParentGroup;
+    SMapGroup *pWorldRoom = 0;
+    while (pRoom) {
+        REF rRoom = pRoom->GetRef();
+        RefRun RRun;
+        if (&m_rtGroups) {
+            (&m_rtGroups)->RunInitNxtRef(&RRun);
+            for (pRef = (&m_rtGroups)->RunNxtRefPtr(&RRun); pRef; pRef = (&m_rtGroups)->RunNxtRefPtr(&RRun)) {
+                SMapGroup *pMapGroup = reinterpret_cast<SMapGroup *>(pRef);
+                if (rRoom == pMapGroup->rMapGroup) {
+                    return pMapGroup;
+                }
+                if (rRoom == pMapGroup->rWorldGroup) {
+                    pWorldRoom = pMapGroup;
+                    break;
+                }
+            }
+        }
+        if (pWorldRoom) {
+            break;
+        }
+        pRoom = pRoom->Parent();
+    }
+    // Port: the pages of a standalone level lie one above the other.
+    if (SMapGroup *pStorey = ModWorldActive() && !MapLegendSample(this, pObject) ? WorldStorey(m_rtGroups, pObject) : 0)
+        return pStorey;
+    V3 vObject;
+    vreset(vObject);
+    pObject->GetRootPoint(vObject);
+    RefRun RRun;
+    if (&m_rtGroups) {
+        (&m_rtGroups)->RunInitNxtRef(&RRun);
+        for (pRef = (&m_rtGroups)->RunNxtRefPtr(&RRun); pRef; pRef = (&m_rtGroups)->RunNxtRefPtr(&RRun)) {
+            SMapGroup *pMapGroup = reinterpret_cast<SMapGroup *>(pRef);
+            ZGEOM *pRoom = ZGEOM::RefToPtr(*pRef);
+            if (pRoom && stristr(pRoom->Name(), "MapBoxGroup")) {
+                ZBaseGeom *pBase = pRoom->m_pBaseGeom;
+                while (pBase) {
+                    if (pBase && IsGeomType<ZBoxPrimitive>(pBase)) {
+                        V3 vTmp;
+                        ZGEOM *pGeom = pBase->m_pExtraGeom;
+                        v3copy(vTmp, vObject);
+                        pGeom->GetLocalPoint(vTmp);
+                        if (pGeom->CheckPointInside(vTmp, 0.0f)) {
+                            return pMapGroup;
+                        }
+                    }
+                    pRoom->RecurGetNext(const_cast<const ZBaseGeom **>(&pBase));
+                }
+            } else if (pRoom && IsGeomType<ZBoxPrimitive>(pRoom)) {
+                V3 vTmp;
+                v3copy(vTmp, vObject);
+                pRoom->GetLocalPoint(vTmp);
+                if (pRoom->CheckPointInside(vTmp, 0.0f)) {
+                    return pMapGroup;
+                }
+            }
+        }
+    }
+    return pWorldRoom;
 }
 
 // Port copy of 0x003a76b8: CMapIconDraw::DrawText (624 bytes) (src/hitman3/gui/ingamemap.cpp)

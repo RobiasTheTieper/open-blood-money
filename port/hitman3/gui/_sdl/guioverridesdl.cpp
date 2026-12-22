@@ -600,6 +600,9 @@ void ZGui::ClassFrameUpdate()
                 } else {
                     GetHM3GameData()->GetMenuElements()->GetXMLGUISystem()->ActivateMenu("MissionBriefing", true);
                 }
+            } else {
+                // Port: a standalone level has no such menu; its mission shows its own.
+                PortModBriefingRequested();
             }
         } else if (IngameMenu()) {
             g_pEngineData->PauseScene(true);

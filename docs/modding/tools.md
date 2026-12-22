@@ -69,6 +69,7 @@ In Workbench, open **Mission editor**. Each encounter has objectives with a posi
 - **Animation preview** uses the actor selected in **People**. Filter clip names, set looping, speed, blend duration and weight, then play. Weight can change during playback. Stop the clip to release the actor.
 - **Physics inspector** uses the prop selected in **Object tree**. Inspect the world bounding box, velocity vector, mass, contact material and registered events. Attach a preview body to supported props or tether one to a fixed point. Release the spring and detach temporary bodies when finished.
 - **Navigation** records start and end points, places removable obstacles and draws paths. Sample a 5 by 5 grid around the player to see which positions the pathfinder can reach from the start.
+- **Level view** draws rooms, openings, the walkable floor and people over the game, as [`obm.dev.view`](api.md#obmdev) does. Use it to find out why a room is not drawn or why someone does not get somewhere.
 - **Lua variables** evaluates an expression in the selected mod. Expand nested tables or filter top-level keys. Continuous evaluation runs the expression every draw, so use read-only expressions. For local variables, pause in the debugger.
 - **Resource dependencies** lists scope ownership, nested handles and competing effects. Active layers appear in green. Release a temporary override to see the previous winner return.
 
@@ -79,6 +80,7 @@ In Workbench, open **Mission editor**. Each encounter has objectives with a posi
 - Check syntax before starting the game. A `luac` for Lua 5.5 builds from `tools/third_party/port/lua-5.5.1/src`; `luac -p file.lua` reports syntax errors.
 - In game, F6 reloads everything after an edit. F12 shows errors and runs Lua against the live scene. Try `obm.mods.reload("my.mod")` for a single package or `obm.debug.inspect(obm.debug.resources("my.mod"))` for its live counts and last error.
 - The F10 or Shift+F1 debug overlay's **Mods** tab shows what each mod costs per frame: its Lua time (average, peak and a graph of the last 120 frames, with a breakdown by event and hook), the engine's calls into it, its live Lua memory, listeners, hooks, tasks, dropped events and errors (`docs/development/port/debug-ui.md`).
+- For a standalone level, [`tools/port/level.py`](levels/command-line.md) loads it in a hidden window, runs your Lua tests, takes pictures from fixed views and reports script errors, crashes and hangs. `/lua` requests and tests can reach a mod's own environment with `obm.dev.env("mod.id")`.
 - `--no-mods` starts without any user mod, to tell whether a problem comes from a mod.
 - To change a built-in mod, copy `port/builtin_mods` and point `OPENBLOOD_BUILTIN_MODS_DIR` at the copy; F6 reloads it like any mod.
 - `obm.log` and the errors also go to the SDL log, which the debug overlay's **Log** tab lists and `log.txt` in the user directory keeps. On Windows the game opens no terminal; start it with `--console` to have the log in one too.
@@ -97,6 +99,8 @@ In Workbench, open **Mission editor**. Each encounter has objectives with a posi
 | `OPENBLOOD_ONLY_MODS=1` | Turns every mod off for this run before `OPENBLOOD_ENABLE_MOD` and `OPENBLOOD_GAMEMODE` apply |
 | `OPENBLOOD_GAMEMODE=<gamemode id>` | Enables the gamemode's mod and selects it for this run |
 | `OPENBLOOD_CUSTOM_LEVEL=<level id>` | Makes that custom level the active one, until a selection in **Quick Play** replaces it |
+| `--hidden-window` | Renders without showing a window, for tests |
+| `OPENBLOOD_WORLD_ROOMS=1` | Logs every room of a standalone level with its batches and openings |
 | `OPENBLOOD_ALLOW_NET=1` | Allows mod networking without the launcher toggle |
 | `OPENBLOOD_LAUNCHER_SCREEN=<screen>` | Opens the launcher on `quick_start`, `contracts`, `mods`, `settings` or `bindings` |
 | `OPENBLOOD_LAUNCHER_TAB=<tab>` | With `settings`, the settings tab to open |

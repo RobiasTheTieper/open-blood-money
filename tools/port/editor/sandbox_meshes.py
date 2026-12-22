@@ -187,7 +187,7 @@ def entity_parts(item):
             parts.append(_box_part(48, 0, -14, 72, 34, 14, "hazard_yellow"))
             parts.append(_box_part(56, 34, -6, 66, 42, 6, "alert_red"))
 
-    elif kind == "Elevator":
+    elif kind == "Elevator" and not item.get("customCab"):
         floors = item.get("floors") or [0, 340]
         lo_y = min(floors) - item.get("y", 0)
         hi_y = max(floors) - item.get("y", 0) + 250
@@ -199,11 +199,11 @@ def entity_parts(item):
         parts.append(_box_part(-w, lo_y, d - 10, -w + 10, hi_y, d, "metal_dark"))
         parts.append(_box_part(w - 10, lo_y, d - 10, w, hi_y, d, "metal_dark"))
         start_cab = len(parts)
-        # Cab platform & walls at origin floor
-        parts.append(_box_part(-w + 8, 0, -d + 8, w - 8, 10, d - 8, "closet_steel"))
-        parts.append(_box_part(-w + 8, 10, -d + 8, w - 8, 235, -d + 16, "closet_trim"))
-        parts.append(_box_part(-w + 8, 10, -d + 8, -w + 16, 235, d - 8, "closet_trim"))
-        parts.append(_box_part(w - 16, 10, -d + 8, w - 8, 235, d - 8, "closet_trim"))
+        # Cab platform, level with the landings, and walls at origin floor
+        parts.append(_box_part(-w + 8, -9, -d + 8, w - 8, 1, d - 8, "closet_steel"))
+        parts.append(_box_part(-w + 8, 1, -d + 8, w - 8, 235, -d + 16, "closet_trim"))
+        parts.append(_box_part(-w + 8, 1, -d + 8, -w + 16, 235, d - 8, "closet_trim"))
+        parts.append(_box_part(w - 16, 1, -d + 8, w - 8, 235, d - 8, "closet_trim"))
         # Cab roof with central hatch opening
         parts.append(_box_part(-w + 8, 235, -d + 8, w - 8, 244, -36, "metal_light"))
         parts.append(_box_part(-w + 8, 235, 36, w - 8, 244, d - 8, "metal_light"))
@@ -322,7 +322,8 @@ def add_gltf_sandbox_meshes(writer, project, materials):
             mesh = writer.add_mesh(name, primitives)
             extras = dict(collide=is_solid)
             if mover:
-                extras["obm_mover"] = mover
+                # People stand in the cab, which passes every floor.
+                extras.update(obm_mover=mover, collide=True, obm_travel=(max(item["floors"]) - item["y"]) / 100)
             elif item["id"] in project.get("live", {}).get("anchors", {}):
                 extras["obm_mover"] = item["id"][::-1] if kind == "Elevator" else item["id"]
             writer.add_node(name, mesh=mesh, extras=extras)

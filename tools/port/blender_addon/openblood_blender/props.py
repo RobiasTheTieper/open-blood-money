@@ -14,7 +14,7 @@ from bpy.props import (
     StringProperty,
 )
 
-from . import repo_bridge, smart_objects
+from . import repo_bridge, smart_objects, surface_types
 
 MISSION_ITEMS = [
     ("M00", "M00 — Death of a Showman", "Tutorial / Amusement Park"),
@@ -304,6 +304,16 @@ class OBM_SceneSettings(bpy.types.PropertyGroup):
         ],
         default="day",
     )
+    sky_custom: BoolProperty(name="Custom Sky Colours", description="Replace the sky that comes with the time of day")
+    sky_zenith: FloatVectorProperty(name="Zenith", subtype="COLOR_GAMMA", min=0, max=1, default=(.32, .47, .68))
+    sky_horizon: FloatVectorProperty(name="Horizon", subtype="COLOR_GAMMA", min=0, max=1, default=(.72, .79, .85))
+    sky_ground: FloatVectorProperty(name="Below Horizon", subtype="COLOR_GAMMA", min=0, max=1, default=(.4, .43, .45))
+    pause_map: BoolProperty(
+        name="Pause Map",
+        default=True,
+        description="Draw the pause map and minimap from the level. Floors are found from the rooms, "
+                    "or named with Map Floor markers",
+    )
     shader_preset: EnumProperty(
         name="Shader Preset",
         items=[
@@ -320,7 +330,16 @@ class OBM_SceneSettings(bpy.types.PropertyGroup):
     silent_assassin_only: BoolProperty(name="Silent Assassin Required", default=False)
     suit_only: BoolProperty(name="Suit Only Rule", default=False)
     no_alarms: BoolProperty(name="Fail on Alarm", default=False)
-    custom_lua: StringProperty(name="Custom Lua Snippet", default="")
+    custom_lua: StringProperty(
+        name="Custom Lua Snippet",
+        default="",
+        description='Runs at the end of the mission. With a script in Mod Files: require("story").start(level)',
+    )
+    mod_files: StringProperty(
+        name="Mod Files",
+        subtype="DIR_PATH",
+        description="Folder copied into every export and test: Lua modules in scripts, sounds, pictures",
+    )
     zone_rules_json: StringProperty(name="Zone Rules JSON", default="{}")
 
     # Lighting & External Map Wizard settings
@@ -346,12 +365,6 @@ class OBM_SceneSettings(bpy.types.PropertyGroup):
         min=5.0,
         max=70.0,
     )
-    nav_min_tri_area: FloatProperty(
-        name="Min Walkable Face Area (m²)",
-        default=0.08,
-        min=0.001,
-        max=10.0,
-    )
     nav_clearance: FloatProperty(name="Obstacle Clearance (m)", default=.3, min=.05, max=1.5)
     interior_view: BoolProperty(name="Interior View")
     show_zones: BoolProperty(name="Show security zones", default=True)
@@ -360,9 +373,10 @@ class OBM_SceneSettings(bpy.types.PropertyGroup):
     show_access: BoolProperty(name="Reachability", description="Show the last navigation validation in green and red")
     show_collision: BoolProperty(name="Collision", description="Draw solid mesh edges in blue")
     nav_merge_cell: FloatProperty(
-        name="Nav Simplify Grid (m)",
-        default=0.25,
-        min=0.05,
+        name="Navigation Grid (m)",
+        description="Spacing of the floor samples. Use a smaller grid for narrow doorways. Level floor is merged into larger pieces",
+        default=0.3,
+        min=0.15,
         max=2.0,
     )
 
@@ -387,6 +401,11 @@ class OBM_SceneSettings(bpy.types.PropertyGroup):
     last_status: StringProperty(name="Status", default="Ready")
 
 
+class OBM_MaterialSettings(bpy.types.PropertyGroup):
+    surface: EnumProperty(name="Surface", items=surface_types.ITEMS, default="AUTO",
+                          description="Decides footsteps, bullet holes, debris and impact sounds")
+
+
 class OBM_ObjectSettings(bpy.types.PropertyGroup):
     role: EnumProperty(name="Hitman Role", items=ROLE_ITEMS, default="NONE")
     station_preset: EnumProperty(name="Activity", items=smart_objects.ITEMS, default="point")
@@ -402,6 +421,16 @@ class OBM_ObjectSettings(bpy.types.PropertyGroup):
     # Mesh & Room
     nav_obstacle: BoolProperty(name="Furniture / Obstacle", description="Exclude the object's footprint from generated paths")
     collide: BoolProperty(name="Solid Collision", default=True)
+    sight: EnumProperty(
+        name="Sight", default="AUTO",
+        items=[("AUTO", "By Material", "People see through glass and cut-out materials"),
+               ("BLOCK", "Blocks Sight", "Frosted glass, a dense hedge"),
+               ("CLEAR", "See Through", "Railings and wire modelled with a solid shape")])
+    stops_shots: BoolProperty(name="Stops Shots", default=True,
+                              description="Turn off for an invisible barrier that only keeps people in")
+    breakable: BoolProperty(name="Breakable",
+                            description="Shots, blasts and falling bodies break it into pieces. "
+                                        "For flat objects such as windows and skylights")
     room_shell: PointerProperty(type=bpy.types.Object)
     ignore_roof: BoolProperty(name="Exclude Roof from Navigation")
     custom_access: BoolProperty(name="Choose allowed disguises")
@@ -412,6 +441,12 @@ class OBM_ObjectSettings(bpy.types.PropertyGroup):
     reflection_probe: PointerProperty(name="Reflection viewpoint", type=bpy.types.Object,
                                       poll=lambda self,obj: obj.type=="LIGHT_PROBE")
     room_outdoor: BoolProperty(name="Outdoor / Open Sky", default=False)
+    room_part_of: StringProperty(
+        name="Part of Room",
+        description="Name of the room this volume belongs to. Several volumes can form an L-shaped room")
+    room_zone_only: BoolProperty(
+        name="Area Only",
+        description="Name an area for permissions and scripts without giving it walls and openings of its own")
     room_environment: BoolProperty(name="Local atmosphere")
     room_tint: FloatVectorProperty(name="Ambient", subtype="COLOR", min=0, max=1, default=(1,1,1))
     room_haze: FloatProperty(name="Haze", min=0, max=1)
@@ -691,6 +726,7 @@ class OBM_ObjectSettings(bpy.types.PropertyGroup):
 CLASSES = (
     OBM_AddonPreferences,
     OBM_SceneSettings,
+    OBM_MaterialSettings,
     OBM_ObjectSettings,
 )
 
@@ -700,6 +736,7 @@ def register():
         bpy.utils.register_class(cls)
     bpy.types.Scene.obm = PointerProperty(type=OBM_SceneSettings)
     bpy.types.Object.obm = PointerProperty(type=OBM_ObjectSettings)
+    bpy.types.Material.obm = PointerProperty(type=OBM_MaterialSettings)
     if _on_load_post not in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.append(_on_load_post)
 
@@ -707,6 +744,7 @@ def register():
 def unregister():
     if _on_load_post in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(_on_load_post)
+    del bpy.types.Material.obm
     del bpy.types.Object.obm
     del bpy.types.Scene.obm
     for cls in reversed(CLASSES):

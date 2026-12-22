@@ -67,18 +67,28 @@
  #include "engine/system/minmax.h"
  #include "engine/system/debugbreak.h"
  #include "engine/system/sqrt.h"
-@@ -2313,9 +2314,10 @@
+@@ -686,7 +687,7 @@
+     if (m_AllocIndex.Count() != 0) {
+         ZDebugBreak();
+     }
+-    for (a = 0; a != 4096; a++) {
++    for (a = 0; m_pDrawIdToPointer && a != 4096; a++) {
+         if (m_pDrawIdToPointer[a]) {
+             ZDebugBreak();
+         }
+@@ -2313,10 +2314,11 @@
  }
  
  enum EShadowScratchpad {
 -    SPR_SHADOW_LIST = 0x70000000,
      SHADOW_LIST_BUFFER_SIZE = 0x1000
  };
-+
-+unsigned char *const SPR_SHADOW_LIST = g_Scratchpad;
  
++unsigned char *const SPR_SHADOW_LIST = g_Scratchpad;
++
  enum {
      UNINITIALIZED_MEMORY_FILL = 0xcccccccc
+ };
 --- a/engine/drawing/old/zolddrawbase.h
 +++ b/engine/drawing/old/zolddrawbase.h
 @@ -455,6 +455,7 @@
@@ -220,6 +230,15 @@
      lOffset += lHandleTableSize;
      static_cast<SPrimBufferHeader *>(pPrimBuffer)->lUsedSize = lOffset;
      g_pPrimHandleTable = 0;
+@@ -875,7 +875,7 @@
+     uint32 lNumHandles = pHeader->lNumHandles;
+     g_lPrimHandleToPointerCount = lNumHandles;
+     g_lPrimHandleToPointerFreeFront = lNumHandles;
+-    g_lPrimHandleToPointerFreeBack = 0x9fff;
++    g_lPrimHandleToPointerFreeBack = PRIM_HANDLE_COUNT - 1;
+     for (uint32 lHandle = 0; lHandle < g_lPrimHandleToPointerCount; lHandle++) {
+         if (g_pPrimHandleTable[lHandle].lRefCount) {
+             g_apPrimHandleToPointerTable[lHandle] = reinterpret_cast<SPrims *>(m_pPrimBuffer + g_pPrimHandleTable[lHandle].lOffset);
 --- a/engine/drawing/renderbase.h
 +++ b/engine/drawing/renderbase.h
 @@ -345,4 +345,6 @@
@@ -440,6 +459,18 @@
      ZOldDrawSortList<768> m_BloomSortList;
 --- a/engine/drawing/zprimcontrolbase.cpp
 +++ b/engine/drawing/zprimcontrolbase.cpp
+@@ -14,9 +14,9 @@
+ #include "engine/system/minmaxoperator.h"
+ #include "openblood/crt.h"
+ 
+-SPrims *g_apPrimHandleToPointerTable[0xa000];
++SPrims *g_apPrimHandleToPointerTable[PRIM_HANDLE_COUNT];
+ uint32 g_lPrimHandleToPointerCount = 0;
+-uint32 g_lPrimHandleToPointerFreeBack = 40959;
++uint32 g_lPrimHandleToPointerFreeBack = PRIM_HANDLE_COUNT - 1;
+ uint32 g_lPrimHandleToPointerFreeFront = 0;
+ uint32 g_lPrimToFreeCount = 0;
+ uint32 g_lPrimToFreeList[256];
 @@ -147,6 +147,7 @@
  
  // 0x00139dac: ZPrimControlBase::FreePrimData (88 bytes)
@@ -495,16 +526,26 @@
  // 0x0013b40c: ZPrimControlBase::ColorIUTOFV (276 bytes)
 --- a/engine/drawing/zprimcontrolbase.h
 +++ b/engine/drawing/zprimcontrolbase.h
-@@ -264,6 +264,12 @@
-         SSpriteArrayElementRaw *pSpritesRaw;
-         SSpriteArrayElementParticle *pSpritesParticle;
+@@ -266,6 +266,12 @@
      };
-+};
-+
+ };
+ 
 +struct SSpriteArrayFileRecord {
 +    endian_uint32 lNumSprites;
 +    uint32 lDrawMask;
 +    uint32 lFirstSprite;
- };
- 
++};
++
  class ZRenderMaterialBuffer;
+ class ZPrimControlBase;
+ struct SBoneDefinition;
+@@ -323,7 +329,8 @@
+ extern uint32 g_lPrimHandleToPointerFreeBack;
+ extern uint32 g_lPrimToFreeCount;
+ extern uint32 g_lPrimToFreeList[256];
+-extern SPrims *g_apPrimHandleToPointerTable[0xa000];
++enum { PRIM_HANDLE_COUNT = 0x10000 };
++extern SPrims *g_apPrimHandleToPointerTable[PRIM_HANDLE_COUNT];
+ 
+ static inline const SPrims *ResolvePrim(uint32 lPrim) {
+     if (static_cast<int32>(lPrim) < 0)

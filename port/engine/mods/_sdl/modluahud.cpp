@@ -196,6 +196,20 @@ struct RadarFloorplan {
     }
 };
 
+static void AddRadarPolygon(RadarFloorplan &plan, const ImVec2 *pts, int vertices, ImU32 color)
+{
+    RadarPolygon poly = { plan.points.Size, vertices, pts[0], pts[0], color };
+    plan.points.resize(poly.start + vertices);
+    SDL_memcpy(plan.points.Data + poly.start, pts, vertices * sizeof(ImVec2));
+    for (int i = 1; i < vertices; ++i) {
+        poly.min.x = SDL_min(poly.min.x, pts[i].x);
+        poly.min.y = SDL_min(poly.min.y, pts[i].y);
+        poly.max.x = SDL_max(poly.max.x, pts[i].x);
+        poly.max.y = SDL_max(poly.max.y, pts[i].y);
+    }
+    plan.polygons.push_back(poly);
+}
+
 // Clip the radar disc against a map triangle or navigation cell. Starting with the
 // disc also covers large rooms whose corners all lie beyond the radar rim.
 static void AddRadarCell(RadarFloorplan &plan, const ImVec2 *cell, int count, const ImVec2 *disc, ImU32 color = 0)
@@ -234,17 +248,7 @@ static void AddRadarCell(RadarFloorplan &plan, const ImVec2 *cell, int count, co
     }
     if (vertices < 3)
         return;
-    const ImVec2 *pts = buffers[buffer];
-    RadarPolygon poly = { plan.points.Size, vertices, pts[0], pts[0], color };
-    plan.points.resize(poly.start + vertices);
-    SDL_memcpy(plan.points.Data + poly.start, pts, vertices * sizeof(ImVec2));
-    for (int i = 1; i < vertices; ++i) {
-        poly.min.x = SDL_min(poly.min.x, pts[i].x);
-        poly.min.y = SDL_min(poly.min.y, pts[i].y);
-        poly.max.x = SDL_max(poly.max.x, pts[i].x);
-        poly.max.y = SDL_max(poly.max.y, pts[i].y);
-    }
-    plan.polygons.push_back(poly);
+    AddRadarPolygon(plan, buffers[buffer], vertices, color);
 }
 
 static int LuaHudFloorplan(lua_State *L)
@@ -301,12 +305,25 @@ static int LuaHudFloorplan(lua_State *L)
     const SMapFloorTriangle *floor = useMap ? MapFloorTriangles(&count) : nullptr;
     plan.mapGeometry = count > 0;
     if (plan.mapGeometry) {
+        // Most of a large map lies beyond the disc.
+        const float reach = (radius + SDL_fabsf(ox) + SDL_fabsf(oy)) / scale;
         for (int i = 0; i < count; ++i) {
+            const float far = reach + floor[i].reach;
+            if (SDL_fabsf(floor[i].xz[0][0] - origin[0]) > far || SDL_fabsf(floor[i].xz[0][1] - origin[2]) > far)
+                continue;
             ImVec2 points[3];
             int outside = 15;
             for (int j = 0; j < 3; ++j)
                 points[j] = project(floor[i].xz[j][0], floor[i].xz[j][1], outside);
-            if (!outside)
+            if (outside)
+                continue;
+            // Most triangles of a detailed plan lie wholly on the disc.
+            bool inside = true;
+            for (const ImVec2 &p : points)
+                inside &= (p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy) < 0.99f * radius * radius;
+            if (inside)
+                AddRadarPolygon(plan, points, 3, HudColor(floor[i].rgb, 1));
+            else
                 AddRadarCell(plan, points, 3, disc, HudColor(floor[i].rgb, 1));
         }
         plan.Draw(g_ModLua.pHudDrawList, color);
@@ -1349,6 +1366,8 @@ void ModRuntimeHudDraw()
             ImVec2(cx + TSz.x * 0.5f + padX, cy + TSz.y + padY), HudColor(HUD_BLACK, 0.82f));
         HudText(pList, HudBody(), fSz, ImVec2(cx - TSz.x * 0.5f, cy), HudColor(HUD_WHITE, 1.0f), szLine);
     }
+
+    ModLuaViewLabels(pList, Picture);
 
     g_ModLua.bInHudDraw = true;
     g_ModLua.lHudClipDepth = 0;

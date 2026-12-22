@@ -42,6 +42,8 @@ When the port runs a mod's scripts, what a script may do, and what happens when 
 | `objective_changed` | objective number (1 to 6), `"open"`, `"completed"` or `"hidden"` | When an objective of the briefing is completed, hidden, shown again or added |
 | `pause_menu` | `open` | When the in-game pause menu opens (`true`) or closes (`false`) |
 | `movie_start` | movie name, `is_intro` | When a movie is about to play: the file's base name without extension (`"Eidos"`, `"M00_Intro"`), and whether it is one of the logo movies before the main menu. `obm.movies.skip()` here skips it. |
+| `briefing_menu` | none | When the player presses the game's Briefing button in a standalone level. The mission library shows the briefing or the objectives. |
+| `game_saving` | none | Before a save is written. `obm.save.keep` collects its values here. |
 | `game_saved` | slot: `"quick"` or the slot number | After a save is written: a quick save, the pause menu's Save or `obm.save.save` |
 | `game_loaded` | slot: `"quick"` or the slot number | The first frame after a loaded save's scene is in place, after its `scene_loaded`. `obm.save.get_data()` already returns the save's values. |
 | `room_changed` | room table, as `obm.world.room_at`; the previous room's table or `nil` | When 47 moves into another room |
@@ -234,7 +236,7 @@ All mods share one Lua heap of at most 256 MB. An allocation beyond it raises `n
 | Projectiles | 32 |
 | Props | 128 |
 | Model replacement prims | 256 |
-| `obm.draw3d` shapes per frame | 2,048 lines and 4,096 triangles |
+| `obm.draw3d` shapes per frame | 8,192 lines and 8,192 triangles |
 | Instructions per call from the engine | 500,000 |
 | Lua heap | 256 MB |
 | UDP sockets | one per mod, 8 in all |

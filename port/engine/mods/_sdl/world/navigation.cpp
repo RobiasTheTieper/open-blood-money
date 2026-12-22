@@ -133,7 +133,10 @@ vector<Floor> floors(vector<Face> &faces, const Host &host)
         }
         order.push_back(&t);
     }
-    std::stable_sort(order.begin(), order.end(), [](Face *a, Face *b) { return a->box.lo[1] < b->box.lo[1]; });
+    // Faces at one height keep their order. std::stable_sort would do that
+    // with a scratch buffer from the engine heap.
+    std::sort(order.begin(), order.end(),
+        [](Face *a, Face *b) { return a->box.lo[1] != b->box.lo[1] ? a->box.lo[1] < b->box.lo[1] : a < b; });
     vector<Floor> groups;
     for (auto start : order)
         if (start->group < 0) {
@@ -214,7 +217,7 @@ Bytes navigation(const Scene &scene, const Host &host)
         for (size_t i = 0; i < faces.size(); i++)
             faces[i].points = scene.walk[i];
     auto groups = floors(faces, host);
-    std::deque<Waypoint> waypoints;
+    deque<Waypoint> waypoints;
     int id = 0;
     for (auto &g : groups)
         for (auto t : g.faces) {

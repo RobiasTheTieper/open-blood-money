@@ -1829,7 +1829,7 @@ void CIngameMap::SetCurrentMap(SMapGroup *pNewMapGroup, bool bLegend) {
 }
 
 // 0x003abc78: CIngameMap::FindMapGroup (764 bytes)
-SMapGroup *CIngameMap::FindMapGroup(ZGEOM *pObject) {
+OBM_FN SMapGroup *CIngameMap::FindMapGroup(ZGEOM *pObject) {
     REF *pRef;
     ZGEOM *pParentGroup = pObject->GetOwnerRoom();
     if (pParentGroup == g_pEngineData->m_pRoot) {

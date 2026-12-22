@@ -37,6 +37,8 @@ Declare up to eight levels in the mod's `mod.json`. File paths use forward slash
 
 Each entry needs a unique `id` within the mod, a `title`, a `world` and a `mission`. The two levels above share a model. Only the selected script runs. Use `obm.level.info()` to read the active level's metadata and `obm.level.load_json(path)` to read additional JSON from its mod. Read [mission scripts](mission-script.md) for events, objectives and callbacks.
 
+The `briefing` here is the text on the launcher's card. The mission script can open with [briefing pages](mission-script.md#briefing-and-results) and close with a newspaper.
+
 Here is a minimal mission for a world with `actor_Director` and `object_Exit`.
 
 ```lua
@@ -71,15 +73,69 @@ Standalone worlds have a combined budget of 1,800,000 triangle corners and room 
 | Ordinary mesh | Visible geometry with collision. |
 | `nocol_*` or `col_*` | Visible decoration without collision, or invisible collision geometry. |
 | `nav_*` | Walkable triangles. Weld matching edges for NPC paths. Omission gives a rectangular fallback. |
-| `room_Lobby` | Bounding volume for Lua room events and player and actor room names. |
+| `room_Lobby` | A mesh whose bounding box is the room. See [Rooms](#rooms). |
+| `portal_*` | A mesh across an opening between two rooms that the loader cannot find by itself. |
+| `map_Ground Floor` | An empty node at the height of a floor. See [Pause map](#sky-and-pause-map). |
 | `actor_Director` | NPC spawn. Set `extras.type` to `worker`, `guard_hallway`, `guard_patrol`, `target_don`, `target_son` or `target_agent`. |
 | `object_Door_<id>` | Fixed handle at the foot of the opening. Use the same 32 hexadecimal digits as the mesh's `extras.obm_mover`. In `extras.door`, give `width` and `height` in centimetres and `angle` in degrees. For swinging doors, set `hinge` to `LEFT`, `RIGHT` or `DOUBLE` and use `obm.world.bind_hinged_door`. Omit `hinge` for `obm.world.bind_sliding_door`. |
-| `object_Exit` | The exit marker appears on the minimap even while Escape is locked. Using Escape sends `WorldExit`. |
+| `object_Exit`, `object_Exit_<name>` | An exit. 47 can use it from just under 2 m away once the mission shows it. Its marker is on the map from the start. Using Escape sends `WorldExit`. A level can have several: name them all in the mission's `exit.objects`. |
 | `object_AlarmSpeaker` | A named position for Lua. Other `object_*` names work too. |
 
 Character markers select a model and a spawn transform. Set `extras.role` to `civilian`, `guard`, `police`, `vip`, `target` or `optional_target` to start the shared character handlers with the chosen role. Guards and police use the shared armed response script and can interrupt their patrols when they witness a crime. Omitting the role keeps older, entirely Lua-controlled actors. The level's Lua supplies routines. `obm.ai.state(ref).routine_ready` is false while the game handles a reaction. See [Night Audit's mission](../../../tools/port/scene/examples/night_audit/mod/mission.lua) for three examples. To update an older standalone level that used numbered `route_*` markers, export the original Blender project again or move its waypoints into Lua. The runtime no longer assigns a native path follower from those markers.
 
-The loader uses one physical room. Room volumes supply logical zones. Walkable triangles retain their elevations. Match full edges in all three dimensions to connect ramps and landings. At load time the engine creates Pathfinder4 graphs and paired exits between overlapping floors. A world supports up to 10,000 navigation triangles, 100 exits per graph and 65,535 exit routing words in total. Simplify the navigation grid if a complex layout exceeds these limits. Portal occlusion, custom pause maps and campaign briefing and newspaper screens are outside this format. See [runtime architecture](architecture.md) for the engine dependencies.
+Walkable triangles retain their elevations. Match full edges in all three dimensions to connect ramps and landings. At load time the engine creates Pathfinder4 graphs and paired exits between overlapping floors. A world supports up to 10,000 navigation triangles, 100 exits per graph and 65,535 exit routing words in total. Simplify the navigation mesh if a complex layout exceeds these limits. See [runtime architecture](architecture.md) for the engine dependencies.
+
+## Rooms
+
+Room volumes become rooms of the engine. It draws a room only while an opening leads to it from where the camera is, so a large building costs what is in view. Sound and hearing go through the openings too. In the port's test building of 67 rooms, a corridor takes 92 draw calls with rooms and 1,124 without.
+
+- Draw a box round each room, up to the inside of its walls or into them. What no volume holds belongs to the outer room, `World`, which is the street and the sky.
+- The loader finds doorways, windows and stairwells by testing where the scenery leaves the faces of a volume open. Walls between two rooms can be up to 60 cm thick. Glass and cut-out materials count as open.
+- A door that stands in an opening closes it. While it is shut, the room behind it is not drawn and sounds are muffled. Glass doors stay clear.
+- Set `extras.room` to another room's name to make one room of several volumes, such as an L-shaped hall.
+- Set `extras.zone` to `true` for an area that only has a name for permissions and scripts, such as the space behind a counter. Areas can lie inside rooms, and the smallest volume round a point gives its name.
+- Set root `extras.obm_rooms` to `false` to keep everything in one room.
+
+A point light lights the room it stands in and the rooms that one opens into. Characters take their light from the lamps of their room. Set `OPENBLOOD_WORLD_ROOMS=1` to log each room with its batches and openings, or look at them with [`--show`](command-line.md#shots).
+
+## Surfaces, glass and barriers
+
+Material `extras.surface` says what something is made of: `default`, `fabric`, `stone`, `snow`, `wood`, `flesh`, `water`, `car`, `concrete`, `asphalt`, `soil`, `glass`, `grass`, `metal`, `plastic`, `plaster`, `cardboard`, `gravel` or `ceramic`. It decides footsteps, bullet holes, debris and the sound of an impact. See-through materials are glass by default, and installed game textures keep their own type. `obm.world.raycast` returns it as `surface`.
+
+Materials with alpha mode `BLEND` are see-through and `MASK` cuts holes. People see through both. Sound goes through an open window but not through glass, also after the pane has broken.
+
+| Node `extras` | Meaning |
+| --- | --- |
+| `collide = false` | No collision, as with `nocol_`. |
+| `sight` | `true` blocks sight and `false` does not, against what the material suggests: frosted glass, railings modelled as a solid sheet. |
+| `shots = false` | Shots and thrown things pass. For an invisible barrier that only keeps people in. |
+| `breakable = true` | A flat object, such as a window or a skylight, that shots, blasts and falling bodies break into pieces. Give each pane a node of its own. `obm.scripts.send(ref, "Activate")` breaks it from Lua. |
+| `obm_mover` | 32 hexadecimal digits that a script uses to move the mesh, and its collision with it. Doors and lift cabs use this. |
+| `obm_travel` | How far a mover goes up from where it is modelled, in metres. A lift cab needs it for the floors it reaches. |
+
+## Sky and pause map
+
+The level gets a sky dome in the colours of root `extras.obm_sky`: `zenith`, `horizon` and `ground`, each `[r, g, b]` from 0 to 1 as on the screen. `false` leaves it out, for a level with a sky of its own.
+
+The pause map and the minimap are drawn from the scenery: walls cut 1.6 m above each floor, the floors and the furniture on them. Floors are found from the rooms and called Ground Floor, First Floor, Basement and so on. An empty node named `map_` and a title, at a floor's height, names a page. With one such node you name them all, up to 8. Root `extras.obm_map = false` leaves the map empty.
+
+## Limits
+
+| | |
+| --- | --- |
+| Triangles, standard surfaces with collision and navigation | 600,000 |
+| Triangles of high-detail surfaces | 4,000,000 |
+| Mesh batches in a room (one for each material and 16 m block) | 2,000 |
+| Room and area volumes | 256 |
+| Rooms that one room opens into | 63 |
+| Point lights | 4,096 in the GLB, 16 lit from Lua at a time |
+| Placed props, pickups and outfits | 4,096 |
+| Textures | 2,047, and 192 MiB uncompressed without high-detail surfaces |
+| Navigation triangles | 10,000 |
+| Pause map floors | 8 |
+| Objectives | 6 |
+
+When a level breaks a rule or a limit, the game goes back to the title screen, and the level's card there and the log say what is wrong and with which node or material: `world: example.hotel/arrival: node "Bar_Counter", material "Oak": unknown surface type. Use default, fabric, …`.
 
 Ship original or licensed assets. Keep retail archives, extracted meshes, local preview objects and platform binaries out of the mod. Treat Lua mods as code and install them only from authors you trust.
 

@@ -654,8 +654,8 @@ bool ModPropsRaycast(const float *pOrigin, const float *pDir, float fMaxDist,
 namespace {
 
 enum {
-    MOD_3D_MAX_LINES = 2048,
-    MOD_3D_MAX_TRIS = 4096
+    MOD_3D_MAX_LINES = 8192,
+    MOD_3D_MAX_TRIS = 8192
 };
 
 struct SMod3DVert {
@@ -871,6 +871,13 @@ void ModDraw3DLine(float x1, float y1, float z1, float x2, float y2, float z2, u
     pBuf[lCount * 2 + 0] = { x1, y1, z1, c[0], c[1], c[2], c[3] };
     pBuf[lCount * 2 + 1] = { x2, y2, z2, c[0], c[1], c[2], c[3] };
     lCount++;
+}
+
+void ModDraw3DTriangle(const float *a, const float *b, const float *c, uint32 lRgb, float fAlpha, bool bXray)
+{
+    uint8 lColor[4];
+    UnpackRgb(lRgb, fAlpha, lColor);
+    PushTri3D(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], lColor, bXray);
 }
 
 void ModDraw3DBox(float cx, float cy, float cz, float hx, float hy, float hz, uint32 lRgb, float fAlpha, bool bXray)

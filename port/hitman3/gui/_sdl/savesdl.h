@@ -71,6 +71,8 @@ const char *SaveCampaignKey();
 // Changes on a fresh game, but survives KeepSave and a Lua hot reload.
 uint64 SaveSessionId();
 int32 SaveSlotList(SObmSaveSlotInfo *pOut, int32 lMaxCount);
+// The quick save, loadable when it fits the running mission.
+SObmSaveSlotInfo SaveQuickSlot();
 void SaveSetNextSlotName(const char *pszName);
 
 #endif

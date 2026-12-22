@@ -36,6 +36,15 @@ end
 
 resetSounds()
 obm.on("scene_loaded", resetSounds)
+obm.save.keep("editor.sounds", function()
+    local kept = {}
+    for id, s in pairs(emitterState) do kept[id] = s.enabled end
+    return kept
+end, function(kept)
+    for id, on in pairs(kept) do
+        if emitterState[id] then emitterState[id].enabled = on end
+    end
+end)
 obm.on("frame", function(dt)
     if dt <= 0 then return end
     soundTime, soundTick = soundTime + dt, soundTick + dt

@@ -2,7 +2,7 @@
 #include "engine/drawing/zprimcontrolbase.h"
 #include "openblood/crt.h"
 
-SPrims *g_apPrimHandleToPointerTable[0xa000];
+SPrims *g_apPrimHandleToPointerTable[PRIM_HANDLE_COUNT];
 
 struct SHashLine {
     uint32 lRoot;

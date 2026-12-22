@@ -1,9 +1,25 @@
 -- Shared by the generated prompts, mission triggers and object text blocks.
 local panels, switches, journeys, hooks, movers = {}, {}, {}, {}, {}
+local arrivals = {}
 local function used(item, player, action)
     if not onUse[item.id] then return true end
     hooks[item.id] = hooks[item.id] or {}
     return onUse[item.id](item, player, action, hooks[item.id]) ~= false
+end
+
+-- What a save can hold of the table a script was given: no functions and such.
+local function plain(value, depth)
+    local kind = type(value)
+    depth = depth or 0
+    if depth > 16 then return nil end
+    if kind ~= "table" then return (kind == "number" or kind == "string" or kind == "boolean") and value or nil end
+    local result, dense = {}, true
+    for i in ipairs(value) do result[i] = plain(value[i], depth+1) end
+    for key in pairs(value) do dense = dense and math.type(key) == "integer" and key >= 1 and key <= #value end
+    if dense then return result end
+    result = {}
+    for key, item in pairs(value) do result[tostring(key)] = plain(item, depth+1) end
+    return result
 end
 
 local offsets, editing, nextEdit = {}, {}, 0
@@ -71,10 +87,11 @@ local function panelCommand(id, action, actor)
     return true
 end
 
+-- rider: 47 as he stands in the cab.
 local function liftTravel(el, from, to, rider)
     if journeys[el.id] then return end
     local start, finish = el.floors[from], el.floors[to]
-    journeys[el.id] = {el=el, from=start, to=finish, index=to, rider=rider,
+    journeys[el.id] = {el=el, from=start, to=finish, index=to, rider=rider and rider.ref, above=rider and math.max(rider.y-start, 0),
                        duration=math.max(.15, math.abs(finish-start)/math.max(el.speed, 1)), time=0}
 end
 
@@ -115,6 +132,41 @@ local function syncAnchors()
                     movePanel(id,item.delta[1]*t,item.delta[2]*t,item.delta[3]*t)
                 end
             end
+        end
+    end
+end
+
+local function keepInteractions()
+    local kept = {panels={}, used={}, hooks=plain(hooks), lifts={}}
+    for id, p in pairs(panels) do
+        kept.panels[id] = {locked=p.locked, opened=p.opened, auto=p.auto, timer=p.timer}
+    end
+    for id in pairs(switches) do kept.used[#kept.used+1] = id end
+    for id, j in pairs(journeys) do
+        kept.lifts[id] = {from=j.from, to=j.to, index=j.index, time=j.time, duration=j.duration, above=j.rider and j.above}
+    end
+    return kept
+end
+
+-- The game restores its own doors. The rest is ours: drawn panels, lift cabs,
+-- used switches and what On Use scripts remember.
+local function restoreInteractions(kept, player, floors)
+    for id, was in pairs(kept.panels) do
+        local p = panels[id]
+        if p then
+            p.locked, p.opened, p.auto, p.timer = was.locked, was.opened, was.auto, was.timer
+            p.f = was.opened and 1 or 0
+        end
+    end
+    for _, id in ipairs(kept.used) do switches[id] = true end
+    hooks = kept.hooks
+    for _, el in ipairs(editorSandbox.elevators) do
+        local lift = kept.lifts[el.id]
+        if lift then
+            lift.el, lift.rider = el, lift.above and player.ref
+            journeys[el.id] = lift
+        elseif el.movingCab then
+            movePanel(el.id, 0, (el.floors[floors[el.id]] or el.y)-el.y, 0)
         end
     end
 end
@@ -170,10 +222,15 @@ local function updateInteractions(dt, player, floors)
         local t = math.min(1, j.time/j.duration)
         local y = j.from+(j.to-j.from)*t*t*(3-2*t)
         if j.el.movingCab then movePanel(id, 0, y-j.el.y, 0) end
-        if j.rider then obm.world.set_pos(j.rider, j.el.x, y+5, j.el.z) end
+        if j.rider then
+            local reach = math.max(j.el.width or 180, j.el.depth or 180)*.75
+            if math.max(math.abs(player.x-j.el.x), math.abs(player.z-j.el.z)) > reach then j.rider = nil
+            else obm.world.set_pos(j.rider, player.x, y+j.above, player.z) end
+        end
         if t >= 1 then
             floors[id], journeys[id] = j.index, nil
-            obm.mission.say(j.el.name .. " arrived at floor " .. j.index, "info")
+            if arrivals[id] then arrivals[id](j.index, j.rider ~= nil)
+            else obm.mission.say(j.el.name .. " arrived at floor " .. j.index, "info") end
         end
     end
 end
@@ -182,7 +239,8 @@ local function offerInteractions(player, consider, floors)
     for id, p in pairs(panels) do
         local d = p.spec
         if not p.door or onUse[id] then
-            local label = (p.locked and "Locked: " or p.opened and "Close " or "Open ") .. d.name
+            local label = (p.locked and "Locked: " or p.opened and "Close " or "Open ") ..
+                          d.name:gsub("%.%d%d%d$", ""):gsub("_", " ")
             consider("panel." .. id, label, d.x, d.y, d.z, function()
                 if used(d, player, p.opened and "close" or "open") then panelCommand(id, "toggle") end
             end, 185, p.locked and -1 or 0)

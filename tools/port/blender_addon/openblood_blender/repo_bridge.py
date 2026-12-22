@@ -119,6 +119,9 @@ def resolve_game_exe(context=None) -> Path:
     if not raw:
         raise RuntimeError("No Open Blood Money executable configured. Set Game Executable in Add-on Preferences.")
     p = _resolve_blender_path(raw)
+    if not p.exists() and default_game_exe(root):
+        # The preference outlives a build that was moved or deleted.
+        p = _resolve_blender_path(default_game_exe(root))
     if p.suffix == ".app" and p.is_dir():
         inner = p / "Contents" / "MacOS" / "openbloodmoney"
         if inner.is_file():

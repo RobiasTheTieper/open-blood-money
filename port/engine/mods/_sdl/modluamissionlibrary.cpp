@@ -3,6 +3,7 @@
 // and observable fields remain regular Lua values owned by the mod.
 #include "engine/mods/_sdl/modlualibrary.h"
 #include <ctype.h>
+#include <stdlib.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -447,9 +448,69 @@ int validate(lua_State *L)
     return 2;
 }
 
+// What a save keeps of a running mission. Tables of numbered entries become
+// lists: JSON has no sparse arrays.
+constexpr const char *KeptLists[] = { "objectives_done", "rooms_done", "times_done" };
+constexpr const char *KeptFields[] = { "time", "bodies", "room", "exits_shown", "all_dead", "escaped", "data" };
+
+Value progress(Value m)
+{
+    auto L = m.L;
+    auto saved = Value::table(L);
+    for (const char *name : KeptFields)
+        saved.set(name, m[name]);
+    for (const char *name : KeptLists) {
+        auto entries = m[name], keys = Value::table(L);
+        int count = 0;
+        lua_pushnil(L);
+        while (lua_next(L, entries.index)) {
+            lua_pop(L, 1);
+            keys.set(++count, Value::top(L));
+        }
+        saved.set(name, keys);
+    }
+    return saved;
+}
+void restore(Value m, Value saved)
+{
+    for (const char *name : KeptFields) {
+        auto value = saved[name];
+        if (value.type() != LUA_TNIL)
+            m.set(name, value);
+    }
+    for (const char *name : KeptLists) {
+        auto entries = m[name];
+        list(saved[name]).each([&](Value key, int) { entries.set(key, true); });
+    }
+    if (m["escaped"])
+        m.set("state", "escaped");
+}
+
+Value mission(lua_State *L)
+{
+    return { L, lua_upvalueindex(2) };
+}
+// The mission starts once its briefing has been read.
+int begin(lua_State *L)
+{
+    lua_settop(L, 0);
+    auto m = mission(L);
+    m.set("briefing", false);
+    act(m, m["def"]["on"]["start"], Value::table(L));
+    m.method("check_targets");
+    return 0;
+}
+bool skipBriefing()
+{
+    const char *skip = getenv("OPENBLOOD_EDITOR_SKIP_BRIEFING");
+    return skip && !strcmp(skip, "1");
+}
+
+// With the progress from a save, takes up the mission where it was.
 int start(lua_State *L)
 {
-    Value m(L, 1), def = m["def"], exit = def["exit"], api = obm(L);
+    lua_settop(L, 2);
+    Value m(L, 1), saved(L, 2), def = m["def"], exit = def["exit"], api = obm(L);
     m.set("started", false);
     int exitSlot = validateDefinition(def);
     auto targets = Value::table(L), byRef = Value::table(L);
@@ -481,18 +542,30 @@ int start(lua_State *L)
     m.set("rooms_done", Value::table(L));
     m.set("times_done", Value::table(L));
     m.set("exits", exits);
+    m.set("data", Value::table(L));
+    if (saved)
+        restore(m, saved);
     list(exit["objects"]).each([&](Value name, int) {
         if (auto ref = object(name))
             exits.set(exits.length() + 1, ref);
         else
             message(L, "warn", "exit %s not found", name.text());
     });
-    if (exit["show"].is("always"))
+    bool shown = exit["show"].is("always") || m["exits_shown"];
+    m.set("exits_shown", false);
+    if (shown)
         m.method("show_exits");
     else if (!exit["show"].is("never"))
         m.method("send_exits", "ActionHide");
-    message(L, "log", "started: %d targets, exit objective %d, %d exits", targets.length(), exitSlot, exits.length());
-    act(m, def["on"]["start"], Value::table(L));
+    message(L, "log", "%s: %d targets, exit objective %d, %d exits", saved ? "resumed" : "started", targets.length(), exitSlot, exits.length());
+    auto on = def["on"], resume = saved ? on["resume"] : Value::nil(L);
+    if (!saved && def["briefing"] && !skipBriefing()) {
+        m.set("briefing", true);
+        api["mission"]["briefing"].run(def["briefing"], closure(L, begin, m), m, true);
+        return 0;
+    }
+    m.set("briefing", false);
+    act(m, resume ? resume : on["start"], Value::table(L));
     m.method("check_targets");
     return 0;
 }
@@ -547,6 +620,16 @@ int killed(lua_State *L)
     }
     return 0;
 }
+// Squared, from 47 to the three numbers that get_pos returns.
+double distance(Value player, Value pos)
+{
+    if (!pos)
+        return 1e30;
+    double dx = player["x"].number() - pos.number(),
+           dy = player["y"].number() - Value(pos.L, pos.index + 1).number(),
+           dz = player["z"].number() - Value(pos.L, pos.index + 2).number();
+    return dx * dx + dy * dy + dz * dz;
+}
 int performExit(lua_State *L)
 {
     lua_settop(L, 2);
@@ -573,6 +656,17 @@ int performExit(lua_State *L)
     api["api"]["Silevelcontrol__Remove_Existing_Eventcam"].run();
     auto ctx = Value::table(L);
     ctx.set("source", source);
+    // The message does not say which exit sent it: 47 stands at that one.
+    double nearest = 1e30;
+    auto player = api["world"]["player"].call();
+    list(exit["objects"]).each([&](Value name, int) {
+        auto ref = object(name);
+        double range = ref && player ? distance(player, api["world"]["get_pos"].callN(3, ref)) : nearest;
+        if (range < nearest) {
+            nearest = range;
+            ctx.set("exit", name);
+        }
+    });
     act(m, def["on"]["exit"], ctx);
     if (m["ended"])
         return 0;
@@ -623,7 +717,7 @@ int frame(lua_State *L)
 {
     lua_settop(L, 2);
     Value m(L, 1), api = obm(L);
-    if (m["ended"] || m["escaped"] || m["state"].is("exiting"))
+    if (m["ended"] || m["escaped"] || m["briefing"] || m["state"].is("exiting"))
         return 0;
     auto def = m["def"], on = def["on"];
     double dt = Value(L, 2).number(), time = m["time"].number() + dt;
@@ -684,27 +778,38 @@ int frame(lua_State *L)
     auto exit = def["exit"];
     if (exit["at"] && m["exits_shown"]) {
         if (auto ref = object(exit["at"])) {
-            if (auto pos = api["world"]["get_pos"].callN(3, ref)) {
-                double dx = player["x"].number() - pos.number(),
-                       dy = player["y"].number() - Value(L, pos.index + 1).number(),
-                       dz = player["z"].number() - Value(L, pos.index + 2).number(),
-                       radius = exit["radius"].number(150);
-                if (dx * dx + dy * dy + dz * dz <= radius * radius)
-                    m.method("exit_used", exit["at"]);
-            }
+            double radius = exit["radius"].number(150);
+            if (distance(player, api["world"]["get_pos"].callN(3, ref)) <= radius * radius)
+                m.method("exit_used", exit["at"]);
         }
     }
     return 0;
 }
-Value mission(lua_State *L)
-{
-    return { L, lua_upvalueindex(2) };
-}
 int sceneLoaded(lua_State *L)
 {
     auto m = mission(L);
-    if (m.method("active"))
+    // A loaded save hands back its progress next, and a save without any
+    // starts the mission in the next frame.
+    if (obm(L)["save"]["loading"].call())
+        m.set("started", false);
+    else if (m.method("active"))
         m.method("start");
+    return 0;
+}
+int onSave(lua_State *L)
+{
+    lua_settop(L, 0);
+    auto m = mission(L);
+    if (!m["started"] || m["ended"] || !m.method("active"))
+        return 0;
+    return progress(m).result();
+}
+int onLoad(lua_State *L)
+{
+    lua_settop(L, 1);
+    auto m = mission(L);
+    if (m.method("active"))
+        m.method("start", Value(L, 1));
     return 0;
 }
 int onFrame(lua_State *L)
@@ -746,7 +851,25 @@ int outcome(lua_State *L)
     m.set("state", kind.is("complete") ? "complete" : "failed");
     auto ctx = Value::table(L);
     ctx.set("reason", reason);
-    act(m, m["def"]["on"][kind.is("complete") ? "complete" : "failed"], ctx);
+    m.set("reason", reason);
+    auto def = m["def"], results = def["results"], api = obm(L);
+    act(m, def["on"][kind.is("complete") ? "complete" : "failed"], ctx);
+    // The campaign has screens of its own for this.
+    if (!results.isFalse() && api["level"]["info"].call()["world"])
+        api["mission"]["results"].run(results, m);
+    return 0;
+}
+// The game's Briefing button in a level without the game's own briefing.
+int onBriefing(lua_State *L)
+{
+    lua_settop(L, 0);
+    auto m = mission(L), api = obm(L);
+    if (!m["started"] || m["ended"] || m["briefing"] || !m.method("active"))
+        return 0;
+    if (auto briefing = m["def"]["briefing"])
+        api["mission"]["briefing"].run(briefing, Value::nil(L), m);
+    else
+        api["mission"]["show_objectives"].run(m);
     return 0;
 }
 const luaL_Reg methods[] = { { "active", active }, { "complete_objective", completeObjective }, { "complete", complete },
@@ -765,9 +888,11 @@ int define(lua_State *L)
     lua_setmetatable(L, m.index);
     auto on = api["on"];
     on.run("scene_loaded", closure(L, sceneLoaded, m));
+    api["save"]["keep"].run("obm.mission", closure(L, onSave, m), closure(L, onLoad, m));
     on.run("frame", closure(L, onFrame, m));
     on.run("actor_killed", closure(L, onKilled, m));
     on.run("mission_ended", closure(L, outcome, m));
+    on.run("briefing_menu", closure(L, onBriefing, m));
     auto exit = def["exit"];
     if (!exit.isFalse()) {
         auto messages = exit["message"];

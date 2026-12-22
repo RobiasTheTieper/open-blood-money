@@ -30,7 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-SPrims *g_apPrimHandleToPointerTable[0xa000];
+SPrims *g_apPrimHandleToPointerTable[PRIM_HANDLE_COUNT];
 
 namespace {
 

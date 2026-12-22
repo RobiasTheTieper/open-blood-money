@@ -702,6 +702,26 @@ class OBM_OT_add_portal(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class OBM_OT_add_map_floor(bpy.types.Operator):
+    bl_idname = "obm.add_map_floor"
+    bl_label = "Add Map Floor"
+    bl_description = ("Name a floor of the pause map and put it at the 3D cursor's height. "
+                      "Without any, the floors are found from the rooms")
+    bl_options = {"REGISTER", "UNDO"}
+
+    floor: StringProperty(name="Name", default="Ground Floor", maxlen=59)
+
+    def execute(self, context):
+        obj = bpy.data.objects.new(f"map_{self.floor}", None)
+        obj.empty_display_type = "SINGLE_ARROW"
+        obj.show_name = True
+        obj.location = context.scene.cursor.location.copy()
+        link_exclusively(obj, ensure_collection("Map"))
+        select_only(context, obj)
+        self.report({"INFO"}, f"Added map floor {self.floor} at {obj.location.z:.2f} m")
+        return {"FINISHED"}
+
+
 class OBM_OT_add_entity(bpy.types.Operator):
     bl_idname = "obm.add_entity"
     bl_label = "Place Blood Money Object"
@@ -1018,6 +1038,7 @@ CLASSES = (
     OBM_OT_stack_story,
     OBM_OT_add_stairs,
     OBM_OT_add_portal,
+    OBM_OT_add_map_floor,
     OBM_OT_add_entity,
     OBM_OT_create_patrol_curve,
     OBM_OT_snap_patrol_to_floor,

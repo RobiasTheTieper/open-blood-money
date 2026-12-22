@@ -13,6 +13,9 @@
 #include "engine/zstdlib/iozip.h"
 #include "engine/geomsextend/zfactoryproducer.h"
 #include "hitman3/levelcontrol/levelcontrolbase.h"
+#include "hitman3/camera/hm3camera.h"
+#include "hitman3/camera/hm3cameraclass.h"
+#include "engine/geomsbase/zroom.h"
 #include "engine/eventsbase/action.h"
 #include "engine/eventsbase/scriptc.h"
 #include "engine/enginedata/enginedatabase.h"
@@ -28,9 +31,10 @@ namespace {
 // for the Lua frame so the callback can safely unregister its own action.
 class WorldController;
 WorldController *s_controller;
+uint32 s_horizon, s_unlitTexture;
 class WorldController : public ZHM3LevelControl {
 public:
-    WorldController() : action(0), slot(-1), message(0), escape(0), escapePending(false) {}
+    WorldController() : action(0), slot(-1), message(0), escape(0), escapePending(false), begun(false) {}
     ~WorldController() override
     {
         if (s_controller == this)
@@ -43,6 +47,25 @@ public:
         s_controller = this;
         message = g_pEngineData->RegisterZMsg("OBMUseAction", 0, 0, 0);
         escape = g_pEngineData->RegisterZMsg("OBMWorldEscape", 0, 0, 0);
+    }
+
+    void FrameUpdate() override
+    {
+        ZHM3LevelControl::FrameUpdate();
+        ZHM3CameraClass *camera = begun ? 0 : GetHM3GameData()->GetMainCamera();
+        if (!camera)
+            return;
+        // The camera comes from M01, with that mission's yellow haze.
+        begun = true;
+        camera->SetBackColor(s_horizon);
+        if (g_pEngineData->m_pRoot)
+            g_pEngineData->m_pRoot->m_lFogColor = (s_horizon & 0xff00) | (s_horizon & 0xff) << 16 | s_horizon >> 16;
+        // CMapObject::Init2 hides a box that has a map icon, and the action
+        // menu leaves out what hidden objects offer. An exit has both.
+        ZGROUP *level = static_cast<ZGROUP *>(ZGEOM::RefToPtr(g_pEngineData->GetREFByName("ROOT\\Level")));
+        for (ZBaseGeom *object = level ? level->m_pGroupFirst : 0; object; object = object->Next())
+            if (!SDL_strcmp(BaseGeomName(object), "Exit") || !SDL_strncmp(BaseGeomName(object), "Exit_", 5))
+                object->Hide(false);
     }
 
     bool CanHitmanOperateGenericAction(ZAction *candidate, bool &handled) override
@@ -112,6 +135,7 @@ private:
     ZMSG message;
     ZMSG escape;
     bool escapePending;
+    bool begun;
 };
 
 // Register the generic controller without any campaign Init, triggers or music callbacks.
@@ -271,8 +295,18 @@ bool ReportProgress(int percent)
     return !SDL_GetAtomicInt(&s_cancelPreparation);
 }
 
+void SetSky(uint32 horizon, uint32 unlit)
+{
+    s_horizon = horizon;
+    s_unlitTexture = unlit;
+}
+
+char s_failedLevel[sizeof(SModLevelDef::szId)];
+char s_error[512];
+
 bool ReadWorld(const SModLevelDef &level)
 {
+    ModWorldForgetDoors();
     s_zoneCount = 0;
     s_finishAt = 0;
     s_package = 0;
@@ -290,10 +324,13 @@ bool ReadWorld(const SModLevelDef &level)
     SModJson *root = nullptr;
     if (file && size <= 512u * 1024 * 1024 && ModGlbSplitChunks(file, size, &json, &jsonSize, &bin, &binSize))
         root = ModJsonParse(reinterpret_cast<const char *>(json), jsonSize, 524288);
-    const World::Host host = { ReadResource, AllocateBuffer, RegisterZone, ReportProgress };
+    const World::Host host = { ReadResource, AllocateBuffer, RegisterZone, ReportProgress, SetSky };
     bool ok = root && World::Build(host, root, bin, binSize);
-    if (!ok)
-        SDL_Log("world: %s/%s: %s", level.szModId, level.szId, root ? SDL_GetError() : "invalid or oversized world GLB");
+    SDL_strlcpy(s_failedLevel, ok ? "" : level.szId, sizeof(s_failedLevel));
+    if (!ok) {
+        SDL_strlcpy(s_error, root ? SDL_GetError() : "invalid or oversized world GLB", sizeof(s_error));
+        SDL_Log("world: %s/%s: %s", level.szModId, level.szId, s_error);
+    }
     ModJsonFree(root);
     SDL_free(file);
     CloseSource();
@@ -306,6 +343,11 @@ bool ReadWorld(const SModLevelDef &level)
 }
 } // namespace
 
+const char *ModWorldError(const char *levelId)
+{
+    return s_failedLevel[0] && !SDL_strcmp(levelId, s_failedLevel) ? s_error : 0;
+}
+
 void ModWorldSetFog(const SModWorldFog &fog)
 {
     if (s_controller)
@@ -315,6 +357,11 @@ void ModWorldSetFog(const SModWorldFog &fog)
 const SModWorldFog *ModWorldFog()
 {
     return s_controller && s_controller->fog.end > s_controller->fog.start ? &s_controller->fog : 0;
+}
+
+bool ModWorldUnlit(uint32 texture)
+{
+    return s_controller && s_unlitTexture && texture == s_unlitTexture;
 }
 
 bool ModWorldOfferAction(int slot, const char *label, const float *position)
@@ -385,13 +432,27 @@ const SModWorldZone *ModWorldZoneAt(const float *position)
 {
     if (!s_zoneCount || !ModWorldActive())
         return 0;
+    // A small volume may lie inside a larger one: a vault in a cellar.
+    const SModWorldZone *found = 0;
+    float smallest = 0.0f;
     for (size_t i = 0; i < s_zoneCount; ++i) {
         const float *b = s_zones[i].bounds;
-        if (position[0] >= b[0] && position[0] <= b[3] && position[1] >= b[1] - 1.0f &&
-            position[1] <= b[4] && position[2] >= b[2] && position[2] <= b[5])
-            return &s_zones[i];
+        if (position[0] < b[0] || position[0] > b[3] || position[1] < b[1] - 1.0f ||
+            position[1] > b[4] || position[2] < b[2] || position[2] > b[5])
+            continue;
+        const float size = (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2]);
+        if (!found || size < smallest) {
+            found = &s_zones[i];
+            smallest = size;
+        }
     }
-    return 0;
+    return found;
+}
+
+const SModWorldZone *ModWorldZones(size_t *count)
+{
+    *count = ModWorldActive() ? s_zoneCount : 0;
+    return s_zones;
 }
 
 const char *ModWorldRoom(const float *position, const char *fallback)
@@ -404,6 +465,12 @@ void ModWorldFinish()
 {
     if (!s_finishAt)
         s_finishAt = SDL_GetTicks() + 3000;
+}
+
+void ModWorldStay(float seconds)
+{
+    if (s_finishAt)
+        s_finishAt = SDL_GetTicks() + Uint64(seconds * 1000.0f);
 }
 
 void ModWorldFrame()

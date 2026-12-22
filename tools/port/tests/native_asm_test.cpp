@@ -17,7 +17,7 @@
 
 class ZSysInterface;
 ZSysInterface *g_pSysInterface;
-SPrims *g_apPrimHandleToPointerTable[0xa000];
+SPrims *g_apPrimHandleToPointerTable[PRIM_HANDLE_COUNT];
 
 void vabs(float *vres, const float *v0);
 void vaddscalar(float *vDest, const float *vDirection, float fScalar);

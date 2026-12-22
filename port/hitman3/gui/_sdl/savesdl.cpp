@@ -235,31 +235,54 @@ void SaveSetNextSlotName(const char *pszName)
     SDL_strlcpy(s_szNextSlotName, pszName ? pszName : "", sizeof(s_szNextSlotName));
 }
 
-int32 SaveSlotList(SObmSaveSlotInfo *pOut, int32 lMaxCount)
+static ZLevelLinking *LoadSlotsDoc(SModJson **ppDoc)
 {
-    ZLevelLinking *pLevelLinking = (g_pGameData && GetHM3GameData()->GetLevelLinking()) ? GetHM3GameData()->GetLevelLinking() : 0;
+    ZLevelLinking *pLevelLinking = g_pGameData ? GetHM3GameData()->GetLevelLinking() : 0;
     if (!pLevelLinking)
         return 0;
     char szPath[USER_FILE_MAX_PATH];
     ResolveProfilePathForHeader(pLevelLinking->GetProfileHeader(), szPath, sizeof(szPath));
-    SModJson *pDoc = LoadProfileDocWithBackup(szPath);
+    *ppDoc = LoadProfileDocWithBackup(szPath);
+    return pLevelLinking;
+}
+
+static SObmSaveSlotInfo SlotInfo(const SModJson *pSlot, const SModJson *pDoc, ZLevelLinking *pLevelLinking, bool bQuick)
+{
+    SObmSaveSlotInfo Info;
+    SDL_zero(Info);
+    Info.bEmpty = !SlotEntryValid(pSlot);
+    Info.lLevel = -1;
+    if (Info.bEmpty)
+        return Info;
+    Info.lLevel = JsonReadI32(pSlot, "level", -1);
+    Info.lFileTime = JsonReadU64(pSlot, "file_time", 0);
+    SDL_strlcpy(Info.szLevelName, ModJsonString(pSlot, "level_name", ""), sizeof(Info.szLevelName));
+    SDL_strlcpy(Info.szName, ModJsonString(pSlot, "name", ""), sizeof(Info.szName));
+    Info.bLoadable = CanLoadSlot(pSlot, pDoc, pLevelLinking, bQuick);
+    return Info;
+}
+
+SObmSaveSlotInfo SaveQuickSlot()
+{
+    SModJson *pDoc = 0;
+    ZLevelLinking *pLevelLinking = LoadSlotsDoc(&pDoc);
+    const SObmSaveSlotInfo Info = SlotInfo(pDoc ? ModJsonGet(pDoc, "quicksave") : 0, pDoc, pLevelLinking, true);
+    ModJsonFree(pDoc);
+    return Info;
+}
+
+int32 SaveSlotList(SObmSaveSlotInfo *pOut, int32 lMaxCount)
+{
+    SModJson *pDoc = 0;
+    ZLevelLinking *pLevelLinking = LoadSlotsDoc(&pDoc);
+    if (!pLevelLinking)
+        return 0;
     const SModJson *pSaves = pDoc ? ModJsonGet(pDoc, "saves") : 0;
     const int32 lCount = SDL_min(lMaxCount, static_cast<int32>(OBM_SAVE_SLOTS));
     for (int32 i = 0; i < lCount; i++) {
-        SObmSaveSlotInfo &Info = pOut[i];
-        SDL_zero(Info);
-        Info.bEmpty = true;
-        Info.lLevel = -1;
         const SModJson *pSlot =
             (pSaves && pSaves->eType == MOD_JSON_ARRAY && static_cast<uint32>(i) < pSaves->lCount) ? pSaves->ppItems[i] : 0;
-        if (!SlotEntryValid(pSlot))
-            continue;
-        Info.bEmpty = false;
-        Info.lLevel = JsonReadI32(pSlot, "level", -1);
-        Info.lFileTime = JsonReadU64(pSlot, "file_time", 0);
-        SDL_strlcpy(Info.szLevelName, ModJsonString(pSlot, "level_name", ""), sizeof(Info.szLevelName));
-        SDL_strlcpy(Info.szName, ModJsonString(pSlot, "name", ""), sizeof(Info.szName));
-        Info.bLoadable = CanLoadSlot(pSlot, pDoc, pLevelLinking, false);
+        pOut[i] = SlotInfo(pSlot, pDoc, pLevelLinking, false);
     }
     ModJsonFree(pDoc);
     return lCount;

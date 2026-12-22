@@ -28,6 +28,32 @@ local function reset()
     gated = remaining > 0
 end
 
+local function keep()
+    if not active then return end
+    local state = {elapsed=elapsed, fired=fired, inside={}, pending={}}
+    for i, t in ipairs(triggers) do
+        if inside[i] then state.inside[t.id] = true end
+    end
+    for i, job in ipairs(pending) do state.pending[i] = {at=job.at, id=job.trigger.id, slot=job.slot} end
+    return state
+end
+
+local function resume(state)
+    local byId = {}
+    elapsed, fired = state.elapsed, state.fired
+    for i, t in ipairs(triggers) do
+        byId[t.id] = t
+        inside[i] = state.inside[t.id]
+        if t.effect == "required" and fired[t.id] then remaining = remaining - 1 end
+    end
+    for _, job in ipairs(state.pending) do
+        if byId[job.id] then
+            waiting[job.id] = (waiting[job.id] or 0) + 1
+            pending[#pending+1] = {at=job.at, trigger=byId[job.id], slot=job.slot}
+        end
+    end
+end
+
 local function reached(t, p)
     local dx, dz = p.x - t.x, p.z - t.z
     return p.y >= t.y - 2 and p.y <= t.y + t.height and
@@ -148,6 +174,7 @@ end
 
 reset()
 obm.on("scene_loaded", reset)
+obm.save.keep("editor.triggers", keep, resume)
 obm.on("scene_unload", finish)
 obm.on("mission_outcome", finish)
 obm.on("frame", function(dt)

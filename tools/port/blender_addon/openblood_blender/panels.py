@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import bpy
 
-from . import external_wizard, ops_create
+from . import external_wizard, ops_create, surface_types
 
 
 class OBM_OT_select_diagnostic_object(bpy.types.Operator):
@@ -137,6 +137,7 @@ class OBM_PT_create(bpy.types.Panel):
             row = box.row(align=True)
             row.operator("obm.add_stairs", text="Stairs / Ramp", icon="MOD_ARRAY")
             row.operator("obm.add_portal", text="Portal", icon="MESH_PLANE")
+            row.operator("obm.add_map_floor", text="Map Floor", icon="EMPTY_SINGLE_ARROW")
 
         box = layout.box()
         box.label(text="Actors & Patrols", icon="ARMATURE_DATA")
@@ -253,8 +254,17 @@ class OBM_PT_inspector(bpy.types.Panel):
             if obm.collide:
                 layout.prop(obm, "nav_obstacle")
                 layout.prop(obm, "ignore_roof")
+                if context.scene.obm.mode == "CUSTOM":
+                    layout.prop(obm, "sight")
+                    layout.prop(obm, "stops_shots")
+                    layout.prop(obm, "breakable")
+            if context.scene.obm.mode == "CUSTOM":
+                surface_types.draw(layout, obj)
         elif role == "ROOM":
             from . import routines
+            layout.prop(obm, "room_part_of")
+            if not obm.room_part_of:
+                layout.prop(obm, "room_zone_only")
             layout.prop(obm, "room_zone")
             routines.draw_permissions(context, layout, obm)
             layout.prop(obm, "room_outdoor")
@@ -354,6 +364,8 @@ class OBM_PT_inspector(bpy.types.Panel):
             layout.prop(obm, "elevator_floors")
             layout.prop(obm, "elevator_floor_height")
             layout.prop(obm, "elevator_roof_hatch")
+            if not obj.children:
+                layout.label(text="Parent meshes to it for your own cab", icon="INFO")
         elif role == "TRIGGER":
             layout.prop(obm, "trigger_activation")
             layout.prop(obm, "trigger_prompt")
@@ -452,7 +464,6 @@ class OBM_PT_external_wizard(bpy.types.Panel):
         layout.operator("obm.spawn_scale_reference", icon="OUTLINER_OB_ARMATURE")
         layout.prop(obm_s, "external_scale_factor")
         layout.prop(obm_s, "nav_max_slope")
-        layout.prop(obm_s, "nav_min_tri_area")
         layout.prop(obm_s, "nav_merge_cell")
 
         col = layout.column(align=True)
@@ -562,10 +573,18 @@ class OBM_PT_studio(bpy.types.Panel):
         if obm_s.fog_end:
             box.prop(obm_s, "fog_color")
         box.prop(obm_s, "time_of_day")
+        box.prop(obm_s, "sky_custom")
+        if obm_s.sky_custom:
+            row = box.row(align=True)
+            for key in ("sky_zenith", "sky_horizon", "sky_ground"):
+                row.prop(obm_s, key, text="")
         box.prop(obm_s, "shader_preset")
         if obm_s.mode == "CUSTOM":
+            box.prop(obm_s, "pause_map")
             box.prop(obm_s, "texture_limit")
         box.prop(obm_s, "custom_lua")
+        if obm_s.mode == "CUSTOM":
+            box.prop(obm_s, "mod_files")
 
         box = layout.box()
         box.label(text="Viewport Overlays (Scrub Timeline!)", icon="OVERLAY")

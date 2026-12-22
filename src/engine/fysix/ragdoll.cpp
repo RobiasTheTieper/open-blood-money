@@ -354,7 +354,7 @@ void CRagdoll2::CreateParticles() {
 }
 
 // 0x002459b0: CRagdoll2::LoadSave (220 bytes)
-void CRagdoll2::LoadSave(ISerializerStream &stream, const bool isSaving) {
+OBM_FN void CRagdoll2::LoadSave(ISerializerStream &stream, const bool isSaving) {
     REF rLnkObj = m_pLnkObj->GetRef();
     stream.Exchange("rLnkObj", rLnkObj);
     stream.ExchangeArray("m_vGroundToPelvis", m_vGroundToPelvis, 3);

@@ -66,7 +66,7 @@ def actor_logic(actors, *, graph_patrol=False, live=False, stations=None):
     for name, spec in (stations or {}).items():
         lines.append(f"  obm.interactions.define({lua_table(name)}, {lua_table(spec)})")
     if routines:
-        lines.append("  activeMission, updates, signals, playing = mission, {}, {}, {}")
+        lines.append("  activeMission, updates, signals, playing, startup = mission, {}, {}, {}, {}")
         if live:
             lines.append('  previewMarker = obm.world.ref("EditorPreview")')
     lines.extend([
@@ -75,10 +75,10 @@ def actor_logic(actors, *, graph_patrol=False, live=False, stations=None):
         '    if not actor then obm.warn("Missing actor " .. name) return end',
         "    obm.world.set_actor_role(actor, role)",
         "    obm.ai.clear_patrol(actor)",
-        "    obm.ai.stop(actor)",
+        "    if not keptActors then obm.ai.stop(actor) end" if routines else "    obm.ai.stop(actor)",
     ])
     if routines:
-        lines.append("    if init then updates[actor] = init(actor, mission) end")
+        lines.append("    if init then updates[actor] = init(actor, mission) startup[actor] = updates[actor] end")
     lines.append("  end")
     for a in actors:
         call = f'  setup({lua_table(a["name"])}, {lua_table(a["role"])}'
@@ -88,22 +88,30 @@ def actor_logic(actors, *, graph_patrol=False, live=False, stations=None):
             lines.append("  end)")
         else:
             lines.append(call + ")")
+    if routines:
+        lines.append("  resumeActors()")
     lines.append("end\n")
     return "\n".join(lines)
 
 def graph_events(events, graph, *, routines=False, standalone=False, live=False):
-    """Compile ordered event chains, retaining the built-in objective handlers."""
+    """Compile ordered event chains, retaining the built-in objective handlers.
+
+    A chain with waits goes through graph_timers.lua, which gives each of its
+    steps a number so that a loaded save can go on in the middle of it.
+    Returns the Lua that has to come before the mission."""
     step = 0
+    chains = []
     for event in graph:
         key = event["event"]
         if key not in ("start", "time", "enter_room", "body_found", "target_killed", "all_targets_killed","use"):
             raise ValueError(f"Unknown mission event {key}")
-        lines = ["function(m, ctx)", "  m.flags = m.flags or {}", "  m.counters = m.counters or {}"]
         timed = any(a["kind"] in {"wait","dialogue"} for a in event["actions"])
-        if timed:
-            lines.append("  advanceTask(m, coroutine.create(function()")
+        lines = ["function(m, t)" if timed else "function(m)"]
         for action in event["actions"]:
             kind = action["kind"]
+            guarded = timed and kind not in {"branch", "otherwise", "end_branch", "require", "wait"}
+            if guarded:
+                lines.append("  if t:step() then")
             value = lua_table(action.get("value", ""))
             if live and action.get("node"):
                 step += 1
@@ -118,7 +126,7 @@ def graph_events(events, graph, *, routines=False, standalone=False, live=False)
                     check = f"editorHasItem({value})"
                 else:
                     raise ValueError(f"Unknown condition {test}")
-                lines.append(f"  if {check} then")
+                lines.append(f"  if t:test({check}) then" if timed else f"  if {check} then")
             elif kind in {"otherwise", "end_branch"}:
                 lines.append("  else" if kind=="otherwise" else "  end")
             elif kind in {"wait", "dialogue"}:
@@ -127,7 +135,9 @@ def graph_events(events, graph, *, routines=False, standalone=False, live=False)
                     raise ValueError("Invalid delay")
                 if kind == "dialogue":
                     lines.append(f'  obm.dialogue.say({lua_table(action["speaker"])}, {value}, "", {seconds})')
-                lines.append(f"  coroutine.yield({seconds})")
+                    lines.append("  end")
+                    guarded = False
+                lines.append(f"  t:wait({seconds})")
             elif kind == "clear_flag":
                 lines.append(f"  m.flags[{value}] = nil")
             elif kind == "signal":
@@ -144,7 +154,8 @@ def graph_events(events, graph, *, routines=False, standalone=False, live=False)
             elif kind == "flag":
                 lines.append(f"  m.flags[{value}] = true")
             elif kind == "require":
-                lines.append(f"  if not m.flags[{value}] then return end")
+                lines.append(f"  if not t:test(m.flags[{value}]) then return end" if timed else
+                             f"  if not m.flags[{value}] then return end")
             elif kind in ("move", "patrol", "stop_patrol", "animation"):
                 lines.append(f"  local actor = obm.mission.actor({value})")
                 run = lua_table(action.get("run", False))
@@ -167,11 +178,12 @@ def graph_events(events, graph, *, routines=False, standalone=False, live=False)
                     stop = "stopRoutine(actor)" if routines else "obm.ai.clear_patrol(actor) obm.ai.stop(actor)"
                     lines.append(f"  if actor then {stop} end")
                     if kind == "stop_patrol":
-                        continue
-                    if kind == "patrol":
+                        command = ""
+                    elif kind == "patrol":
                         lines.append(f'  if actor then updates[actor] = patrol({lua_table(points)}, "loop", {run}) end')
-                        continue
-                lines.append(f"  if actor then obm.ai.{command} end")
+                        command = ""
+                if command:
+                    lines.append(f"  if actor then obm.ai.{command} end")
             elif kind == "objective":
                 slot = str(action.get("value", "")).strip()
                 if slot not in ("1", "2", "3", "4", "5", "6"):
@@ -181,29 +193,38 @@ def graph_events(events, graph, *, routines=False, standalone=False, live=False)
                 lines.append(f"  m:fail({value})")
             else:
                 raise ValueError(f"Invalid mission action {kind}")
-        if timed:
-            lines.append("  end))")
+            if guarded:
+                lines.append("  end")
         lines.append("end")
-        entry = dict(run=_Callback("\n".join(lines)))
+        body = "\n".join(lines)
+        if timed:
+            chains.append(f"editorChains[{len(chains) + 1}] = {body}\n")
+            body = f"function(m) startChain(m, {len(chains)}) end"
+        entry = dict(run=_Callback(body))
         if key == "use":
             item = lua_table(event["object"])
-            body = entry["run"]
             entry["run"] = _Callback(f"""function(m)
   local fn = {body}
-  editorUse[{item}] = function(ctx) fn(m,ctx) end
+  editorUse[{item}] = function() fn(m) end
 end""")
+            _append(events, "resume", entry)
             key = "start"
         elif key == "time":
             entry["at"] = event["seconds"]
         elif key == "enter_room":
             entry.update(room=event["room"], once=event.get("once", True))
-        existing = events.setdefault(key, [])
-        if not isinstance(existing, list):
-            events[key] = [existing]
-        events[key].append(entry)
+        _append(events, key, entry)
+    return "".join(chains)
 
 
-def write_logic(path, targets, gallery, goals=(), required=False, graph=(), *, standalone=False, actors=(), live=False, stations=None):
+def _append(events, key, entry):
+    if not isinstance(events.setdefault(key, []), list):
+        events[key] = [events[key]]
+    events[key].append(entry)
+
+
+def write_logic(path, targets, gallery, goals=(), required=False, graph=(), *, standalone=False, actors=(), live=False, stations=None, scripted=False, exits=("Exit",)):
+    """scripted: hand-written Lua follows and may change what people do."""
     events = dict(target_killed=dict(text="Target down: {killed} of {total}"))
     if gallery:
         events["all_targets_killed"] = dict(sound=dict(file="sounds/openblood_alarm.wav", at="AlarmSpeaker"),
@@ -213,31 +234,40 @@ def write_logic(path, targets, gallery, goals=(), required=False, graph=(), *, s
         events["all_targets_killed"] = dict(text="The exit is open.")
     mission = dict(targets=targets, exit=dict(objects=["Exit"], message="M01_ExitPlane", cutsequence="Controllers!EscapeCut"), on=events)
     if standalone:
-        mission["exit"] = dict(objects=["Exit"], message="WorldExit")
+        mission["exit"] = dict(objects=list(exits), message="WorldExit")
         events.update(complete=dict(subtitle="Mission complete."), failed=dict(subtitle="Mission failed."))
     if len(targets) + len(goals) + 1 > 6:
         raise ValueError("Use up to six objectives including the targets and exit.")
     if goals:
         mission["exit"]["objective"] = len(targets) + len(goals) + 1
+        mission["objectives"] = {len(targets) + i: goal["objective"] for i, goal in enumerate(goals, 1) if goal.get("objective")}
     prefix = ""
+    # What a loaded save needs as much as a new mission does.
+    setup = []
     if required:
         # The trigger handler owns the exit until every required goal is met.
         prefix = "local editorExitMessage = " + lua_table(mission["exit"]["message"]) + "\n"
         mission["exit"].update(show="never", message=[])
-        events["start"] = [_Callback('function(m) m:send_exits("ActionHide") end')]
+        setup.append(_Callback('function(m) if not m.exits_shown then m:send_exits("ActionHide") end end'))
         events["all_targets_killed"]["text" if not gallery else "warning"] = "All targets are down."
     actions = [a for event in graph for a in event["actions"]]
-    graph_patrol = standalone and any(a["kind"] in ("patrol", "signal") for a in actions)
+    graph_patrol = scripted or standalone and any(a["kind"] in ("patrol", "signal") for a in actions)
     if actors or graph_patrol or stations:
         prefix += actor_logic(actors, graph_patrol=graph_patrol, live=live, stations=stations) + "\n"
-        events.setdefault("start", []).append(_Callback("startActors"))
+        setup.append(_Callback("startActors"))
     use = [e["object"] for e in graph if e["event"]=="use"]
     if len(set(use)) != len(use):
         raise ValueError("Connect one Use event per interactable")
     if use:
         prefix += "local editorUse = {}\n"
+    if graph:
+        setup.append(_Callback("""function(m)
+  m.data.flags, m.data.counters = m.data.flags or {}, m.data.counters or {}
+  m.flags, m.counters = m.data.flags, m.data.counters
+end"""))
     if any(a["kind"] in ("wait","dialogue") for a in actions):
         prefix += Path(__file__).with_name("graph_timers.lua").read_text(encoding="utf-8") + "\n"
+        setup.append(_Callback("resumeChains"))
     if any(a.get("test") == "inventory" for a in actions):
         prefix += """local function editorHasItem(name)
   for _,item in ipairs(obm.player.inventory()) do
@@ -252,8 +282,9 @@ end
   if marker and marker~=0 then obm.world.set_pos(marker,step,value,0) end
 end
 """
-    graph_events(events, graph, standalone=standalone, routines=graph_patrol or any(a.get("script") for a in actors), live=live)
-    if goals:
+    events["start"], events["resume"] = list(setup), list(setup)
+    prefix += graph_events(events, graph, standalone=standalone, routines=graph_patrol or any(a.get("script") for a in actors), live=live)
+    if goals or scripted:
         prefix += "local editorContract = "
     path.write_bytes((prefix + "obm.mission.define " + lua_table(mission) + "\n").encode())
 

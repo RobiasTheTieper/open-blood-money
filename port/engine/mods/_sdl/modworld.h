@@ -11,9 +11,17 @@ struct _ScriptState;
 const char *ModWorldResource(const char *path, char *out, size_t capacity);
 const uint8 *ModWorldMember(IOLegacyFilesystem_t *archive, const char *path, size_t *size);
 void ModWorldRelease();
+// The list of a scene's doors starts anew: ending a scene frees its events
+// without their destructors.
+void ModWorldForgetDoors();
 bool ModWorldActive();
 bool ModWorldActorIdle(const _ScriptState *state);
 bool ModWorldPrepare();
+// Whether this is the texture of the sky and the pause map, which the level's
+// lights do not reach.
+bool ModWorldUnlit(uint32 texture);
+// Why this level did not load the last time it was tried, or null.
+const char *ModWorldError(const char *levelId);
 int ModWorldPreparationPercent();
 void ModWorldCancelPreparation();
 struct SModWorldZone {
@@ -21,8 +29,13 @@ struct SModWorldZone {
     float bounds[6];
 };
 const SModWorldZone *ModWorldZoneAt(const float *position);
+// Every room volume of the standalone level being played.
+const SModWorldZone *ModWorldZones(size_t *count);
 const char *ModWorldRoom(const float *position, const char *fallback);
 void ModWorldFinish();
+// Puts off the return to the launcher after the mission's end, to `seconds`
+// from now. Does nothing while the mission runs.
+void ModWorldStay(float seconds);
 void ModWorldFrame();
 
 // Reserved action binding that uses the game's action menu and control scheme.

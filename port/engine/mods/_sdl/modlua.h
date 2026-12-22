@@ -89,6 +89,7 @@ bool PortModMoveMainCamera(ZCAMERA *pCamera);
 // The game's cheat menu action (C, or L1 R1 R2 on a pad) during play: the
 // "cheat_menu" event.
 void PortModCheatMenuRequested();
+void PortModBriefingRequested();
 // A movie is starting: the "movie_start" event; true when a mod skips it
 // (obm.movies.skip), when obm.movies.skip_intros skips an intro, or when the
 // launcher's settings skip it (bLauncherSkips; for an intro only while no

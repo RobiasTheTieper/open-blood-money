@@ -456,6 +456,8 @@ end""")
     out = "\n".join(hooks) + "\nlocal editorSandbox = " + lua_table(config) + "\n" + interactions + "\n" + body
     custom = (project.get("customLua") or "").strip()
     if custom:
+        if project.get("mode") == "new-world":
+            out += Path(__file__).with_name("level.lua").read_text(encoding="utf-8")
         out += "\n-- Custom mission Lua hook\n" + custom + "\n"
     return out
 

@@ -17,7 +17,9 @@ uint32 DebugServerFrame();
 bool DebugServerPaused();
 void DebugServerSetPaused(bool bPaused);
 uint32 DebugServerStep(uint32 lFrames);
-bool DebugServerSaveScreenshot(const char *pszPath, char *pszWritten, size_t lWrittenSize);
+// With bWindow the picture has what is drawn over the game too, and is
+// written with the next frame.
+bool DebugServerSaveScreenshot(const char *pszPath, char *pszWritten, size_t lWrittenSize, bool bWindow = false);
 bool DebugFreezeAi();
 void DebugSetFreezeAi(bool bFreeze);
 

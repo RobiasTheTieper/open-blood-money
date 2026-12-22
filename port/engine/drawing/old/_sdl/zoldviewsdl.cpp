@@ -1374,13 +1374,14 @@ void ZOldViewSDL::DrawStrips(const ZSortEntry *pEntry)
     StripsAngleBlendFade(pPrim, pGeomViewEntry, pCamera, &Vertex);
     MaterialColorScale(Vertex.ColorScale, pPrim->lDiffuseColor, pLitBuffer ? LIGHT_WHITE : LitMeshStaticLight(pPrim, pGeomDraw));
     float afLightTint[3];
-    if (PortModLightTint(afLightTint)) {
+    const bool bUnlit = ModWorldUnlit(pPrim->lTextureId);
+    if (!bUnlit && PortModLightTint(afLightTint)) {
         Vertex.ColorScale[0] *= afLightTint[0];
         Vertex.ColorScale[1] *= afLightTint[1];
         Vertex.ColorScale[2] *= afLightTint[2];
     }
     const ZMatrix *pLightMat = pGeomDraw->m_pOverrideMatrix ? pGeomDraw->m_pOverrideMatrix : &pGeomDraw->m_RootMatrix;
-    bool bSurface = PortModApplyDynamicLights(pLightMat->p0, Vertex.ColorScale) && !pGeomViewEntry->IsLocal() && !DebugColors();
+    bool bSurface = !bUnlit && PortModApplyDynamicLights(pLightMat->p0, Vertex.ColorScale) && !pGeomViewEntry->IsLocal() && !DebugColors();
     if (bSurface)
         mload44(Vertex.ObjectToWorld, pLightMat);
     if (DebugColors()) {
