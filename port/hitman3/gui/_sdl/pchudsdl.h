@@ -13,7 +13,7 @@ class ZCAMERA;
 // camera's projection is scaled so that one unit is one window pixel
 // (PortPcHudCameraScale, applied in ZCameraViewEntrySDL::UpdateMatrices).
 
-// Desktop Auto fits the HUD and menus to the picture.
+// Desktop fits the HUD and menus to the picture.
 bool PortAutoHudLayout();
 // True while the HUD uses the PC positioning code.
 bool PortPcHudSize();

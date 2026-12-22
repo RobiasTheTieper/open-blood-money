@@ -21,17 +21,17 @@ static const ZCAMERA *s_pHudCamera;
 
 bool PortAutoHudLayout()
 {
-    return !DISPLAY_FULLSCREEN_ONLY && Settings().bPcHudSize && Settings().lUiScale == UI_SCALE_AUTO;
+    return !DISPLAY_FULLSCREEN_ONLY && Settings().bPcHudSize;
 }
 
-// Fit the 640 x 360 interface inside the available picture. Keep the
+// Fit the 640 x 360 interface, over the UI scale, inside the available picture. Keep the
 // renderer's blur and credits independent of this HUD and menu transform.
 static bool InterfaceArea(float *left, float *width, float *pixelsW, float *pixelsH)
 {
     if (!GpuHudArea(left, width, pixelsW, pixelsH) || *pixelsW <= 0.0f || *pixelsH <= 0.0f)
         return false;
     if (PortAutoHudLayout()) {
-        const float scale = SDL_max(640.0f / *pixelsW, 360.0f / *pixelsH);
+        const float scale = SDL_max(640.0f / *pixelsW, 360.0f / *pixelsH) / GpuDesktopUiScale();
         *pixelsW *= scale;
         *pixelsH *= scale;
     }

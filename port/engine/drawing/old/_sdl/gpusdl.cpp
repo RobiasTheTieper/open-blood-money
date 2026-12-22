@@ -156,12 +156,20 @@ float PortHudEdgeShift()
     return Settings().bHudToEdges && s_View.bWide ? -s_View.fLeft : 0.0f;
 }
 
-// Desktop Auto uses a fixed logical canvas, including on high-DPI displays.
-// Keep mobile's density-aware layout and manual percentages independent.
+// Desktop uses a logical canvas that follows the picture, including on
+// high-DPI displays. Phones and tablets follow the display density.
 static const float HUD_MIN_SCALED_HEIGHT = 480.0f;
+
+float GpuDesktopUiScale()
+{
+    const int32 percent = Settings().lUiScale;
+    return percent == UI_SCALE_AUTO ? 1.0f : static_cast<float>(percent) / 100.0f;
+}
 
 static float HudPixelScale(SDL_Window *pWindow, float fPictureHeight)
 {
+    if (!DISPLAY_FULLSCREEN_ONLY)
+        return fPictureHeight / 720.0f * GpuDesktopUiScale();
     // The player's UI scale replaces the automatic one, still keeping the
     // picture at least HUD_MIN_SCALED_HEIGHT HUD pixels high.
     const int32 lUiScale = Settings().lUiScale;
@@ -169,8 +177,6 @@ static float HudPixelScale(SDL_Window *pWindow, float fPictureHeight)
         const float fChosen = static_cast<float>(lUiScale) / 100.0f;
         return SDL_max(SDL_min(fChosen, fPictureHeight / HUD_MIN_SCALED_HEIGHT), 0.25f);
     }
-    if (!DISPLAY_FULLSCREEN_ONLY)
-        return fPictureHeight / 720.0f;
     if (!pWindow)
         return 1.0f;
     float fScale = SDL_GetWindowDisplayScale(pWindow);

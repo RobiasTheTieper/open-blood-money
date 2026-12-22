@@ -210,10 +210,11 @@ enum {
     BRIGHTNESS_MIN = 50,
     BRIGHTNESS_DEFAULT = 100,
     BRIGHTNESS_MAX = 150,
-    // UI scale in percent of the PC version's pixel size; 0 is automatic.
+    // UI scale in percent of the automatic size on desktop, which follows the
+    // picture, or of the PC version's pixel size on phones; 0 is automatic.
     UI_SCALE_AUTO = 0,
-    UI_SCALE_MIN = 50,
-    UI_SCALE_MAX = 400,
+    UI_SCALE_MIN = DISPLAY_FULLSCREEN_ONLY ? 50 : 25,
+    UI_SCALE_MAX = DISPLAY_FULLSCREEN_ONLY ? 400 : 100,
     UI_SCALE_STEP = 25
 };
 
@@ -326,8 +327,7 @@ struct SSettingsSDL {
     // Gameplay cameras' horizontal field of view in degrees.
     int32 lFieldOfView;
     bool bHudToEdges;
-    // The HUD and menus' size in percent of the PC version's pixel size
-    // (UI_SCALE_MIN to UI_SCALE_MAX), or UI_SCALE_AUTO for resolution-independent sizing (GpuHudArea).
+    // The HUD and menus' size in percent (UI_SCALE_MIN to UI_SCALE_MAX), or UI_SCALE_AUTO (GpuHudArea).
     int32 lUiScale;
     bool bPixelLighting;
     bool bCharacterShadows;

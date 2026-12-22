@@ -1184,7 +1184,7 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
         "    \"brightness\": 115,\n"
         "    \"field_of_view\": 95,\n"
         "    \"hud_to_edges\": true,\n"
-        "    \"ui_scale\": 175\n"
+        "    \"ui_scale\": 75\n"
         "  },\n"
         "  \"graphics\": {\n"
         "    \"resolution_scale\": 3,\n"
@@ -1294,7 +1294,7 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(Loaded2.lBrightness == 115);
     CHECK(Loaded2.lFieldOfView == 95);
     CHECK(Loaded2.bHudToEdges);
-    CHECK(Loaded2.lUiScale == 175);
+    CHECK(Loaded2.lUiScale == 75);
     CHECK(Loaded2.lRenderScale == 300);
     CHECK(SettingsParseRenderScale("1") == RENDER_SCALE_NATIVE);
     CHECK(SettingsParseRenderScale("0.75") == 75);
@@ -1423,6 +1423,12 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
 
     CHECK(SettingsSetByPath("display.brightness", "60", true));
     CHECK(SettingsSetByPath("display.vsync", "true", true));
+    CHECK(SettingsSetByPath("display.ui_scale", "200", false));
+    CHECK(Settings().lUiScale == UI_SCALE_MAX);
+    CHECK(SettingsSetByPath("display.ui_scale", "10", false));
+    CHECK(Settings().lUiScale == UI_SCALE_MIN);
+    CHECK(SettingsSetByPath("display.ui_scale", "auto", false));
+    CHECK(Settings().lUiScale == UI_SCALE_AUTO);
     CHECK(Settings().lBrightness == 60);
     CHECK(Settings().bVSync);
     CHECK(SettingsSave());

@@ -462,6 +462,15 @@ const char *InputModernActionKey(int32 eActionType)
     return pszLabel[0] ? pszLabel : "UNBOUND";
 }
 
+const char *InputModernEntryPrompt(int32 eActionType)
+{
+    if (InputModernKbmPrompts())
+        return Prompt(InputModernActionKey(eActionType));
+    if (!InputKeyboardPrompts() && InputModernLayout())
+        return Prompt(InputModernActionButton(eActionType));
+    return 0;
+}
+
 const char *InputModernFastDescendButton()
 {
     bool bHeld;

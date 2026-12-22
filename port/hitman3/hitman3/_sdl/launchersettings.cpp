@@ -343,8 +343,9 @@ static void DrawDisplayTab()
     // 0 is Auto; the values from there are UI_SCALE_MIN to UI_SCALE_MAX.
     const int32 lUiScaleWas = S.lUiScale;
     if (IntRow("UI scale",
-            "Auto keeps HUD and menu proportions consistent across desktop resolutions and follows display density on mobile. "
-            "100% uses the PC game's pixel size.",
+            DISPLAY_FULLSCREEN_ONLY
+                ? "Auto follows the display density. 100% uses the PC game's pixel size."
+                : "The size of the HUD and menus. They fill the same share of the picture at every resolution. Auto is the full size.",
             &S.lUiScale, UI_SCALE_AUTO, UI_SCALE_MAX, UI_SCALE_STEP, "%d%%", "AUTO", UI_SCALE_AUTO) &&
         S.lUiScale > UI_SCALE_AUTO && S.lUiScale < UI_SCALE_MIN)
         S.lUiScale = lUiScaleWas == UI_SCALE_AUTO ? static_cast<int32>(UI_SCALE_MIN) : static_cast<int32>(UI_SCALE_AUTO);

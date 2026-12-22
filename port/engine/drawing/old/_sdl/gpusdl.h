@@ -32,10 +32,11 @@ void GpuSetMinimumAspect(float fAspect);
 SDL_Window *GpuWindow();
 // Centred fraction of the game picture available to menus and HUD elements.
 SDL_FPoint GpuSafeUiScale();
+float GpuDesktopUiScale();
 // The area the HUD is placed in: its left edge and width in logical screen
 // pixels (the 4:3 picture, or the whole widescreen picture with the HUD at the
-// screen edges). Auto uses 720 logical lines on desktop and follows
-// display density on phones and tablets. False without a window size.
+// screen edges). Desktop uses 720 logical lines over GpuDesktopUiScale; phones
+// and tablets follow the display density. False without a window size.
 bool GpuHudArea(float *pfLeft, float *pfWidth, float *pfPixelsW, float *pfPixelsH);
 // Logical screen pixels, offset by (fOriginX, fOriginY), to clip space over the
 // whole target.

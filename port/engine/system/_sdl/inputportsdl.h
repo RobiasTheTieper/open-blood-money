@@ -93,6 +93,7 @@ const char *InputModernActionButton(int32 eActionType);
 // its action is bound to (Back drags, Reload takes clothes, Melee strangles and
 // places, Interact the rest; "E", "MIDDLE CLICK"), bare, or "UNBOUND".
 const char *InputModernActionKey(int32 eActionType);
+const char *InputModernEntryPrompt(int32 eActionType);
 // What a modern keyboard and mouse action (EModernKbmAction) is bound to, as a
 // prompt names it, bare: its first binding, or the alternate when that is empty
 // ("E", "RIGHT CLICK", "WHEEL" for both wheel directions); "" when unbound.

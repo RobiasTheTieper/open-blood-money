@@ -140,9 +140,9 @@ static void PortSetPcCaps(ZActionMenuFade *pMenu, REF rBigCap, REF rText, REF rT
 }
 
 // The name the PC writes on a key cap (PC 0x66d9e0): the key's name in capitals,
-// cut to its first three letters, except that the pick-up key, Space by
+// cut to its first three letters, except that Space, the pick-up key by
 // default, reads AllLevels/Interface/KeyConfiguration/PickupSPC ("SPC").
-static void PortCapName(const char *pszKey, bool bPickup, char *pszOut, size_t lSize)
+static void PortCapName(const char *pszKey, char *pszOut, size_t lSize)
 {
     char szName[32];
     size_t lLength = 0;
@@ -152,7 +152,7 @@ static void PortCapName(const char *pszKey, bool bPickup, char *pszOut, size_t l
         szName[lLength++] = static_cast<char>(SDL_toupper(static_cast<unsigned char>(*p)));
     }
     szName[lLength] = 0;
-    if (lLength >= 2 && bPickup && strcmp(szName, "SPACE") == 0) {
+    if (strcmp(szName, "SPACE") == 0) {
         const char *pszSpc = 0;
         ResourceCollection *pLocale = g_pEngineData ? g_pEngineData->m_pLocaleResources : 0;
         if (pLocale && pLocale->HasResource("AllLevels/Interface/KeyConfiguration/PickupSPC"))
@@ -189,7 +189,7 @@ static bool PortDrawPcKeyCap(ZActionMenuFade *pMenu, SPortKeyLabel *pLabel, cons
     if (!PortPcLayout() || !InputKeyboardPrompts() || !pLabel->pCapText || !pLabel->pCapTextOutline)
         return false;
     char szCap[8];
-    PortCapName(pszKey, strcmp(pLabel->pszKeyAction, "PickupMenuOpen") == 0, szCap, sizeof(szCap));
+    PortCapName(pszKey, szCap, sizeof(szCap));
     if (strcmp(pLabel->szCapText, szCap) != 0) {
         SDL_strlcpy(pLabel->szCapText, szCap, sizeof(pLabel->szCapText));
         pLabel->pCapText->SetText(pLabel->szCapText);
@@ -220,8 +220,10 @@ struct SActionPrompt {
     const char *text;
     uint32 glyph;
 
-    explicit SActionPrompt(ZActionMenuFade *menu)
-        : label(KeyLabel(menu)), text(label->pszKeyAction ? InputPromptLabel(label->pszKeyAction) : 0), glyph(InputKeyboardPrompts() ? 0 : PcPadLabelGlyph(text))
+    explicit SActionPrompt(ZActionMenuFade *menu, const char *entryPrompt = 0)
+        : label(KeyLabel(menu)), text(entryPrompt ? entryPrompt : label->pszKeyAction ? InputPromptLabel(label->pszKeyAction)
+                                                                                      : 0),
+          glyph(InputKeyboardPrompts() ? 0 : PcPadLabelGlyph(text))
     {
     }
 
@@ -371,7 +373,8 @@ void ZActionMenuBase::Draw(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpace,
     M33 m1;
     V3 p1;
     mreset(m1);
-    const SActionPrompt prompt(this);
+    const bool closedEntry = !m_bMenuOpen && m_ActionEntrys.Count() >= 2;
+    const SActionPrompt prompt(this, closedEntry ? InputModernEntryPrompt(m_ActionEntrys[0].m_eActionType) : 0);
     const SDL_FPoint offset = ActionRowOffset(prompt, m_bActionMenuThis ? ActionRow::Action : ActionRow::Pickup, m_fXPos, m_fYPos);
     const float dx = offset.x, dy = offset.y;
     if (m_ActionEntrys.Count() >= 2) {
