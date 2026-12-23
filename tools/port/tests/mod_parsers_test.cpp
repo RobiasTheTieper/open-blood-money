@@ -479,12 +479,14 @@ static void TestXboxScene() {
     Deflate(reinterpret_cast<const char *>(geometry), sizeof(geometry), &gms);
 
     // Two entries share an inventory filter. A same-sized, unrelated
-    // PRM block must keep the normal 32-bit conversion.
-    const char names[] = "PostFilterCollection";
+    // PRM block must keep the normal 32-bit conversion. The animated filter
+    // has one list of buffer frames.
+    const char names[] = "PostFilterCollection\0PostFilterAnim";
     const uint8 records[] = {
         2, 9, 0, 0, 0, 0, 9, 0, 0, 0, 0, 9, 0, 0, 0, 0, 9, 0, 0, 0, 0, 126, // root
-        1, 0, 0, 0, 1, 12, 0, 0, 0, 0, // one controller, name token 0
+        1, 0, 0, 0, 2, 12, 0, 0, 0, 0, // two controllers, name token 0
         2, 12, 0, 0, 0, 0, 12, 0, 0, 0, 0, 9, 0, 0, 0, 1, 126, // collection handle 1
+        12, 0, 0, 0, 1, 2, 9, 0, 0, 0, 5, 126, // name token 1, frames handle 5
         124, 127
     };
     uint8 prp[35 + sizeof(names) + sizeof(records)] = {};
@@ -495,10 +497,10 @@ static void TestXboxScene() {
     PortWriteU32BE(prp + 31 + sizeof(names), 2);
     SDL_memcpy(prp + 35 + sizeof(names), records, sizeof(records));
 
-    constexpr uint32 filter = 32, other = filter + 176, font = other + 176, table = font + 64;
-    uint8 prm[table + 5 * 16] = {};
+    constexpr uint32 filter = 32, other = filter + 176, font = other + 176, anim = font + 64, frames = anim + 32, table = frames + 64;
+    uint8 prm[table + 7 * 16] = {};
     PortWriteU32BE(prm, table);
-    PortWriteU32BE(prm + 4, 5);
+    PortWriteU32BE(prm + 4, 7);
     PortWriteU32BE(prm + table + 16, 16);
     PortWriteU32BE(prm + table + 20, 16);
     PortWriteU32BE(prm + 16, 2);
@@ -523,6 +525,16 @@ static void TestXboxScene() {
     PortWriteU32BE(prm + font + 32, 'A');
     PortWriteU32BE(prm + font + 40, 0x01020304);
     PortWriteU32BE(prm + font + 44, 0x080e00ff);
+    // Two buffer frames, 24 bytes each, and the end mark
+    PortWriteU32BE(prm + table + 80, anim);
+    PortWriteU32BE(prm + table + 84, 32);
+    PortWriteU32BE(prm + table + 96, frames);
+    PortWriteU32BE(prm + table + 100, 64);
+    PortWriteU32BE(prm + anim, 6);
+    PortWriteU32BE(prm + frames + 24, 30);
+    PortWriteU32BE(prm + frames + 28, 0x00030004);
+    PortWriteU32BE(prm + frames + 48, 0xffffffff);
+    PortWriteU32BE(prm + frames + 52, 0x00050006);
     SZipSpec entries[] = {
         { "scene_News.gms", reinterpret_cast<const char *>(gms.pData), true },
         { "scene.buf", reinterpret_cast<const char *>(buffer), true },
@@ -549,6 +561,12 @@ static void TestXboxScene() {
         CHECK(PortReadU32LE(data + font + 8) == 14);
         CHECK(PortReadU32LE(data + font + 32) == 'A');
         CHECK(!SDL_memcmp(data + font + 40, prm + font + 40, 12));
+        CHECK(PortReadU32LE(data + anim) == 6);
+        CHECK(PortReadU32LE(data + frames + 24) == 30);
+        CHECK(PortReadU16LE(data + frames + 28) == 3);
+        CHECK(PortReadU16LE(data + frames + 30) == 4);
+        CHECK(PortReadU32LE(data + frames + 48) == 0xffffffff);
+        CHECK(PortReadU32LE(data + frames + 52) == 0x00050006);
     }
     SDL_free(data);
     data = archive ? static_cast<uint8 *>(Xbox360Read(archive, &scene, 0, &size)) : nullptr;

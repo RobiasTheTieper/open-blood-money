@@ -17,7 +17,7 @@ struct SXboxScene {
     std::map<size_t, float> pictureScaleY;
     bool postMission = false;
     bool newspaper = false;
-    std::set<size_t> filters, filterCollections;
+    std::set<size_t> filters, filterCollections, filterAnims;
     Handles cloth;
     size_t palettes = 0;
     size_t boxes = 0;
@@ -242,6 +242,8 @@ void Properties(SXboxScene &scene, const Geometry &geometry, const Bytes &raw)
             filterControllers[index] = &scene.filters;
         if (!SDL_strcmp(name, "PostFilterCollection") || !SDL_strcmp(name, "CutSequencePostFilterCollection"))
             filterControllers[index] = &scene.filterCollections;
+        if (!SDL_strcmp(name, "PostFilterAnim"))
+            filterControllers[index] = &scene.filterAnims;
         i = end;
     }
     Swap(data, 15, 31);
@@ -329,8 +331,9 @@ void Properties(SXboxScene &scene, const Geometry &geometry, const Bytes &raw)
             ++pos;
             continue;
         }
-        // A controller name precedes its object. These four controllers each
-        // serialize one integer, the handle of a filter or a collection.
+        // A controller name precedes its object. These five controllers each
+        // serialize one integer, the handle of a filter, a collection or the
+        // frames of an animated filter.
         if (tag == 12 && !depth && geom) {
             auto controller = filterControllers.find(Word(data, pos));
             filterHandles = controller == filterControllers.end() ? nullptr : controller->second;
@@ -948,6 +951,25 @@ void PostFilters(Bytes &data, const Bytes &raw, const Blocks &blocks, const SXbo
         Block b = blocks.at(handle);
         if (b.size == 176)
             Restore(data, raw, b.start + 100, b.start + 176, 38);
+    }
+    // An animated filter, such as the one that plays when 47 dies, holds eight
+    // lists of frames. In four kinds of frame, uint16 palette indices follow the
+    // floats. The frame number 0xffffffff ends a list.
+    constexpr struct {
+        size_t size, palettes;
+    } frames[] = { { 24, 4 }, { 24, 4 }, { 12, 8 }, { 52, 32 }, { 36, 16 } };
+    std::set<size_t> lists; // two animations can share a list
+    for (size_t handle : scene.filterAnims) {
+        Block b = blocks.at(handle);
+        Check(b.size >= 32);
+        for (size_t i = 0; i < SDL_arraysize(frames); ++i) {
+            size_t list = Word(raw, b.start + 4 * i);
+            if (!list || !lists.insert(list).second)
+                continue;
+            Block f = blocks.at(list);
+            for (size_t p = f.start; p + frames[i].size <= f.start + f.size && Word(raw, p) != UINT32_MAX; p += frames[i].size)
+                Restore(data, raw, p + frames[i].palettes, p + frames[i].size, (frames[i].size - frames[i].palettes) / 2);
+        }
     }
 }
 
