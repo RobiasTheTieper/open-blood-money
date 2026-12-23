@@ -206,9 +206,7 @@ void rooms() {
     int hall = r.at({ 200, 100, 200 }), office = r.at({ 600, 100, 200 }), yard = r.at({ 1000, 100, 200 });
     // Both faces of a wall, a wall face behind its volume, a threshold and the
     // outside of the building.
-    check(r.before({ 400, 100, 300 }, { -1, 0, 0 }) == hall && r.before({ 420, 100, 300 }, { 1, 0, 0 }) == office &&
-            r.before({ 412, 100, 300 }, { -1, 0, 0 }) == hall && r.before({ 405, 0, 200 }, { 0, 1, 0 }) == hall &&
-            r.before({ 415, 0, 200 }, { 0, 1, 0 }) == office && r.before({ -20, 100, 200 }, { -1, 0, 0 }) == 0,
+    check(r.before({ 400, 100, 300 }, { -1, 0, 0 }) == hall && r.before({ 420, 100, 300 }, { 1, 0, 0 }) == office && r.before({ 412, 100, 300 }, { -1, 0, 0 }) == hall && r.before({ 405, 0, 200 }, { 0, 1, 0 }) == hall && r.before({ 415, 0, 200 }, { 0, 1, 0 }) == office && r.before({ -20, 100, 200 }, { -1, 0, 0 }) == 0,
         "wrong room in front of a surface");
     // Both faces of each wall. The doorway is 100 cm wide and 200 cm high, the
     // window 200 by 100.
@@ -534,12 +532,12 @@ void reflections() {
         string json = R"({"extras":{"obm_surfaces":)" + decimal(version) + probes + R"(},
  "scenes":[{"nodes":[0,1,2,3]}],"nodes":[{"name":"start","translation":[2,0,2]},{"name":"room_A","mesh":0},{"name":"room_B","mesh":1},
  {"mesh":2,"extras":{"obm_surface":true,"obm_mover":"00112233445566778899aabbccddeeff"}}],
- "materials":[{"pbrMetallicRoughness":{"metallicFactor":0,"roughnessFactor":)" +
-            string(rough) + R"(}}],"textures":[{"source":0}],"images":[{"bufferView":1}],
+ "materials":[{"pbrMetallicRoughness":{"metallicFactor":0,"roughnessFactor":)"
+            + string(rough) + R"(}}],"textures":[{"source":0}],"images":[{"bufferView":1}],
  "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]},{"primitives":[{"attributes":{"POSITION":1}}]},
  {"primitives":[{"material":0,"attributes":{"POSITION":2,"NORMAL":3}}]}],
- "bufferViews":[{"buffer":0,"byteLength":216},{"buffer":0,"byteOffset":216,"byteLength":)" +
-            decimal(image.size()) + R"(}],
+ "bufferViews":[{"buffer":0,"byteLength":216},{"buffer":0,"byteOffset":216,"byteLength":)"
+            + decimal(image.size()) + R"(}],
  "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},
  {"bufferView":0,"byteOffset":36,"componentType":5126,"count":3,"type":"VEC3"},
  {"bufferView":0,"byteOffset":72,"componentType":5126,"count":6,"type":"VEC3"},
