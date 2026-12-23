@@ -44,6 +44,15 @@
  
  class ZOldViewPS2 : public ZOldViewBase {
  public:
+@@ -286,7 +288,7 @@
+     unsigned char unknown_8e66[0x8e80 - 0x8e66];
+ };
+ 
+-typedef char check_zoldviewps2_size[(sizeof(void *) != 4 || (sizeof(ZOldViewPS2) == 0x8e80)) ? 1 : -1];
++typedef char check_zoldviewps2_size[(sizeof(void *) != 4 || (sizeof(ZOldViewPS2) == 0x8e80 + DRAW_ID_LIST_EXTRA)) ? 1 : -1];
+ 
+ struct ZBoundElement {
+     V3 vCenter;
 --- a/engine/drawing/old/zdrawidlist.cpp
 +++ b/engine/drawing/old/zdrawidlist.cpp
 @@ -141,7 +141,7 @@
@@ -68,6 +77,34 @@
      uint32 m_lLastUpdateFrame; // 0x410
      DRAWLISTTYPE m_lType; // 0x414
      uint32 m_lDrawIdIndex; // 0x418
+@@ -62,7 +62,9 @@
+     ZOldViewEntry *m_pViewEntry; // 0x444
+ };
+ 
+-typedef char check_zolddrawidlist_size[(sizeof(void *) != 4 || (sizeof(ZOldDrawIdList) == 0x450)) ? 1 : -1];
++// What the two longer lists add to every class that holds them.
++enum { DRAW_ID_LIST_EXTRA = 2 * (2048 - 512) };
++typedef char check_zolddrawidlist_size[(sizeof(void *) != 4 || (sizeof(ZOldDrawIdList) == 0x450 + DRAW_ID_LIST_EXTRA)) ? 1 : -1];
+ 
+ class ZOldDrawIdListMirror : public ZOldDrawIdList {
+ public:
+@@ -98,7 +100,7 @@
+     bool m_bOnlyCurrentRoom; // 0x4d1
+ };
+ 
+-typedef char check_zolddrawidlistmirror_size[(sizeof(void *) != 4 || (sizeof(ZOldDrawIdListMirror) == 0x4e0)) ? 1 : -1];
++typedef char check_zolddrawidlistmirror_size[(sizeof(void *) != 4 || (sizeof(ZOldDrawIdListMirror) == 0x4e0 + DRAW_ID_LIST_EXTRA)) ? 1 : -1];
+ 
+ class ZOldDrawIdListMirrorGroup : public ZOldDrawIdListMirror {
+ public:
+@@ -123,6 +125,6 @@
+     ZStackArray<64, ZGeomViewEntry *> m_ViewEntries; // 0x4d4
+ };
+ 
+-typedef char check_zolddrawidlistmirrorgroup_size[(sizeof(void *) != 4 || (sizeof(ZOldDrawIdListMirrorGroup) == 0x5e0)) ? 1 : -1];
++typedef char check_zolddrawidlistmirrorgroup_size[(sizeof(void *) != 4 || (sizeof(ZOldDrawIdListMirrorGroup) == 0x5e0 + DRAW_ID_LIST_EXTRA)) ? 1 : -1];
+ 
+ #endif
 --- a/engine/drawing/old/zdrawsortlist.cpp
 +++ b/engine/drawing/old/zdrawsortlist.cpp
 @@ -1,3 +1,4 @@
@@ -397,6 +434,14 @@
  };
  class ZRoomDrawEntry;
  class ZCameraSpace;
+@@ -220,6 +220,6 @@
+     m_pFirstGeom = pGeomViewEntry;
+ }
+ 
+-typedef char check_zoldviewbase_size[(sizeof(void *) != 4 || (sizeof(ZOldViewBase) == 0x87f0)) ? 1 : -1];
++typedef char check_zoldviewbase_size[(sizeof(void *) != 4 || (sizeof(ZOldViewBase) == 0x87f0 + DRAW_ID_LIST_EXTRA)) ? 1 : -1];
+ 
+ #endif
 --- a/engine/drawing/renderbase.cpp
 +++ b/engine/drawing/renderbase.cpp
 @@ -843,14 +843,14 @@
