@@ -89,6 +89,10 @@ def play(level, target, test, out, args):
                     returned = game.lua(Path(file).read_text(encoding="utf-8"), test.get("timeout", 300))
                     results += [r for r in returned or [] if isinstance(r, (int, float, str))]
                 except (RuntimeError, OSError) as exc:
+                    # After the last mission of the campaign Quick Play leaves the level by itself.
+                    if not mod and any("goes back to the launcher" in line for line in game.lines()):
+                        results.append("the mission is over")
+                        break
                     wrong.append(f"{Path(file).stem}: {exc}")
                     if game.proc.poll() is not None:
                         break

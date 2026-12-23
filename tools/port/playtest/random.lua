@@ -38,6 +38,8 @@ local done, steps, stop = {}, 0, play.time() + SECONDS
 while play.time() < stop do
   steps = steps + 1
   if not obm.dev.status().gameplay then play.log("the mission ended") break end
+  -- The game's clock stops with the menu that follows.
+  if (P.state() or {}).dead then play.log("47 died") break end
   if (P.get_health() or 0) < 60 then P.set_health(100) end
   local part = 1 - (stop - play.time()) / SECONDS
   local r = math.random()
@@ -45,7 +47,9 @@ while play.time() < stop do
   elseif r < .5 then
     local all = W.actors()
     local a = all[math.random(math.max(#all, 1))]
-    if a and a.x then play.put(a.x + 90, a.y, a.z) end
+    -- The campaign keeps people it needs later in places without a floor.
+    local y = a and a.x and W.ground_height(a.x + 90, a.z, a.y + 100)
+    if y and math.abs(y - a.y) < 100 and W.path(sx, sy, sz, a.x + 90, y, a.z) then play.put(a.x + 90, y, a.z) end
   elseif r < .6 then
     local x, y, z = play.here()
     P.walk_to(x + math.random(-600, 600), y, z + math.random(-600, 600), math.random() < .5)
@@ -83,6 +87,6 @@ local list = {}
 for name, count in pairs(done) do list[#list + 1] = name .. "=" .. count end
 table.sort(list)
 play.log("random:", steps, "steps,", table.concat(list, " "))
-if obm.dev.status().gameplay then play.speed(1) P.set_health(100) end
+if obm.dev.status().gameplay and not (P.state() or {}).dead then play.speed(1) P.set_health(100) end
 play.done()
 return steps

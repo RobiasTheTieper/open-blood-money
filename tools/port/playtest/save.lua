@@ -1,6 +1,6 @@
 -- Saves the mission, SAVES times a second apart, and loads it; loaded.lua looks
 -- at what came back.
-if not obm.dev.status().gameplay then return "the mission is over" end
+if not obm.dev.status().gameplay or (obm.player.state() or {}).dead then return "the mission is over" end
 play.speed(1)
 play.wait(.5)
 for _ = 2, SAVES or 1 do
