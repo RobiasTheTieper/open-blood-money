@@ -379,8 +379,10 @@ static void DrawFrame()
     s_Page.bPhoneMenu = phone && screen != LAUNCHER_SCREEN_MAIN;
     // A gamemode can add a third row of loadout cards.
     const float phoneHeight = phoneQuickPlay && HasCardSettings(ModManagerActiveGamemodeMod()) ? 840.0f : 720.0f;
-    s_Page.fScale = SDL_clamp(phone ? SDL_min(area.y / phoneHeight, area.x / 1280.0f) : area.y / 900.0f,
-        DISPLAY_FULLSCREEN_ONLY ? 0.25f : 0.40f, DISPLAY_FULLSCREEN_ONLY ? 4.0f : 1.5f);
+    // A 1440p or 4K window grows with its height as a smaller one does, but
+    // no wider than a 16:9 one: a tall window has no room for it.
+    const float desktop = SDL_min(area.y / 900.0f, SDL_max(area.x / 1600.0f, 1.5f));
+    s_Page.fScale = SDL_clamp(phone ? SDL_min(area.y / phoneHeight, area.x / 1280.0f) : desktop, DISPLAY_FULLSCREEN_ONLY ? 0.25f : 0.40f, 4.0f);
     DrawBackdrop(pViewport->Pos, pViewport->Size);
     const float fMargin = SDL_clamp(area.x * 0.048f, Scaled(28.0f), Scaled(92.0f));
     const float fSidebarW = SDL_clamp(area.x * 0.255f, Scaled(220.0f), Scaled(420.0f));
