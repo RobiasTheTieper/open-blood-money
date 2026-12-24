@@ -383,6 +383,11 @@ void LoadoutSetAllEquipment(bool enabled)
 
 void ApplyLauncherLoadout(ZLevelLinking *level, bool bBriefing)
 {
+    // A direct start skips ZWeaponSelector::Setup, which unpacks what the profile
+    // carried on its last mission. The dual pistols are a row of their own.
+    level->ClearSuitcase();
+    level->RemoveAvailableItem(eHM3CustomHardballerPickup);
+
     for (int slot = 0; slot < LOADOUT_GUN_SLOTS; ++slot) {
         const int value = GunOption(slot, gunChoice[slot]);
         if (value >= CUSTOM) {
