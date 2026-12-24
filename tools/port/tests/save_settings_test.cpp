@@ -893,6 +893,70 @@ static void TestProfileRecoveryAndWorldIdentity() {
     StopStubGame();
 }
 
+// Loading restarts the mission with the current loadout, so a save made with
+// another one must be refused: its items have nothing to load into.
+static void TestSaveLoadout() {
+    char dir[USER_FILE_MAX_PATH], path[USER_FILE_MAX_PATH];
+    SubDir("loadout", dir, sizeof(dir));
+    UserSetRoot(dir);
+    SDL_snprintf(path, sizeof(path), "%s/Loadout47.obmprofile.json", dir);
+    sProfileHeader *header = StartStubGame("Loadout47");
+    sHeader &campaign = header->aHeaders[1];
+    campaign.lNumAvailableItems = 3;
+    campaign.aAvailableItems[0].set(eHM3CustomHardballer, 36, 0x280, 0x280, true);
+    campaign.aAvailableItems[1].set(eHM3CustomSniper, 10, 0, 0, false);
+    campaign.aAvailableItems[2].set(eHM3ItemCoin, 10, 0, 0, true);
+    CHECK(SaveProfileWriteHeader(header));
+    ZHM3SavePS2 session;
+    session.SetSaveGameSlot(0);
+    CHECK(session.SaveGame(false) == ZHM3SavePS2::SUCCESS);
+    CHECK(WriteQuickFixture());
+    char control[128], data[128];
+    SObmSaveSlotInfo slots[3];
+    auto checkLoadout = [&](bool allowed) {
+        CHECK(SaveSlotList(slots, 3) == 3 && !slots[0].bEmpty && slots[0].bLoadable == allowed);
+        CHECK(session.EnumerateGames(false) == ZHM3SavePS2::SUCCESS);
+        CHECK(session.GetGameInfo(0)->bEmpty == !allowed);
+        CHECK(SaveQuickSaveLoad(control, sizeof(control), data, sizeof(data)) == allowed);
+        CHECK(session.LoadGame(false) == (allowed ? ZHM3SavePS2::SUCCESS : ZHM3SavePS2::LOAD_ERROR));
+    };
+    checkLoadout(true);
+
+    // A weapon left behind, one more packed, another upgrade or another count.
+    campaign.aAvailableItems[0].bInSuitcase = false;
+    checkLoadout(false);
+    campaign.aAvailableItems[0].bInSuitcase = true;
+    campaign.aAvailableItems[1].bInSuitcase = true;
+    checkLoadout(false);
+    campaign.aAvailableItems[1].bInSuitcase = false;
+    campaign.aAvailableItems[0].lUpgradeMask = 0x80;
+    checkLoadout(false);
+    campaign.aAvailableItems[0].lUpgradeMask = 0x280;
+    campaign.aAvailableItems[2].lNumAmmo = 9;
+    checkLoadout(false);
+    campaign.aAvailableItems[2].lNumAmmo = 10;
+    checkLoadout(true);
+
+    // Items that stay in the hideout do not matter.
+    campaign.aAvailableItems[1].lUpgradeMask = 1;
+    checkLoadout(true);
+
+    // Saves from before the loadout was recorded stay available.
+    char *doc = ReadTextFile(path);
+    CHECK(doc != nullptr);
+    int renamed = 0;
+    for (char *key = doc ? SDL_strstr(doc, "\"loadout_key\"") : nullptr; key; key = SDL_strstr(key, "\"loadout_key\"")) {
+        SDL_memcpy(key + 1, "unused_keys", 11);
+        renamed++;
+    }
+    CHECK(renamed == 2);
+    CHECK(doc && SDL_SaveFile(path, doc, SDL_strlen(doc)));
+    SDL_free(doc);
+    campaign.aAvailableItems[0].bInSuitcase = false;
+    checkLoadout(true);
+    StopStubGame();
+}
+
 static void TestSettingsWriteLimit() {
     char dir[USER_FILE_MAX_PATH], path[USER_FILE_MAX_PATH];
     SubDir("settings_limit", dir, sizeof(dir));
@@ -1899,6 +1963,7 @@ int main(int argc, char **argv) {
     TestStandaloneFirst(false);
     TestStandaloneFirst(true);
     TestProfileRecoveryAndWorldIdentity();
+    TestSaveLoadout();
     TestSaveSizeLimits();
     TestRenamedProfileFile();
     TestAutoLoadProfile();

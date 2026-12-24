@@ -63,7 +63,7 @@ void ClearSaveStreams();
 // Campaign and level compatibility.
 void BeginCampaign(const sProfileHeader &profile, uint32 crc, uint64 fileTime);
 void IdentifyLegacyCampaign(SModJson *doc);
-void WriteSaveIdentity(SModJson *entry, int32 number, const char *name, uint64 fileTime);
+void WriteSaveIdentity(SModJson *entry, int32 number, const char *name, uint64 fileTime, const sProfileHeader *profile);
 bool MatchesWorld(const SModJson *entry);
 bool SlotEntryValid(const SModJson *entry);
 bool CanLoadSlot(const SModJson *entry, const SModJson *doc, ZLevelLinking *level, bool quick);

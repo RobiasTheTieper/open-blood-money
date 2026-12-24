@@ -11,6 +11,8 @@ static uint64 s_lSessionProfileFileTime;
 static char s_szCampaignKey[160];
 static uint64 s_Session;
 
+enum { LOADOUT_KEY_MAX = OBM_AVAILABLE_ITEMS_MAX * 48 };
+
 // A slot belongs to a profile, difficulty and campaign starting point. Only
 // stable progression fields belong in its key: save counts, options and the
 // index assigned while listing profiles can all change during a mission.
@@ -57,6 +59,40 @@ void IdentifyLegacyCampaign(SModJson *doc)
     SaveSet(doc, "legacy_profile_crc", ModJsonNewNumber(JsonReadU32(latest, "profile_crc", 0)));
 }
 
+// The items 47 started the mission with. Loading restarts the mission with the
+// current ones and then reads each saved item back into them, so a different
+// set reads past the items it finds and crashes. Upgrades and counts matter
+// too: they add clips, a second weapon, a case or more copies of an item.
+static bool LoadoutKey(const sProfileHeader &profile, char *key, size_t size)
+{
+    const int32 difficulty = SDL_clamp(profile.lDifficulty, 0, OBM_DIFFICULTY_COUNT - 1);
+    const sHeader &h = profile.aHeaders[difficulty];
+    const int32 count = SDL_clamp(h.lNumAvailableItems, 0, OBM_AVAILABLE_ITEMS_MAX);
+    size_t used = 0;
+    key[0] = 0;
+    for (int32 i = 0; i < count; ++i) {
+        const sSuitcaseItem &item = h.aAvailableItems[i];
+        if (!item.bInSuitcase)
+            continue;
+        const int written = SDL_snprintf(key + used, size - used, "%s%d:%d:%" SDL_PRIx64, used ? "/" : "",
+            static_cast<int>(item.ItemType), static_cast<int>(item.lNumAmmo), static_cast<Uint64>(item.lUpgradeMask));
+        if (written < 0 || static_cast<size_t>(written) >= size - used)
+            return false;
+        used += written;
+    }
+    return true;
+}
+
+// Saves from before the key was recorded cannot be checked and stay available.
+static bool SlotMatchesLoadout(const SModJson *slot, const sProfileHeader *profile)
+{
+    const SModJson *saved = ModJsonGet(slot, "loadout_key");
+    char key[LOADOUT_KEY_MAX];
+    if (!saved || !profile || !LoadoutKey(*profile, key, sizeof(key)))
+        return true;
+    return SDL_strcmp(ModJsonString(slot, "loadout_key", ""), key) == 0;
+}
+
 bool SlotEntryValid(const SModJson *pSlot)
 {
     if (!pSlot || pSlot->eType != MOD_JSON_OBJECT)
@@ -83,12 +119,15 @@ static bool SlotMatchesCampaign(const SModJson *slot, const SModJson *profileDoc
         SDL_strcmp(ModJsonString(profileDoc, "legacy_campaign_key", ""), s_szCampaignKey) == 0;
 }
 
-void WriteSaveIdentity(SModJson *entry, int32 number, const char *name, uint64 fileTime)
+void WriteSaveIdentity(SModJson *entry, int32 number, const char *name, uint64 fileTime, const sProfileHeader *profile)
 {
     SaveSet(entry, "file_time", JsonNewU64Dec(fileTime));
     SaveSet(entry, "campaign_key", ModJsonNewString(s_szCampaignKey));
     SaveSet(entry, "profile_crc", ModJsonNewNumber(static_cast<double>(s_lSessionProfileCRC)));
     SaveSet(entry, "profile_file_time", JsonNewU64Dec(s_lSessionProfileFileTime));
+    char loadout[LOADOUT_KEY_MAX];
+    if (profile && LoadoutKey(*profile, loadout, sizeof(loadout)))
+        SaveSet(entry, "loadout_key", ModJsonNewString(loadout));
     SaveSet(entry, "level", ModJsonNewNumber(number));
     SaveSet(entry, "level_name", ModJsonNewString(name ? name : ""));
     if (const SModLevelDef *custom = ModManagerActiveCustomLevel()) {
@@ -128,7 +167,9 @@ bool CanLoadSlot(const SModJson *entry, const SModJson *doc, ZLevelLinking *leve
         if (*saved && current && *current && SDL_strcasecmp(saved, current) != 0)
             return false;
     }
-    return disabled || SlotMatchesCampaign(entry, doc);
+    if (disabled)
+        return true;
+    return SlotMatchesCampaign(entry, doc) && SlotMatchesLoadout(entry, level ? level->GetProfileHeader() : nullptr);
 }
 
 } // namespace SaveStorage
