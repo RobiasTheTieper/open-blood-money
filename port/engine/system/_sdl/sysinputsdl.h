@@ -904,6 +904,28 @@ inline float ModernPadMoveSpeed(float fStick, bool bRun, bool bCrouch, bool bSho
     return fSpeed;
 }
 
+// 47's speed with the pad this frame (0 a walk, 1 a full run), from the last
+// frame's and the stick's. The game takes the stick's as it is, so a push or a
+// button that changes it jumps from a walk to a run in one frame. Once 47 has
+// been moving for PAD_MOVE_START_SECONDS the speed follows the stick instead,
+// PAD_MOVE_SPEED_RATE of the range a second. The first moments take the stick's,
+// as the game's run start needs. A run, from PAD_MOVE_RUN up, lasts until the
+// stick asks for less than PAD_MOVE_RUN_KEEP, so a stick held near the limit
+// does not switch back and forth.
+constexpr float PAD_MOVE_START_SECONDS = 0.15f;
+constexpr float PAD_MOVE_SPEED_RATE = 4.0f;
+constexpr float PAD_MOVE_RUN = 0.8f;
+constexpr float PAD_MOVE_RUN_KEEP = 0.7f;
+inline float PadMoveSpeedStep(float fLast, float fStick, float fMovingSeconds, float fDeltaSeconds)
+{
+    if (fMovingSeconds < PAD_MOVE_START_SECONDS)
+        return fStick;
+    if (fLast >= PAD_MOVE_RUN && fStick >= PAD_MOVE_RUN_KEEP)
+        fStick = SDL_max(fStick, PAD_MOVE_RUN);
+    const float fStep = PAD_MOVE_SPEED_RATE * fDeltaSeconds;
+    return fStick > fLast ? SDL_min(fStick, fLast + fStep) : SDL_max(fStick, fLast - fStep);
+}
+
 // The modern layout's left stick in gameplay, raw (before the dead zone): its
 // length is set so that the game's pad speed, (length - 0.6) x 2.5 after the dead
 // zone (ZHitman3ControlConsole's and ZHitman3ControlConsoleStrafe's

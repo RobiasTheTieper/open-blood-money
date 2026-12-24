@@ -313,6 +313,21 @@ static void TestSprint() {
     P.Let(PAD_LEFT1);
     P.Frame();
 
+    // From a standstill the stick's own speed; then a ramp, the same in time at
+    // any frame rate, and a run that holds until the stick asks for much less.
+    CHECK(PadMoveSpeedStep(0.0f, 1.0f, 0.1f, 1.0f / 60.0f) == 1.0f);
+    const float afRate[] = { 30.0f, 60.0f, 240.0f };
+    for (const float fRate : afRate) {
+        float fSpeed = 0.0f;
+        for (int32 i = 0; i != static_cast<int32>(fRate / 10.0f + 0.5f); i++)
+            fSpeed = PadMoveSpeedStep(fSpeed, 1.0f, 1.0f, 1.0f / fRate);
+        CHECK(SDL_fabsf(fSpeed - 0.4f) < 0.001f);
+    }
+    CHECK(PadMoveSpeedStep(0.2f, 0.21f, 1.0f, 1.0f / 60.0f) == 0.21f);
+    CHECK(PadMoveSpeedStep(0.8f, 0.72f, 1.0f, 1.0f / 60.0f) == 0.8f);
+    CHECK(PadMoveSpeedStep(0.8f, 0.6f, 1.0f, 1.0f / 60.0f) < 0.8f);
+    CHECK(PadMoveSpeedStep(0.75f, 0.72f, 1.0f, 1.0f / 60.0f) == 0.72f);
+
     // Reprisal's speed: (stick - 0.2) / 0.8, at most 0.2 without Run, at least
     // 0.5 with it; crouching the stick alone, at most 0.5 without Run; in the
     // shoulder camera at most 0.4 (0.1 crouching).

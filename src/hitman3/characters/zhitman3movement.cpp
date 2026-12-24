@@ -635,7 +635,7 @@ void ZHM3MovementPrimaryMove::CalcNewSpeed(const float *m0, const float *p0, flo
 }
 
 // 0x0034eee0: ZHM3MovementPrimaryMove::GetActiveAnim (552 bytes)
-float ZHM3MovementPrimaryMove::GetActiveAnim(Animation::Header **pAnim, const float *mFrom, const float *vFrom, const float *mTo, const float *vTo, int32 &iControl) {
+OBM_FN float ZHM3MovementPrimaryMove::GetActiveAnim(Animation::Header **pAnim, const float *mFrom, const float *vFrom, const float *mTo, const float *vTo, int32 &iControl) {
     if (m_bMoveBlocked) {
         *pAnim = GetAmbientAnim(&m_fAnimPrc);
         return m_fAnimPrc;

@@ -1,8 +1,10 @@
 // 47's movement control's port behaviour: the game switches between pad and mouse
 // movement as the PC version does (g_pSysInterface->m_bUseGameController), and the
-// stick's turn takes the frame's share of a 1/30 s frame.
+// stick's turn takes the frame's share of a 1/30 s frame. Its speed on the pad
+// follows the stick over a few frames, and it crouches along in one gait.
 // Kept out of the game source (port/overrides.json, docs/development/port/overrides.md).
 #include "hitman3/characters/zhitman3movementcontrol.h"
+#include "hitman3/characters/zhitman3movement.h"
 #include "hitman3/characters/zhitman3.h"
 #include "hitman3/characters/zhitman3actions.h"
 #include "hitman3/levelcontrol/levelcontrolbase.h"
@@ -20,6 +22,7 @@
 #include "engine/system/minmaxoperator.h"
 #include "openblood/crt.h"
 #include "engine/system/_sdl/inputportsdl.h"
+#include "engine/system/_sdl/sysinputsdl.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "hitman3/gui/_sdl/menuportsdl.h"
@@ -211,4 +214,70 @@ void ZHitman3ControlBase::SetTurn(V2 &vTurn)
         AddOtherStrafeTurn(this, m_pControl, vTurn);
     float fTurnSpeed = ZAbs(vTurn[0]);
     SetTurnSpeed(fTurnSpeed);
+}
+
+// Port copy of ZHitman3ControlConsole::GetMovementSpeedPrc (src/hitman3/characters/zhitman3movementcontrol.cpp, 0x00364eb8).
+float ZHitman3ControlConsole::GetMovementSpeedPrc()
+{
+    bool bRunAllowed = GetHM3GameData()->GetHitman()->IsRunAllowed();
+    float fSpeedPrc = 0.5f;
+    if (bRunAllowed)
+        fSpeedPrc = ZMAX(m_fStick1Length - 0.6f, 0.0f) * 2.5f;
+    // Port: ZHitman3ControlConsole::Update reads the speed once a frame.
+    static float s_fMovingSeconds;
+    if (!bRunAllowed || m_fStick1Length < STICK_DEAD_ZONE) {
+        s_fMovingSeconds = 0.0f;
+        return fSpeedPrc;
+    }
+    const float fDelta = g_pSysInterface->DeltaFrameTime;
+    s_fMovingSeconds += fDelta;
+    return PadMoveSpeedStep(m_pControl->m_fMovementSpeedPrc, fSpeedPrc, s_fMovingSeconds, fDelta);
+}
+
+// Port copy of ZHM3MovementPrimaryMove::GetActiveAnim (src/hitman3/characters/zhitman3movement.cpp, 0x0034eee0).
+float ZHM3MovementPrimaryMove::GetActiveAnim(Animation::Header **pAnim, const float *mFrom, const float *vFrom, const float *mTo, const float *vTo,
+    int32 &iControl)
+{
+    if (m_bMoveBlocked) {
+        *pAnim = GetAmbientAnim(&m_fAnimPrc);
+        return m_fAnimPrc;
+    }
+    if (m_eMovementMode)
+        return GetActiveAnimSpecial(pAnim, mFrom, vFrom, mTo, vTo, iControl);
+    uint32 lStatus = Hitman()->m_CurrentStatus;
+    if (!(lStatus & PLAYER_STATUS_Turning)) {
+        if (Hitman()->m_CurrentStatus & PLAYER_STATUS_MASK_Locomotion) {
+            m_bShootPoseActive = false;
+        } else if (!(lStatus & (PLAYER_STATUS_TurnLeft | PLAYER_STATUS_TurnRight | PLAYER_STATUS_Turning))) {
+            m_bShootPoseActive = false;
+        } else {
+            return GetActiveAnimStand(pAnim, mFrom, vFrom, mTo, vTo, iControl);
+        }
+    } else {
+        return GetActiveAnimStand(pAnim, mFrom, vFrom, mTo, vTo, iControl);
+    }
+    if (!m_pCurrentBlendMove)
+        return 0.0f;
+    V3 vCycleDir;
+    int32 iIdx = 1;
+    // Port: below a full push of the stick the pad has 47 shuffle along on one
+    // knee, while the keyboard always walks him crouched. He walks with both,
+    // except under a ceiling too low for it.
+    const bool bCrouchWalk = Hitman()->IsCrouchingMode(false) && !(Hitman()->m_CurrentStatusExtended & STATUSEXT_ForceCrouch) &&
+        !Hitman()->IsDragging();
+    if (!Hitman()->IsSneakingMode(true) && !bCrouchWalk)
+        iIdx = Hitman()->IsRunning() != false;
+    m_pCurrentBlendMove->GetCycleDirFromAnim(vCycleDir, iIdx);
+    m_pCurrentBlendMove->CalcAnims(pAnim, Hitman()->GetMovementSpeedPrc(), iIdx);
+    if (m_bSetZeroPrc) {
+        m_fAnimPrc = 0.0f;
+        m_bSetZeroPrc = false;
+        return m_fAnimPrc;
+    }
+    if (!iIdx)
+        vscalar(vCycleDir, m_fMovementSpeedPrc + 1.0f);
+    if (Hitman()->IsDragging() && *pAnim)
+        (*pAnim)->m_SoundIndex = 0;
+    CalcMovementAnimPrc(m_fAnimPrc, *pAnim, vCycleDir, mFrom, vFrom, mTo, vTo);
+    return m_fAnimPrc;
 }

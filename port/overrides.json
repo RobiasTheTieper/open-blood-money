@@ -246,6 +246,11 @@
         "port": "port/hitman3/characters/_sdl/mouseturnoverridesdl.cpp",
         "source_hash": "761efb6db2f8d0a7",
         "port_hash": "0ba3a7157943ab5d"
+      },
+      "ZHitman3ControlConsole::GetMovementSpeedPrc": {
+        "port": "port/hitman3/characters/_sdl/movementoverridesdl.cpp",
+        "source_hash": "fe831670717ff331",
+        "port_hash": "22f1ecb2b767cda8"
       }
     },
     "src/hitman3/gui/gui.cpp": {
@@ -1013,6 +1018,11 @@
         "port": "port/hitman3/characters/_sdl/pctuningoverridesdl.cpp",
         "source_hash": "849a6b778ff319aa",
         "port_hash": "3998875c3840df97"
+      },
+      "ZHM3MovementPrimaryMove::GetActiveAnim": {
+        "port": "port/hitman3/characters/_sdl/movementoverridesdl.cpp",
+        "source_hash": "4356cd2492c9653b",
+        "port_hash": "0dd7e1ecd291e67f"
       }
     },
     "src/hitman3/characters/hm3weapons.cpp": {

@@ -871,7 +871,7 @@ void ZHitman3ControlConsole::UpdateTurn() {
 void ZHitman3ControlConsole::UpdateMovement() {}
 
 // 0x00364eb8: ZHitman3ControlConsole::GetMovementSpeedPrc (108 bytes)
-float ZHitman3ControlConsole::GetMovementSpeedPrc() {
+OBM_FN float ZHitman3ControlConsole::GetMovementSpeedPrc() {
     bool bRunAllowed = GetHM3GameData()->GetHitman()->IsRunAllowed();
     float fSpeedPrc = 0.5f;
     if (bRunAllowed) {
