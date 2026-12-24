@@ -340,6 +340,7 @@ static void DrawDisplayTab()
             "Wait for the display's refresh: no tearing, and at your display's rate each refresh shows one new frame. Off can "
             "drop or repeat frames now and then.",
             &S.bVSync);
+    GpuUpdateUiScale();
     // 0 is Auto; the values from there are UI_SCALE_MIN to UI_SCALE_MAX.
     const int32 lUiScaleWas = S.lUiScale;
     if (IntRow("UI scale",

@@ -158,12 +158,26 @@ float PortHudEdgeShift()
 
 // Desktop uses a logical canvas that follows the picture, including on
 // high-DPI displays. Phones and tablets follow the display density.
-static const float HUD_MIN_SCALED_HEIGHT = 480.0f;
-
 float GpuDesktopUiScale()
 {
     const int32 percent = Settings().lUiScale;
-    return percent == UI_SCALE_AUTO ? 1.0f : static_cast<float>(percent) / 100.0f;
+    return percent == UI_SCALE_AUTO ? 1.0f : static_cast<float>(SDL_min(percent, static_cast<int32>(UI_SCALE_MAX))) / 100.0f;
+}
+
+void GpuUpdateUiScale()
+{
+    SSettingsSDL &S = Settings();
+    int iWidth = 0;
+    int iHeight = 0;
+    if (DISPLAY_FULLSCREEN_ONLY || S.lUiScale <= UI_SCALE_MAX || !s_pViewWindow || !SDL_GetWindowSizeInPixels(s_pViewWindow, &iWidth, &iHeight))
+        return;
+    float Rect[4];
+    GpuPictureRect(static_cast<float>(iWidth), static_cast<float>(iHeight), Rect);
+    if (Rect[3] < static_cast<float>(GPU_TARGET_HEIGHT))
+        return;
+    const int32 lWas = S.lUiScale;
+    S.lUiScale = UiScaleFromPixels(lWas, Rect[3]);
+    SDL_Log("settings: the UI scale of %d%% saved by an older version is %d%% of the picture now", lWas, S.lUiScale);
 }
 
 static float HudPixelScale(SDL_Window *pWindow, float fPictureHeight)
@@ -191,6 +205,7 @@ static float HudPixelScale(SDL_Window *pWindow, float fPictureHeight)
 
 bool GpuHudArea(float *pfLeft, float *pfWidth, float *pfPixelsW, float *pfPixelsH)
 {
+    GpuUpdateUiScale();
     int iWindowWidth = 0;
     int iWindowHeight = 0;
     if (!s_pViewWindow || !SDL_GetWindowSizeInPixels(s_pViewWindow, &iWindowWidth, &iWindowHeight) ||

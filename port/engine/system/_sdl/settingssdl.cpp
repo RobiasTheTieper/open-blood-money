@@ -2026,6 +2026,9 @@ static void LoadConfigJson(const SModJson *pRoot)
     LoadSectionScalars(pGame, false);
     LoadSectionScalars(pAudio, false);
     LoadSectionScalars(pDisplay, false);
+    const double fUiScale = ModJsonNumber(pDisplay, "ui_scale", 0.0);
+    if (!DISPLAY_FULLSCREEN_ONLY && fUiScale > UI_SCALE_MAX)
+        s_Settings.lUiScale = static_cast<int32>(SDL_min(fUiScale, static_cast<double>(UI_SCALE_OLD_MAX)));
     LoadSectionScalars(pGraphics, false);
     // A config from before the first-run choice existed has no
     // launcher.defaults_chosen: its player has set things up already.

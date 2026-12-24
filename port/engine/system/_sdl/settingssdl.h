@@ -215,8 +215,28 @@ enum {
     UI_SCALE_AUTO = 0,
     UI_SCALE_MIN = DISPLAY_FULLSCREEN_ONLY ? 50 : 25,
     UI_SCALE_MAX = DISPLAY_FULLSCREEN_ONLY ? 400 : 100,
-    UI_SCALE_STEP = 25
+    UI_SCALE_STEP = DISPLAY_FULLSCREEN_ONLY ? 25 : 5,
+    // Up to v0.1.20 a desktop's percentage was of the PC game's pixel size, up
+    // to this. A saved one over UI_SCALE_MAX is kept as it is until the
+    // picture's height is known (GpuUpdateUiScale).
+    UI_SCALE_OLD_MAX = 400
 };
+
+// The least height of the picture in HUD pixels a chosen UI scale leaves.
+constexpr float HUD_MIN_SCALED_HEIGHT = 480.0f;
+
+// The desktop UI scale that shows the HUD at the size a percentage saved by
+// v0.1.20 or earlier gave in a picture fPictureHeight pixels high. The HUD is
+// laid out 360 units high at 100% (pchudsdl.cpp).
+inline int32 UiScaleFromPixels(int32 lPercent, float fPictureHeight)
+{
+    const float fLayoutHeight = 360.0f;
+    const float fMost = fPictureHeight / HUD_MIN_SCALED_HEIGHT;
+    const float fChosen = static_cast<float>(lPercent) / 100.0f;
+    const float fShare = (fChosen < fMost ? fChosen : fMost) * fLayoutHeight / fPictureHeight;
+    const int32 lScale = static_cast<int32>(fShare * 100.0f / static_cast<float>(UI_SCALE_STEP) + 0.5f) * UI_SCALE_STEP;
+    return lScale < UI_SCALE_MIN ? static_cast<int32>(UI_SCALE_MIN) : (lScale > UI_SCALE_MAX ? static_cast<int32>(UI_SCALE_MAX) : lScale);
+}
 
 // Character shadows (ZShadowListBuild's ShadowDetail): none, Hitman only, or
 // every character, as the PS2 version draws them.

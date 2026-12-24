@@ -1141,6 +1141,21 @@ static void TestDamagedConfigAndSchemaVersion() {
     SDL_free(pszProfAfter);
 }
 
+static void TestOldUiScale() {
+    // A desktop size saved up to v0.1.20, of the PC game's pixels, stays as it
+    // is, also when saved again, until the picture's height is known.
+    Settings().lUiScale = 200;
+    CHECK(SettingsSave());
+    CHECK(SettingsLoad());
+    CHECK(Settings().lUiScale == 200);
+    CHECK(UiScaleFromPixels(200, 1440.0f) == 50);
+    CHECK(UiScaleFromPixels(150, 1080.0f) == 50);
+    CHECK(UiScaleFromPixels(400, 1080.0f) == 75);
+    CHECK(UiScaleFromPixels(125, 2160.0f) == UI_SCALE_MIN);
+    Settings().lUiScale = UI_SCALE_AUTO;
+    CHECK(SettingsSave());
+}
+
 static void TestAllKeysRoundTripAndOneOffOverrides() {
     char szDir[USER_FILE_MAX_PATH];
     SubDir("config_roundtrip", szDir, sizeof(szDir));
@@ -1890,6 +1905,7 @@ int main(int argc, char **argv) {
     TestSettingsWriteLimit();
     TestDamagedConfigAndSchemaVersion();
     TestAllKeysRoundTripAndOneOffOverrides();
+    TestOldUiScale();
     TestTouchPresets();
     TestTouchOneOffOverrides();
     TestImportVanillaSaves();
