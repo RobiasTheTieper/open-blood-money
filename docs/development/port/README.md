@@ -233,8 +233,10 @@ even with `DisableSaveGameFilter`. Older saves without these IDs remain
 available to the stock campaign. Their original custom world cannot be
 determined reliably.
 
-Loading restarts the mission with the current loadout and reads the saved items
-back into it, which crashes when the two differ. `loadout_key` records the type,
-count and upgrades of each packed item, and a save made with another loadout is
-not offered until the mission is started with the same one. Saves without the
-key are not checked.
+Loading restarts the mission with the packed items and reads the saved ones back
+into them, which can crash when the two differ. `loadout_key` records the type,
+count and upgrades of each packed item, and loading a save packs those first
+(`PackSavedLoadout`). Buying an upgrade changes the campaign key, so this never
+takes a bought one away. A save with an item the campaign does not have is not
+offered. Quick Play adds a missing item instead. Saves without the key load with
+whatever is packed.

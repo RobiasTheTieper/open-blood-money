@@ -59,14 +59,17 @@ void IdentifyLegacyCampaign(SModJson *doc)
     SaveSet(doc, "legacy_profile_crc", ModJsonNewNumber(JsonReadU32(latest, "profile_crc", 0)));
 }
 
+static sHeader &CampaignHeader(sProfileHeader &profile)
+{
+    return profile.aHeaders[SDL_clamp(profile.lDifficulty, 0, OBM_DIFFICULTY_COUNT - 1)];
+}
+
 // The items 47 started the mission with. Loading restarts the mission with the
-// current ones and then reads each saved item back into them, so a different
+// packed ones and then reads each saved item back into them, so a different
 // set reads past the items it finds and crashes. Upgrades and counts matter
 // too: they add clips, a second weapon, a case or more copies of an item.
-static bool LoadoutKey(const sProfileHeader &profile, char *key, size_t size)
+static bool LoadoutKey(const sHeader &h, char *key, size_t size)
 {
-    const int32 difficulty = SDL_clamp(profile.lDifficulty, 0, OBM_DIFFICULTY_COUNT - 1);
-    const sHeader &h = profile.aHeaders[difficulty];
     const int32 count = SDL_clamp(h.lNumAvailableItems, 0, OBM_AVAILABLE_ITEMS_MAX);
     size_t used = 0;
     key[0] = 0;
@@ -83,14 +86,95 @@ static bool LoadoutKey(const sProfileHeader &profile, char *key, size_t size)
     return true;
 }
 
-// Saves from before the key was recorded cannot be checked and stay available.
-static bool SlotMatchesLoadout(const SModJson *slot, const sProfileHeader *profile)
+// Packs the items of a loadout key into h, in the key's order. A purchase
+// changes the campaign key (its money), so a campaign's save never takes an
+// upgrade away here: only what is packed and fitted changes. False, with h
+// partly changed, for a damaged key or an item the campaign does not have.
+static bool PackLoadoutKey(const char *key, sHeader &h, bool campaign)
 {
-    const SModJson *saved = ModJsonGet(slot, "loadout_key");
+    int32 count = SDL_clamp(h.lNumAvailableItems, 0, OBM_AVAILABLE_ITEMS_MAX);
+    for (int32 i = 0; i < count; ++i) {
+        h.aAvailableItems[i].bInSuitcase = false;
+        // Quick Play's upgrades are only the launcher's choice for this start,
+        // and GiveDefaultWeapons packs equipment that has one.
+        if (!campaign)
+            h.aAvailableItems[i].lUpgradeMask = 0;
+    }
+    int32 packed = 0;
+    int32 last = -1;
+    bool ordered = true;
+    sSuitcaseItem saved[OBM_AVAILABLE_ITEMS_MAX];
+    while (*key) {
+        char *end = nullptr;
+        const long type = SDL_strtol(key, &end, 10);
+        if (end == key || *end != ':' || packed == OBM_AVAILABLE_ITEMS_MAX)
+            return false;
+        key = end + 1;
+        const long ammo = SDL_strtol(key, &end, 10);
+        if (end == key || *end != ':')
+            return false;
+        key = end + 1;
+        const uint64 upgrades = SDL_strtoull(key, &end, 16);
+        if (end == key || (*end && *end != '/'))
+            return false;
+        key = *end ? end + 1 : end;
+        int32 row = 0;
+        while (row < count && h.aAvailableItems[row].ItemType != type)
+            ++row;
+        if (row == count) {
+            if (campaign || count == OBM_AVAILABLE_ITEMS_MAX)
+                return false;
+            h.aAvailableItems[count++].set(static_cast<EHM3ItemType>(type), 0, 0, 0, false);
+        }
+        sSuitcaseItem &item = h.aAvailableItems[row];
+        if (item.bInSuitcase)
+            return false;
+        item.bInSuitcase = true;
+        item.lNumAmmo = static_cast<int32>(ammo);
+        item.lUpgradeMask = upgrades;
+        item.lUpgradesAvailable |= upgrades;
+        ordered = ordered && row > last;
+        last = row;
+        saved[packed++] = item;
+    }
+    // The mission hands the items out in the order of their rows.
+    for (int32 i = 0, next = 0; !ordered && i < count; ++i) {
+        if (h.aAvailableItems[i].bInSuitcase)
+            h.aAvailableItems[i] = saved[next++];
+    }
+    h.lNumAvailableItems = count;
+    h.lNumSuitcaseItems = packed;
+    return true;
+}
+
+// Whether the running game can start the mission with the items a save was
+// made with; with apply, it packs them. Saves from before the key was recorded
+// cannot be checked: they load with whatever is packed.
+static bool SavedLoadout(const SModJson *slot, sProfileHeader *profile, bool apply)
+{
     char key[LOADOUT_KEY_MAX];
-    if (!saved || !profile || !LoadoutKey(*profile, key, sizeof(key)))
+    if (!profile || !ModJsonGet(slot, "loadout_key"))
         return true;
-    return SDL_strcmp(ModJsonString(slot, "loadout_key", ""), key) == 0;
+    sHeader &h = CampaignHeader(*profile);
+    const char *saved = ModJsonString(slot, "loadout_key", "");
+    if (LoadoutKey(h, key, sizeof(key)) && SDL_strcmp(saved, key) == 0)
+        return true;
+    sHeader packed = h;
+    if (!PackLoadoutKey(saved, packed, profile->sProfileName[0] != 0))
+        return false;
+    if (apply) {
+        SDL_Log("load: packed the items the save was made with (%s, was %s)", saved, key);
+        h = packed;
+    }
+    return true;
+}
+
+void PackSavedLoadout(const SModJson *slot, ZLevelLinking *level)
+{
+    if (!level || !SavedLoadout(slot, level->GetProfileHeader(), true))
+        return;
+    // The restarted mission reads the profile from the globals.
+    level->WriteGlobals();
 }
 
 bool SlotEntryValid(const SModJson *pSlot)
@@ -126,7 +210,7 @@ void WriteSaveIdentity(SModJson *entry, int32 number, const char *name, uint64 f
     SaveSet(entry, "profile_crc", ModJsonNewNumber(static_cast<double>(s_lSessionProfileCRC)));
     SaveSet(entry, "profile_file_time", JsonNewU64Dec(s_lSessionProfileFileTime));
     char loadout[LOADOUT_KEY_MAX];
-    if (profile && LoadoutKey(*profile, loadout, sizeof(loadout)))
+    if (profile && LoadoutKey(profile->aHeaders[SDL_clamp(profile->lDifficulty, 0, OBM_DIFFICULTY_COUNT - 1)], loadout, sizeof(loadout)))
         SaveSet(entry, "loadout_key", ModJsonNewString(loadout));
     SaveSet(entry, "level", ModJsonNewNumber(number));
     SaveSet(entry, "level_name", ModJsonNewString(name ? name : ""));
@@ -169,7 +253,7 @@ bool CanLoadSlot(const SModJson *entry, const SModJson *doc, ZLevelLinking *leve
     }
     if (disabled)
         return true;
-    return SlotMatchesCampaign(entry, doc) && SlotMatchesLoadout(entry, level ? level->GetProfileHeader() : nullptr);
+    return SlotMatchesCampaign(entry, doc) && SavedLoadout(entry, level ? level->GetProfileHeader() : nullptr, false);
 }
 
 } // namespace SaveStorage

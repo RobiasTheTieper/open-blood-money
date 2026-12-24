@@ -303,6 +303,7 @@ bool SaveQuickSaveLoad(char *pszControlUri, size_t lControlSize, char *pszDataUr
         ModJsonFree(pDoc);
         return false;
     }
+    PackSavedLoadout(pQuick, pLevelLinking);
     ModJsonFree(pDoc);
     SDL_snprintf(pszControlUri, lControlSize, "%squicksave:control", URI_PREFIX);
     SDL_snprintf(pszDataUri, lDataSize, "%squicksave:data", URI_PREFIX);
@@ -827,6 +828,8 @@ int ZHM3SavePS2::LoadGame(bool bCheck)
         ? slots->ppItems[iSlot]
         : nullptr;
     const bool loadable = CanLoadSlot(entry, doc, GetHM3GameData()->GetLevelLinking(), false) && PrepareSaveStreams(entry, iSlot);
+    if (loadable)
+        PackSavedLoadout(entry, GetHM3GameData()->GetLevelLinking());
     ModJsonFree(doc);
     if (!loadable)
         return LOAD_ERROR;

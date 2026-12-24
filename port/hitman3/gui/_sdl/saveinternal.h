@@ -65,6 +65,8 @@ void BeginCampaign(const sProfileHeader &profile, uint32 crc, uint64 fileTime);
 void IdentifyLegacyCampaign(SModJson *doc);
 void WriteSaveIdentity(SModJson *entry, int32 number, const char *name, uint64 fileTime, const sProfileHeader *profile);
 bool MatchesWorld(const SModJson *entry);
+// Before a save loads: the restarted mission gets the items it was made with.
+void PackSavedLoadout(const SModJson *slot, ZLevelLinking *level);
 bool SlotEntryValid(const SModJson *entry);
 bool CanLoadSlot(const SModJson *entry, const SModJson *doc, ZLevelLinking *level, bool quick);
 

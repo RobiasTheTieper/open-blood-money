@@ -893,8 +893,9 @@ static void TestProfileRecoveryAndWorldIdentity() {
     StopStubGame();
 }
 
-// Loading restarts the mission with the current loadout, so a save made with
-// another one must be refused: its items have nothing to load into.
+// Loading restarts the mission with the packed items, so a save packs those it
+// was made with first. One the campaign no longer has refuses the save: its
+// state would have nothing to load into.
 static void TestSaveLoadout() {
     char dir[USER_FILE_MAX_PATH], path[USER_FILE_MAX_PATH];
     SubDir("loadout", dir, sizeof(dir));
@@ -922,23 +923,56 @@ static void TestSaveLoadout() {
     };
     checkLoadout(true);
 
-    // A weapon left behind, one more packed, another upgrade or another count.
-    campaign.aAvailableItems[0].bInSuitcase = false;
-    checkLoadout(false);
-    campaign.aAvailableItems[0].bInSuitcase = true;
-    campaign.aAvailableItems[1].bInSuitcase = true;
-    checkLoadout(false);
-    campaign.aAvailableItems[1].bInSuitcase = false;
-    campaign.aAvailableItems[0].lUpgradeMask = 0x80;
-    checkLoadout(false);
-    campaign.aAvailableItems[0].lUpgradeMask = 0x280;
-    campaign.aAvailableItems[2].lNumAmmo = 9;
-    checkLoadout(false);
-    campaign.aAvailableItems[2].lNumAmmo = 10;
-    checkLoadout(true);
+    auto checkPacked = [&]() {
+        const sSuitcaseItem *items = campaign.aAvailableItems;
+        CHECK(campaign.lNumAvailableItems == 3 && campaign.lNumSuitcaseItems == 2);
+        CHECK(items[0].ItemType == eHM3CustomHardballer && items[0].bInSuitcase && items[0].lNumAmmo == 36);
+        CHECK(items[0].lUpgradeMask == 0x280 && items[0].lUpgradesAvailable == 0x280);
+        CHECK(items[1].ItemType == eHM3CustomSniper && !items[1].bInSuitcase);
+        CHECK(items[2].ItemType == eHM3ItemCoin && items[2].bInSuitcase && items[2].lNumAmmo == 10);
+    };
 
-    // Items that stay in the hideout do not matter.
+    // Listing the saves packs nothing.
+    campaign.aAvailableItems[0].bInSuitcase = false;
+    CHECK(SaveSlotList(slots, 3) == 3 && slots[0].bLoadable && !campaign.aAvailableItems[0].bInSuitcase);
+
+    // A weapon left behind, one more packed, another upgrade or another count,
+    // for a slot and for the quicksave.
+    for (int quick = 0; quick != 2; ++quick) {
+        auto load = [&]() {
+            if (quick)
+                CHECK(SaveQuickSaveLoad(control, sizeof(control), data, sizeof(data)));
+            else
+                CHECK(session.LoadGame(false) == ZHM3SavePS2::SUCCESS);
+            checkPacked();
+        };
+        campaign.aAvailableItems[0].bInSuitcase = false;
+        load();
+        campaign.aAvailableItems[1].bInSuitcase = true;
+        load();
+        campaign.aAvailableItems[0].lUpgradeMask = 0x80;
+        load();
+        campaign.aAvailableItems[2].lNumAmmo = 9;
+        load();
+    }
+
+    // Items that stay in the hideout keep their upgrades.
     campaign.aAvailableItems[1].lUpgradeMask = 1;
+    checkLoadout(true);
+    CHECK(campaign.aAvailableItems[1].lUpgradeMask == 1);
+
+    // The rows in another order: the packed ones go back to the save's.
+    const sSuitcaseItem first = campaign.aAvailableItems[0];
+    campaign.aAvailableItems[0] = campaign.aAvailableItems[2];
+    campaign.aAvailableItems[2] = first;
+    checkLoadout(true);
+    checkPacked();
+
+    // An item the campaign does not have.
+    campaign.aAvailableItems[2].ItemType = eHM3Binoculars;
+    checkLoadout(false);
+    CHECK(campaign.aAvailableItems[2].ItemType == eHM3Binoculars);
+    campaign.aAvailableItems[2].ItemType = eHM3ItemCoin;
     checkLoadout(true);
 
     // Saves from before the loadout was recorded stay available.
