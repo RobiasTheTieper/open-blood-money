@@ -7,7 +7,8 @@ class ZActionManager;
 class ZActionMapTree;
 
 // Button prompts. The port shows keyboard and mouse controls while no gamepad is
-// connected or the keyboard or mouse was used last (inputpromptsdl.cpp).
+// connected or the keyboard or mouse was used last, unless the prompts setting
+// fixes them (inputpromptsdl.cpp).
 bool InputKeyboardPrompts();
 int32 InputPadBindingSlot(int32 button);
 // LT held with the modern layout: the shoulder camera, armed or not.

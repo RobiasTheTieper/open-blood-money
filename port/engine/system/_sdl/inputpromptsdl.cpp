@@ -17,6 +17,7 @@
 #include "engine/system/_sdl/sysinputsdl.h"
 #include "engine/system/_sdl/inputportsdl.h"
 #include "engine/system/_sdl/settingssdl.h"
+#include "engine/system/_sdl/touchcontrolssdl.h"
 #include "engine/system/actions_new.h"
 #include "engine/system/sysinterface.h"
 #include "hitman3/characters/zhitman3actioncontrol.h"
@@ -65,8 +66,8 @@ static const char *s_pszPadNameResult;
 // m_bUseGameController is the game's own switch between the pad and the PC
 // version's keyboard and mouse handling. The port clears it when there is no
 // gamepad or the keyboard or mouse is used, and sets it on gamepad input; while
-// 47 moves, the device moving him keeps it (sysinputsdl.cpp). OPENBLOOD_PROMPTS=keyboard or =pad fixes the prompts
-// alone, so a scripted pad run can show keyboard prompts.
+// 47 moves, the device moving him keeps it (sysinputsdl.cpp). The prompts setting
+// and OPENBLOOD_PROMPTS=keyboard or =pad, which comes first, fix the prompts alone.
 bool InputKeyboardPrompts()
 {
     static int32 s_lOverride = -1;
@@ -76,7 +77,12 @@ bool InputKeyboardPrompts()
     }
     if (s_lOverride)
         return s_lOverride == 1;
-    return SysInput::instance && g_pSysInterface && !g_pSysInterface->m_bUseGameController;
+    if (!SysInput::instance || !g_pSysInterface)
+        return false;
+    const int32 lPrompts = Settings().lPrompts;
+    if (lPrompts != PROMPTS_AUTO && !TouchControlsActive())
+        return lPrompts == PROMPTS_KEYBOARD;
+    return !g_pSysInterface->m_bUseGameController;
 }
 
 static ZActionMapTree *ActionTree(const char *pszAction)

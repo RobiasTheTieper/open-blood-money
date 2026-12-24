@@ -8,6 +8,7 @@
 namespace LauncherUI {
 
 static const char *const s_apszButtonIcons[BUTTON_ICONS_COUNT] = { "AUTOMATIC", "PLAYSTATION", "XBOX" };
+static const char *const s_apszPrompts[PROMPTS_COUNT] = { "AUTOMATIC", "KEYBOARD", "CONTROLLER" };
 static const char *const s_apszTouchControls[TOUCH_CONTROLS_COUNT] = { "AUTOMATIC", "ON", "OFF" };
 
 // A key's name, in the footer's short forms where SDL's is long.
@@ -321,6 +322,8 @@ void DrawControlsTab()
         &S.fStickLookSensitivity, 0.25f, 4.0f, 0.25f, "%.2f", 2.0f);
     FloatRow("Stick dead zone", "How far a stick moves before it counts. The tick marks the default.", &S.fDeadZone, 0.0f, 0.6f, 0.05f, "%.2f", 0.3f);
     ToggleRow("Invert stick look", "Pushing the right stick up looks down. Also the game's Controls menu invert option while using a controller.", &S.bInvertLookY);
+    ChoiceRow("Button prompts", "Show keys or controller buttons in prompts. Automatic follows the device used last.", &S.lPrompts, PROMPTS_COUNT,
+        s_apszPrompts);
     ChoiceRow("Button icons", "The prompts shown with a controller. Automatic follows the pad.", &S.lButtonIcons, BUTTON_ICONS_COUNT,
         s_apszButtonIcons);
     if (TouchControlsSupported()) {

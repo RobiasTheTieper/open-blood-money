@@ -234,7 +234,7 @@ static int LuaInputFastDescendPrompt(lua_State *L)
         lua_pushnil(L);
         return 1;
     }
-    const bool bKey = InputModernKbmDrives();
+    const bool bKey = InputModernKbmDrives() ? InputKeyboardPrompts() || !InputModernLayout() : InputModernKbmPrompts();
     const char *pszLabel = bKey ? InputKbmActionLabel(KBM_CROUCH) : InputModernFastDescendButton();
     lua_pushstring(L, pszLabel[0] ? pszLabel : "UNBOUND");
     lua_pushboolean(L, bKey ? 1 : 0);
@@ -1236,7 +1236,7 @@ static int LuaPlayerLastStand(lua_State *L)
     lua_setfield(L, -2, "kills");
     lua_pushboolean(L, bSkipShown ? 1 : 0);
     lua_setfield(L, -2, "skip_shown");
-    lua_pushstring(L, g_pSysInterface && g_pSysInterface->m_bUseGameController ? "START" : "ESC");
+    lua_pushstring(L, InputKeyboardPrompts() ? "ESC" : "START");
     lua_setfield(L, -2, "skip_key");
     return 1;
 }

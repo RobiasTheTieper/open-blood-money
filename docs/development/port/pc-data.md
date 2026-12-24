@@ -53,7 +53,7 @@ The `.PRM`, `.OCT`, `.TEX` and `.PRP` converters read the raw siblings they need
 - `PcPadLabelGlyph` maps Xbox face buttons to U+E000 through U+E003 and Start to U+E00A. `ZTTFONT::GetCharInfo` checks `PcPadGlyph` before the scene font, so PC and Xbox 360 data both use the same generated icons with PS2 metrics (16 by 16, 13 above the baseline, advance 18, `bIcon` set).
 - `{bullet_square}` gives U+2022, which all three PC front-end fonts have, instead of U+E008 (`gamedataoverridesdl.cpp`). The PC text uses the tag 196 times, on the weapon upgrade screens.
 - With a controller, `ingamemenusoverridesdl.cpp` draws the drop, pickup and action icons at twice the inline size and positions the group using the Xbox 360 HUD layout. Key names (`[G]`, `[E]`) are centred in the same places. The PC layout's key caps keep the PC's positions. With the modern controller layout the icons show the gameplay buttons even while a hint or menu is open. With either modern layout, a closed list shows the button or key that performs its first entry (`InputModernEntryPrompt`), such as B to drag a body and Y to take a disguise.
-- The `button_icons` setting selects the Xbox or PlayStation layout. Unknown controller labels keep their text fallback.
+- The `prompts` setting keeps the keyboard or controller prompts whichever device is in use (`InputKeyboardPrompts`). The `button_icons` setting selects the Xbox or PlayStation layout. Unknown controller labels keep their text fallback.
 - PC-data menus drop `{ZW_*}` tags when showing keyboard prompts.
 - `tools/port/tests/pc_pad_glyphs_test.cpp` converts a `.TEX`, adds the texture, and checks that every older texture keeps its id, that the icon texture decodes and that each glyph names it.
 

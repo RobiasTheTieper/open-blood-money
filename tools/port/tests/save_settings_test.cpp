@@ -1323,6 +1323,7 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
         "  },\n"
         "  \"controls\": {\n"
         "    \"button_icons\": \"xbox\",\n"
+        "    \"prompts\": \"keyboard\",\n"
         "    \"dead_zone\": 0.35,\n"
         "    \"invert_look_y\": true,\n"
         "    \"stick_look_sensitivity\": 3.5,\n"
@@ -1434,6 +1435,7 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(Loaded2.lLastDifficulty == 2);
     CHECK(Loaded2.lLoadoutSlot == 1);
     CHECK(Loaded2.lButtonIcons == BUTTON_ICONS_XBOX);
+    CHECK(Loaded2.lPrompts == PROMPTS_KEYBOARD);
     CHECK(SDL_fabsf(Loaded2.fDeadZone - 0.35f) < 0.01f);
     CHECK(Loaded2.bInvertLookY);
     CHECK(SDL_fabsf(Loaded2.fStickLookSensitivity - 3.5f) < 0.01f);
@@ -1536,6 +1538,12 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
 
     CHECK(SettingsSetByPath("display.brightness", "60", true));
     CHECK(SettingsSetByPath("display.vsync", "true", true));
+    CHECK(SettingsSetByPath("controls.prompts", "controller", false));
+    CHECK(Settings().lPrompts == PROMPTS_CONTROLLER);
+    CHECK(SettingsSetByPath("controls.prompts", "unknown", false));
+    CHECK(Settings().lPrompts == PROMPTS_CONTROLLER);
+    CHECK(SettingsSetByPath("controls.prompts", "auto", false));
+    CHECK(Settings().lPrompts == PROMPTS_AUTO);
     CHECK(SettingsSetByPath("display.ui_scale", "200", false));
     CHECK(Settings().lUiScale == UI_SCALE_MAX);
     CHECK(SettingsSetByPath("display.ui_scale", "10", false));

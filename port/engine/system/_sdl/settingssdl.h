@@ -133,6 +133,13 @@ enum EButtonIconsSDL {
     BUTTON_ICONS_COUNT = 3
 };
 
+enum EPromptsSDL {
+    PROMPTS_AUTO = 0,
+    PROMPTS_KEYBOARD = 1,
+    PROMPTS_CONTROLLER = 2,
+    PROMPTS_COUNT = 3
+};
+
 // On-screen touch controls for mobile builds (and desktop preview). Automatic
 // shows them when no physical controller is connected.
 enum ETouchControlsSDL {
@@ -428,6 +435,7 @@ struct SSettingsSDL {
     bool bSelfShadows;
     bool bAllowModNetworking;
     int32 lButtonIcons;
+    int32 lPrompts;
     int32 lAspect;
     // The game's picture is drawn at this percentage of its size in the window
     // (RENDER_SCALE_MIN to RENDER_SCALE_MAX), sized when the GPU opens

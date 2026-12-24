@@ -140,6 +140,7 @@ static const char *s_GraphicsApis[GRAPHICS_API_COUNT] = { "auto", "vulkan", "dir
 static const char *s_Aspects[ASPECT_COUNT] = { "original", "stretch", "widescreen" };
 static const char *s_AntiAliasing[ANTI_ALIASING_COUNT] = { "off", "fxaa", "ssaa", "msaa2", "msaa", "msaa8" };
 static const char *s_ButtonIcons[BUTTON_ICONS_COUNT] = { "auto", "playstation", "xbox" };
+static const char *s_Prompts[PROMPTS_COUNT] = { "auto", "keyboard", "controller" };
 static const char *s_LauncherThemes[LAUNCHER_THEME_COUNT] = { "auto", "light", "dark" };
 static const char *s_TouchControls[TOUCH_CONTROLS_COUNT] = { "auto", "on", "off" };
 static const char *s_PcLayouts[PC_LAYOUT_COUNT] = { "auto", "0", "1" };
@@ -287,6 +288,7 @@ void SettingsDefaultBindings(SSettingsSDL *pSettings)
 
 void SettingsDefaultControlOptions(SSettingsSDL *pSettings)
 {
+    pSettings->lPrompts = PROMPTS_AUTO;
     pSettings->fDeadZone = DEFAULT_DEAD_ZONE;
     pSettings->bInvertLookY = false;
     pSettings->fStickLookSensitivity = DEFAULT_STICK_LOOK_SENSITIVITY;
@@ -1334,6 +1336,10 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->lButtonIcons = FindName(s_ButtonIcons, BUTTON_ICONS_COUNT, pszValue, pSettings->lButtonIcons);
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "prompts") == 0) {
+        pSettings->lPrompts = FindName(s_Prompts, PROMPTS_COUNT, pszValue, pSettings->lPrompts);
+        return true;
+    }
     if (SDL_strcasecmp(pszKey, "vsync") == 0) {
         pSettings->bVSync = ParseBool(pszValue);
         return true;
@@ -1565,6 +1571,7 @@ static void ClampWindowSize()
     F(bSelfShadows) \
     F(bAllowModNetworking) \
     F(lButtonIcons) \
+    F(lPrompts) \
     F(lAspect) \
     F(lRenderScale) \
     F(lDrawDistance) \
@@ -2282,6 +2289,7 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
 
     SModJson *pControls = ModJsonNewObject();
     ModJsonObjectSet(pControls, "button_icons", ModJsonNewString(s_ButtonIcons[SDL_clamp(S.lButtonIcons, 0, BUTTON_ICONS_COUNT - 1)]));
+    ModJsonObjectSet(pControls, "prompts", ModJsonNewString(s_Prompts[SDL_clamp(S.lPrompts, 0, PROMPTS_COUNT - 1)]));
     ModJsonObjectSet(pControls, "dead_zone", NewHundredths(S.fDeadZone));
     ModJsonObjectSet(pControls, "invert_look_y", ModJsonNewBool(S.bInvertLookY));
     ModJsonObjectSet(pControls, "stick_look_sensitivity", NewHundredths(S.fStickLookSensitivity));

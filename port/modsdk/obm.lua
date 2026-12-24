@@ -2158,7 +2158,7 @@ function obm.player.ammo_warning() end
 ---@field needed integer Head shots that end it.
 ---@field kills integer Head shots made.
 ---@field skip_shown boolean The skip prompt shows (716 ms after the start).
----@field skip_key string `"START"` on a gamepad, `"ESC"` on the keyboard.
+---@field skip_key string `"START"` with controller prompts, `"ESC"` with keyboard prompts.
 
 -- @bind s_aObmPlayerGameFunctions LuaPlayerLastStand
 ---The Reprisal weapons mod's **Scaled last stand** while it runs, or nil.
