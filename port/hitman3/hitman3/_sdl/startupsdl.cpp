@@ -104,6 +104,13 @@ int32 GetLevelScriptExtraSize(const char *pName)
     return 0;
 }
 
+// A valid profile skips the opening sequence. Its completion message
+// normally tells CMainMenu to turn on the background cameras.
+static void MenuBackgroundOn()
+{
+    g_GlobalCom.SetVal("bHM3OpenMenuOpenMessageReceived", true, CCOM_TYPE_BOOL);
+}
+
 void ZGameDataFactory::CreateGameData()
 {
     static bool s_bCliProfileActivated = false;
@@ -114,12 +121,11 @@ void ZGameDataFactory::CreateGameData()
     if (!s_bCliProfileActivated && Cli.szProfile[0]) {
         s_bCliProfileActivated = true;
         const int32 lDiff = CliResolveDifficulty(Cli.szDifficulty);
-        SaveProfileActivate(pGame->GetLevelLinking(), Cli.szProfile, Cli.bCreateProfile, lDiff >= 0 ? lDiff : 1);
+        if (SaveProfileActivate(pGame->GetLevelLinking(), Cli.szProfile, Cli.bCreateProfile, lDiff >= 0 ? lDiff : 1))
+            MenuBackgroundOn();
     } else if (pszPlayProfile) {
-        // A valid profile skips the opening sequence. Its completion message
-        // normally tells CMainMenu to turn on the background cameras.
         if (SaveProfileAutoLoad(pGame->GetLevelLinking(), pszPlayProfile))
-            g_GlobalCom.SetVal("bHM3OpenMenuOpenMessageReceived", true, CCOM_TYPE_BOOL);
+            MenuBackgroundOn();
         else
             SDL_Log("launcher: profile unavailable, opening the profile menu");
     }
