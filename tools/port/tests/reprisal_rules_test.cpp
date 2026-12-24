@@ -192,6 +192,29 @@ static void TestWaterSurface() {
     CHECK(!CrossesWaterSurface(sea, outside, seabed));
 }
 
+static void TestWaterSheets() {
+    const SWaterSurface sea = { -1580, -496, 357, 15000, 15000 };
+    // M00's Fakewaterplanen01: 24,000 units wide, rising 463 to the horizon.
+    const float centre[] = { 4441, -230, 8760 };
+    const float half[] = { 12215, 232, 10455 };
+    CHECK(IsSheetOverWater(sea, centre, half, 50));
+    const float under[] = { 4441, -300, 8760 };
+    CHECK(!IsSheetOverWater(sea, under, half, 50));
+    const float high[] = { 4441, -100, 8760 };
+    CHECK(!IsSheetOverWater(sea, high, half, 50));
+    const float away[] = { 30000, -230, 8760 };
+    CHECK(!IsSheetOverWater(sea, away, half, 50));
+    // A wall standing in the water, and a crate floating on it.
+    const float wall[] = { 200, 300, 5 };
+    CHECK(!IsSheetOverWater(sea, centre, wall, 50));
+    const float crateCentre[] = { 4441, -430, 8760 };
+    const float crate[] = { 50, 50, 50 };
+    CHECK(!IsSheetOverWater(sea, crateCentre, crate, 50));
+    // M00's two sea tiles; the second one's object is turned half a circle.
+    CHECK(WaterPatchStart(1022, -665, 15000, false) == 357);
+    CHECK(WaterPatchStart(82, 970, 15000, true) == -15888);
+}
+
 static void TestBoneMarks() {
     const float bone[] = { 0, 0, -1, 0, 1, 0, 1, 0, 0, 10, 20, 30 };
     const float point[] = { 2, 3, 5 };
@@ -245,6 +268,7 @@ int main(int, char **) {
     TestBloodSplatLimit();
     TestCharacterState();
     TestWaterSurface();
+    TestWaterSheets();
     TestBoneMarks();
     TestBloodEffects();
     SDL_Log("reprisal rules: %d checks, %d failures", static_cast<int>(s_lChecks), static_cast<int>(s_lFailures));

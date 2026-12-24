@@ -41,6 +41,10 @@ void WaterRecordMirrorGroup(ZOldDrawIdListMirrorGroup *pGroup, const ZSortEntry 
 // extension), else 0. The view draws them after the rest of the camera's list
 // (ZOldViewSDL::Draw), as the PC draws its Refraction pass.
 uint32 WaterPcRunLength(const ZSortEntry *pEntries, uint32 lNrEntries);
+// PC-data mode: whether the entry's geom is a level sheet just above a PC water
+// patch (M00's Fakewaterplanen01, 18 units over the sea). The view draws it
+// after the water, which its depth would otherwise hide.
+bool WaterPcSheetAbove(const ZSortEntry *pEntry);
 // Copies the colour target to the reflection target.
 void WaterCopyReflection(SDrawListSDL *pList);
 // Begin the PC glass mask with a copy of the picture and zero alpha.

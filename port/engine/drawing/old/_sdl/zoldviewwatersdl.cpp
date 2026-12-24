@@ -43,6 +43,8 @@ static const float WATER_TWO_PI = 6.2831855f;
 static const float WATER_GS_ONE = 128.0f;
 static const float WATER_HALF = 0.5f;
 static const float WATER_TEMP_SIZE = 512.0f;
+// How far above the water a sheet over it may start.
+static const float WATER_SHEET_MAX_GAP = 50.0f;
 
 struct SWaterWaveDescSDL {
     float vDirection[2];
@@ -132,6 +134,14 @@ static const SWaterPatchPrimSDL *WaterSource(const SPrims *prim)
     return static_cast<const SWaterPatchPrimSDL *>(static_cast<const void *>(ResolvePrim(static_cast<const SPrimDrawSetup *>(prim)->lTempHeader)));
 }
 
+// Whether a PC patch's object is turned half a circle about y, as one of M00's
+// two sea tiles is. The PS2 code places every patch as if it were not turned,
+// and the disc's patches keep that. The matrix rows are the z, y and x axes.
+static bool WaterPatchTurned(const float *m0)
+{
+    return PcDataActive() && m0[2] < 0.0f && m0[6] < 0.0f;
+}
+
 static int32 WaterCountPatchesInChains()
 {
     s_lNrSceneWater = 0;
@@ -154,12 +164,15 @@ static int32 WaterCountPatchesInChains()
                 const SWaterPatchPrimSDL *source = WaterSource(pChain);
                 if (source && s_lNrSceneWater < WATER_MAX_PATCHES) {
                     const SPrimHeaderStripWaterPatch &header = source->Header;
-                    s_SceneWater[s_lNrSceneWater++] = { p0[0] + header.m_vPos[0], p0[1], p0[2] + header.m_vPos[2],
-                        header.m_fXSize * vlen(m0 + 6), header.m_fZSize * vlen(m0) };
+                    const bool turned = WaterPatchTurned(m0);
+                    const float width = header.m_fXSize * vlen(m0 + 6);
+                    const float depth = header.m_fZSize * vlen(m0);
+                    s_SceneWater[s_lNrSceneWater++] = { WaterPatchStart(p0[0], header.m_vPos[0], width, turned), p0[1],
+                        WaterPatchStart(p0[2], header.m_vPos[2], depth, turned), width, depth };
                 }
                 if (bTrace) {
-                    SDL_Log("water: geom %s at %.0f %.0f %.0f has a water patch%s", pBaseGeom->Name(), p0[0], p0[1], p0[2],
-                        lHandle == pBaseGeom->GetPrimHandle() ? "" : " inside its chain");
+                    SDL_Log("water: geom %s at %.0f %.0f %.0f has a water patch%s%s", pBaseGeom->Name(), p0[0], p0[1], p0[2],
+                        lHandle == pBaseGeom->GetPrimHandle() ? "" : " inside its chain", WaterPatchTurned(m0) ? ", turned" : "");
                 }
             }
             lHandle = pChain->lNextPrim;
@@ -217,9 +230,10 @@ bool WaterPatchCreate(ZPrimInstDrawEntry *pPrimInstDrawEntry, ZGeomDrawEntry *pG
     pPatch->iZsegs = SDL_min(pHeader->m_iZSegs, static_cast<int32>(WATER_MAX_SEGMENTS));
     pPatch->fSegSizeX = pHeader->m_fXSize * fXScale / static_cast<float>(pHeader->m_iXSegs);
     pPatch->fSegSizeZ = pHeader->m_fZSize * fZScale / static_cast<float>(pHeader->m_iZSegs);
-    pPatch->fXPos = p0[0] + pHeader->m_vPos[0];
+    const bool bTurned = WaterPatchTurned(m0);
+    pPatch->fXPos = WaterPatchStart(p0[0], pHeader->m_vPos[0], pHeader->m_fXSize * fXScale, bTurned);
     pPatch->fYPos = p0[1];
-    pPatch->fZPos = p0[2] + pHeader->m_vPos[2];
+    pPatch->fZPos = WaterPatchStart(p0[2], pHeader->m_vPos[2], pHeader->m_fZSize * fZScale, bTurned);
     pPatch->iRipples = 0;
     pPatch->fPass0ColorR = pSource->aColor0[0] / 255.0f;
     pPatch->fPass0ColorG = pSource->aColor0[1] / 255.0f;
@@ -253,6 +267,9 @@ bool WaterPatchCreate(ZPrimInstDrawEntry *pPrimInstDrawEntry, ZGeomDrawEntry *pG
         SDL_Log("water: patch %s at %.0f %.0f %.0f, %d x %d segments of %.1f x %.1f, group %u, flags %x%s", pGeomDrawEntry->m_pBaseGeom->Name(),
             pPatch->fXPos, pPatch->fYPos, pPatch->fZPos, pPatch->iXsegs, pPatch->iZsegs, pPatch->fSegSizeX, pPatch->fSegSizeZ,
             pSource->lGroupID, pHeader->m_lFlags, s_aWaterLinks[s_lNrWaterLinks - 1].pPc ? ", PC surface" : "");
+    if (WaterTrace())
+        SDL_Log("water:   axes %.2f %.2f %.2f, %.2f %.2f %.2f, %.2f %.2f %.2f%s", m0[0], m0[1], m0[2], m0[3], m0[4], m0[5], m0[6], m0[7], m0[8],
+            bTurned ? ", turned" : "");
     if (WaterTrace())
         SDL_Log("water:   offset %.1f %.1f %.1f, scale %.3f %.3f, waves (length, amplitude, speed) %.0f %.2f %.2f, %.0f %.2f %.2f, %.0f %.2f %.2f, %.0f %.2f %.2f",
             static_cast<float>(pHeader->m_vPos[0]), static_cast<float>(pHeader->m_vPos[1]), static_cast<float>(pHeader->m_vPos[2]), fXScale, fZScale,
@@ -998,6 +1015,33 @@ uint32 WaterPcRunLength(const ZSortEntry *pEntries, uint32 lNrEntries)
             return lNrWater;
     }
     return 0;
+}
+
+bool WaterPcSheetAbove(const ZSortEntry *pEntry)
+{
+    if (!PcDataActive())
+        return false;
+    WaterLinksValidate();
+    ZGeomViewEntry *pGeomViewEntry = pEntry->m_pPrimInstViewEntry ? pEntry->m_pPrimInstViewEntry->m_pGeomViewEntry : 0;
+    ZGeomDrawEntry *pGeomDraw = pGeomViewEntry ? pGeomViewEntry->DrawEntry() : 0;
+    if (!s_lNrWaterLinks || !pGeomDraw || !pGeomDraw->m_pBaseGeom)
+        return false;
+    float vCentre[3], vHalf[3];
+    pGeomDraw->m_pBaseGeom->GetRootBox(vCentre, vHalf);
+    for (uint32 i = 0; i != s_lNrWaterLinks; i++) {
+        const SWaterPatchInst *pPatch = s_aWaterLinks[i].pPatch;
+        if (!s_aWaterLinks[i].pPc)
+            continue;
+        const SWaterSurface Water = { pPatch->fXPos, pPatch->fYPos, pPatch->fZPos, static_cast<float>(pPatch->iXsegs) * pPatch->fSegSizeX,
+            static_cast<float>(pPatch->iZsegs) * pPatch->fSegSizeZ };
+        if (!IsSheetOverWater(Water, vCentre, vHalf, WATER_SHEET_MAX_GAP))
+            continue;
+        if (WaterTrace() && WaterFrame() % 100 == 0)
+            SDL_Log("water: sheet %s, %.0f above the water, half size %.0f x %.0f", pGeomDraw->m_pBaseGeom->Name(), vCentre[1] - vHalf[1] - Water.y,
+                vHalf[0], vHalf[2]);
+        return true;
+    }
+    return false;
 }
 
 uint32 ZOldViewSDL::DrawWater(const ZSortEntry *pDrawEntries, uint32 lNrEntries)

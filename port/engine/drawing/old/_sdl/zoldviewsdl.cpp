@@ -51,6 +51,7 @@ enum {
     MATERIAL_SCATTER = 0x9,
     MATERIAL_WATER = 0xb,
     VIEW_DEFERRED_WATER_MAX = 16,
+    VIEW_WATER_SHEETS_MAX = 32,
     LAYER_STATIC_SHADOWS = 0x6,
     MATERIAL_POST_EFFECT = 0xd,
     PRIM_TYPE_STRIPS = 0,
@@ -580,15 +581,24 @@ bool ZOldViewSDL::Draw()
     const ZSortEntry *apDeferredWater[VIEW_DEFERRED_WATER_MAX];
     uint32 alDeferredWater[VIEW_DEFERRED_WATER_MAX];
     uint32 lNrDeferredWater = 0;
+    // See-through sheets lying just above that water write depth, which would
+    // hide it: they follow it, in their own order.
+    const ZSortEntry *apWaterSheets[VIEW_WATER_SHEETS_MAX];
+    uint32 lNrWaterSheets = 0;
+    auto DrawDeferredWater = [&] {
+        for (uint32 i = 0; i != lNrDeferredWater; i++)
+            DrawWater(apDeferredWater[i], alDeferredWater[i]);
+        for (uint32 i = 0; i != lNrWaterSheets; i++)
+            DrawEntry(apWaterSheets[i], 1, EntryCamera(apWaterSheets[i]));
+        lNrDeferredWater = 0;
+        lNrWaterSheets = 0;
+    };
     for (ZSortEntry *pEntry = pEntries; pEntry != pEnd; pEntry++) {
         uint32 lMaterial = pEntry->MaterialType();
-        if (lNrDeferredWater &&
+        if ((lNrDeferredWater || lNrWaterSheets) &&
             (lMaterial == MATERIAL_BREAK || lMaterial == MATERIAL_POST_EFFECT || lMaterial == MATERIAL_SPRITES ||
-                ((m_lLastSortValue >> 28) & 7) != pEntry->CameraPriority())) {
-            for (uint32 i = 0; i != lNrDeferredWater; i++)
-                DrawWater(apDeferredWater[i], alDeferredWater[i]);
-            lNrDeferredWater = 0;
-        }
+                ((m_lLastSortValue >> 28) & 7) != pEntry->CameraPriority()))
+            DrawDeferredWater();
         if (lMaterial == MATERIAL_BREAK) {
             m_pCurrentDrawEntry = pEntry + 1;
             m_lLastSortValue = 0xffffffff;
@@ -631,14 +641,18 @@ bool ZOldViewSDL::Draw()
                 continue;
             }
         }
+        if (!s_iWaterInSort && (lMaterial == MATERIAL_STRIPS || lMaterial == MATERIAL_NORMAL_MAP) && pEntry->SubListId() == SORT_SUBLIST_LAST && pEntry->Layer() >= LAYER_FIRST_BLENDED &&
+            lNrWaterSheets != VIEW_WATER_SHEETS_MAX && WaterPcSheetAbove(pEntry)) {
+            apWaterSheets[lNrWaterSheets++] = pEntry;
+            continue;
+        }
         uint32 lBefore = DrawTraceCount(DrawList());
         uint32 lNrDrawn = DrawEntry(pEntry, static_cast<uint32>(pEnd - pEntry), pCamera);
         if (bTrace)
             DrawTraceEntries(pEntry, lNrDrawn, DrawTraceCount(DrawList()) != lBefore);
         pEntry += lNrDrawn - 1;
     }
-    for (uint32 i = 0; i != lNrDeferredWater; i++)
-        DrawWater(apDeferredWater[i], alDeferredWater[i]);
+    DrawDeferredWater();
     m_pCurrentDrawEntry = pEnd;
     m_lLastSortValue = 0xffffffff;
     return false;
