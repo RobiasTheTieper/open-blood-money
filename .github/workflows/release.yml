@@ -92,6 +92,9 @@ jobs:
   macos:
     needs: identity
     name: macOS arm64
+    continue-on-error: true
+    outputs:
+      artifact_id: ${{ steps.package.outputs.artifact-id }}
     env:
       OB_MACOS_TARGET_ARCH: arm64
     runs-on: macos-15-intel
@@ -115,7 +118,8 @@ jobs:
         run: lipo build/port/cmake/openbloodmoney -verify_arch arm64
       - name: Package
         run: python3 tools/port/package_release.py macos --version "$GITHUB_REF_NAME"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - id: package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: macos
           path: build/release/*.zip
@@ -156,6 +160,9 @@ jobs:
   ios:
     needs: identity
     name: iOS arm64 (unsigned)
+    continue-on-error: true
+    outputs:
+      artifact_id: ${{ steps.package.outputs.artifact-id }}
     runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
@@ -180,7 +187,8 @@ jobs:
             echo "::error::The iOS executable exports the game's C++ new/delete operators"
             exit 1
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - id: package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ios-arm64-unsigned
           path: build/release/*.ipa
@@ -238,7 +246,8 @@ jobs:
 
   publish:
     name: Publish the release
-    needs: [windows, linux, macos, web, ios, android]
+    # Publish even while the Apple builds are waiting for runners.
+    needs: [windows, linux, web, android]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -251,24 +260,67 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
+          pattern: '{windows,linux,web,android-arm64}'
           path: dist
           merge-multiple: true
-      - name: Write SHA256SUMS
-        run: |
-          rm -f dist/SHA256SUMS
-          (cd dist && LC_ALL=C sha256sum -- * > ../SHA256SUMS)
-          mv SHA256SUMS dist/SHA256SUMS
-      - name: Publish the GitHub release
+      - &publish-assets
+        name: Publish packages and SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
-          else
+          (cd dist && LC_ALL=C sha256sum -- * > ../SHA256SUMS)
+          if assets=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name'); then
+            # Only the main publisher can start a new checksum file.
+            if [[ "$GITHUB_JOB" != publish ]] || grep -Fxq SHA256SUMS <<< "$assets"; then
+              gh release download "$GITHUB_REF_NAME" --pattern SHA256SUMS --dir previous
+              # Keep the new checksum first for each filename on a rerun.
+              LC_ALL=C sort -u -k2 -o SHA256SUMS SHA256SUMS previous/SHA256SUMS
+            fi
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+            gh release upload "$GITHUB_REF_NAME" SHA256SUMS --clobber
+          elif [[ "$GITHUB_JOB" == publish ]]; then
             notes_file=".github/releases/$GITHUB_REF_NAME.md"
             notes=(--generate-notes)
             if [[ -s "$notes_file" ]]; then
               notes=(--notes-file "$notes_file")
             fi
-            gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Open Blood Money $GITHUB_REF_NAME" "${notes[@]}" --verify-tag
+            gh release create "$GITHUB_REF_NAME" dist/* SHA256SUMS --title "Open Blood Money $GITHUB_REF_NAME" "${notes[@]}" --verify-tag
+          else
+            echo "::error::Could not find release $GITHUB_REF_NAME"
+            exit 1
           fi
+
+  # Each Apple package can arrive independently. Serialize updates to SHA256SUMS.
+  publish-macos:
+    name: Attach macOS package
+    needs: [publish, macos]
+    if: needs.macos.outputs.artifact_id != ''
+    continue-on-error: true
+    concurrency: release-assets-${{ github.ref }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      ARTIFACT_ID: ${{ needs.macos.outputs.artifact_id }}
+    steps: &attach-apple
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ env.ARTIFACT_ID }}
+          path: dist
+      - *publish-assets
+
+  publish-ios:
+    name: Attach iOS package
+    needs: [publish, ios]
+    if: needs.ios.outputs.artifact_id != ''
+    continue-on-error: true
+    concurrency: release-assets-${{ github.ref }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      ARTIFACT_ID: ${{ needs.ios.outputs.artifact_id }}
+    steps: *attach-apple

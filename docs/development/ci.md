@@ -51,7 +51,9 @@ The tree was reformatted once on 24 November 2026. The pre-format commit compile
 
 Before tagging, set the top-level `version` in `port/port.json` to the release number without the leading `v` so local builds show the same version as the release. Include the notes for players in `.github/releases/<tag>.md` in the tagged commit. For example, `v0.1.16` uses `.github/releases/v0.1.16.md`. Review the commits since the previous published release when writing the notes.
 
-Pushing a tag that starts with `v` runs `tools/port/check_release.py`. A mismatched launcher version or missing or empty notes file stops the release. A successful check starts six release jobs for Windows, Linux, macOS, the web, iOS and Android. Each job uses the tag as its package version. Runs on the same tag are serialized (`release-<ref>`, `cancel-in-progress: false`). After every build succeeds, the `publish` job downloads all artifacts, writes `SHA256SUMS` over them and creates the GitHub release using the tagged notes. For an existing release the job replaces assets with `gh release upload --clobber` and preserves the published text.
+Pushing a tag that starts with `v` runs `tools/port/check_release.py`. A mismatched launcher version or missing or empty notes file stops the release. A successful check starts all six builds, each using the tag as its package version. Runs on the same tag are serialized (`release-<ref>`, `cancel-in-progress: false`).
+
+Once Windows, Linux, web and Android succeed, `publish` creates the GitHub release with those four packages, `SHA256SUMS` and the tagged notes. macOS and iOS are optional. A queued or failed Apple build leaves the other platforms free to publish. Each successful Apple build gets its own upload job after `publish`. These jobs take turns updating `SHA256SUMS` so both packages are listed if both succeed. Reruns replace matching assets and checksums and preserve the published notes.
 
 | Asset | Contents |
 |---|---|

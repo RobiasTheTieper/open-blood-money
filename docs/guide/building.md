@@ -51,7 +51,9 @@ The result is `build/port/windows/openbloodmoney.exe`. It needs only the system 
 
 ## Packaging a release
 
-`python3 tools/port/package_release.py linux --version v0.1.0` (or `windows`, or `macos`) writes the same desktop archive the release workflow publishes into `build/release/`, with `LICENSE`, `LICENSE-SCOPE.md`, `THIRD-PARTY-NOTICES.md` and the licences of SDL3, Dear ImGui, Lua, zlib, minizip, FFmpeg and the Barlow and Inter fonts. `python3 tools/port/build_mobile.py android --version v0.1.0` (on Linux with Android NDK) and `ios` (on macOS with Xcode) build the mobile packages (a signed APK and an unsigned IPA) with the same licence files. Pushing a tag that starts with `v` builds all desktop and mobile targets on GitHub Actions, writes `SHA256SUMS`, and publishes the release ([CI and Releases](../development/ci.md)).
+`python3 tools/port/package_release.py linux --version v0.1.0` (or `windows`, or `macos`) writes the same desktop archive the release workflow publishes into `build/release/`, with `LICENSE`, `LICENSE-SCOPE.md`, `THIRD-PARTY-NOTICES.md` and the licences of SDL3, Dear ImGui, Lua, zlib, minizip, FFmpeg and the Barlow and Inter fonts. `python3 tools/port/build_mobile.py android --version v0.1.0` (on Linux with Android NDK) and `ios` (on macOS with Xcode) build the mobile packages (a signed APK and an unsigned IPA) with the same licence files.
+
+Pushing a tag that starts with `v` starts all six builds on GitHub Actions. The [release workflow](../development/ci.md) publishes Windows, Linux, web and Android with `SHA256SUMS` as soon as those builds succeed. It adds the macOS and iOS packages and their checksums as each becomes available.
 
 ## Running a build
 
