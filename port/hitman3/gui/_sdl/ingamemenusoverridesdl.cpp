@@ -5,6 +5,7 @@
 #include "engine/geomsextend/zfactoryproducer.h"
 #include "engine/zwindows/winevent.h"
 #include "hitman3/gui/ingamemenus.h"
+#include "hitman3/gui/osd.h"
 #include "engine/geomsbase/zgeom.h"
 #include "engine/geomsbase/zgroup.h"
 #include "engine/geomsextend/zitem.h"
@@ -365,11 +366,54 @@ static bool PortDrawKeyLabel(ZActionMenuFade *pMenu, ZDrawBuffer *pDrawBuffer, Z
     return true;
 }
 
+// The button a menu's row shows, as PortDrawKeyLabel draws it: its picture, or
+// its name when it has none. Copied: InputPromptLabel gives every caller the
+// same text buffer.
+static bool PortRowButton(ZActionMenuBase *pMenu, char *pszOut, size_t lSize)
+{
+    const bool bEntryShown = !pMenu->m_bMenuOpen && pMenu->m_ActionEntrys.Count() >= 2;
+    const SActionPrompt prompt(pMenu, bEntryShown ? InputModernEntryPrompt(pMenu->m_ActionEntrys[0].m_eActionType) : 0);
+    const char *pszButton = prompt.text;
+    char szIcon[5] = {};
+    if (prompt.glyph) {
+        UTC4ToUTF8(reinterpret_cast<unsigned char *>(szIcon), prompt.glyph);
+        pszButton = szIcon;
+    } else if (prompt.UseIcon())
+        pszButton = (g_pGameData->*OBM_PRIVATE(GameDataGetIcon))(prompt.label->pszKeyAction, false);
+    SDL_strlcpy(pszOut, pszButton ? pszButton : "", lSize);
+    return *pszOut != 0;
+}
+
+// The action and pickup rows can be on one button (the modern controls put
+// both on A). With nothing to do there the button would show twice, and beside
+// an entry it would show again without one: such a row is left out.
+static bool PortRowRepeatsButton(ZActionMenuBase *pMenu)
+{
+    ZOSD *pOsd = GetHM3GameData() ? GetHM3GameData()->GetOSD() : 0;
+    if (!pOsd || pMenu->m_ActionEntrys.Count() >= 2)
+        return false;
+    ZActionMenuBase *pAction = pOsd->GetActionMenu();
+    ZActionMenuBase *pPickup = pOsd->GetPickupMenu();
+    ZActionMenuBase *pOther = pMenu == pAction ? pPickup : (pMenu == pPickup ? pAction : 0);
+    if (!pOther || pOther->m_bDisabled || !pOther->m_pButtonSymbol)
+        return false;
+    char szButton[32], szOther[32];
+    if (!PortRowButton(pMenu, szButton, sizeof(szButton)) || !PortRowButton(pOther, szOther, sizeof(szOther)) ||
+        SDL_strcmp(szButton, szOther) != 0)
+        return false;
+    return pMenu == pPickup || pOther->m_ActionEntrys.Count() >= 2;
+}
+
 // Port copy of ZActionMenuBase::Draw (src/hitman3/gui/ingamemenus.cpp, 0x003ad09c).
 void ZActionMenuBase::Draw(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpace, const float *m0, const float *p0)
 {
     if (m_bDisabled)
         return;
+    // Port: one button for both rows shows once.
+    if (PortRowRepeatsButton(this)) {
+        m_bInitDraw = false;
+        return;
+    }
     M33 m1;
     V3 p1;
     mreset(m1);
