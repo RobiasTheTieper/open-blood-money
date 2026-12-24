@@ -992,6 +992,86 @@ static void TestNothingStuck() {
     CHECK(Quiet(P.Frame()));
 }
 
+// B tapped picks up beside an action on A (INPUT_MODERN_PICKUP); held it opens the
+// pickup list, but drags where there is a body to drag. Backing out comes first.
+static void TestPickup() {
+    SPad P;
+    const auto Tap = [&P] {
+        P.Press(PAD_CIRCLE);
+        P.Frames(2);
+        P.Let(PAD_CIRCLE);
+        P.Frame();
+        return P.TakeRequests();
+    };
+    CHECK(Tap() == 0);
+    P.Context.bHasAction = true;
+    P.Context.bHasPickup = true;
+    CHECK(Tap() == INPUT_MODERN_PICKUP);
+    CHECK(Quiet(P.Out));
+    // A still acts.
+    P.Press(PAD_CROSS);
+    P.Frame();
+    P.Let(PAD_CROSS);
+    P.Frame();
+    CHECK(P.TakeRequests() == INPUT_MODERN_INTERACT);
+
+    // Held: circle opens the list and letting go chooses (PickupMenuClose).
+    P.Press(PAD_CIRCLE);
+    P.Frames(8);
+    CHECK(!P.Out.abPad[PAD_CIRCLE]);
+    P.Frames(4);
+    CHECK(P.Out.abPad[PAD_CIRCLE]);
+    P.Context.bGameplay = false;
+    P.Context.bListOpen = true;
+    P.Frames(5);
+    CHECK(P.Out.abPad[PAD_CIRCLE]);
+    P.Let(PAD_CIRCLE);
+    CHECK(!P.Frame().abPad[PAD_CIRCLE]);
+    P.Context.bGameplay = true;
+    P.Context.bListOpen = false;
+    P.Frames(3);
+    CHECK(P.TakeRequests() == 0);
+
+    // A body to drag: held drags, tapped still picks up.
+    P.Context.bHasDrag = true;
+    P.Press(PAD_CIRCLE);
+    P.Frames(12);
+    CHECK(P.TakeRequests() == INPUT_MODERN_DRAG && !P.Out.abPad[PAD_CIRCLE]);
+    P.Let(PAD_CIRCLE);
+    P.Frame();
+    CHECK(P.TakeRequests() == 0);
+    CHECK(Tap() == INPUT_MODERN_PICKUP);
+    P.Context.bHasDrag = false;
+
+    // Letting go of a body, a closet, the scope and the binoculars come first.
+    P.Context.bDragOrShield = true;
+    P.Press(PAD_CIRCLE);
+    P.Frame();
+    P.Let(PAD_CIRCLE);
+    CHECK(P.Frame().abPad[PAD_TRIANGLE]);
+    P.Frames(10);
+    P.Context.bDragOrShield = false;
+    P.Context.bCloset = true;
+    CHECK(Tap() == 0);
+    P.Frames(10);
+    P.Context.bCloset = false;
+    P.Context.bBinoculars = true;
+    CHECK(Tap() == 0);
+    P.Frames(10);
+    P.Context.bBinoculars = false;
+    P.Context.bScope = true;
+    CHECK(Tap() == INPUT_MODERN_SCOPE_OUT);
+    P.Context.bScope = false;
+    // Not from a menu.
+    P.Context.bGameplay = false;
+    P.Press(PAD_CIRCLE);
+    P.Frame();
+    P.Context.bGameplay = true;
+    P.Let(PAD_CIRCLE);
+    P.Frame();
+    CHECK(P.TakeRequests() == 0);
+}
+
 // The modern keyboard and mouse layout (SModernKbmSDL) pressing the translator's
 // buttons, as sysinputsdl.cpp steps them: the layout, then the translator.
 struct SKbm : SPad {
@@ -1095,6 +1175,11 @@ static void TestKbmActions() {
     SKbm K;
     K.Tap(KBM_INTERACT);
     CHECK(K.TakeRequests() == INPUT_MODERN_INTERACT);
+    // Space picks up, as in the PC version.
+    K.Context.bHasPickup = true;
+    K.Tap(KBM_BACK);
+    CHECK(K.TakeRequests() == INPUT_MODERN_PICKUP);
+    K.Context.bHasPickup = false;
     // E held: the action list's cross, held until E is let go.
     K.Context.bHasAction = true;
     K.Down(KBM_INTERACT);
@@ -1321,6 +1406,7 @@ int main(int argc, char **argv) {
     TestInventory();
     TestReloadInstinct();
     TestInteract();
+    TestPickup();
     TestHolds();
     TestNothingStuck();
     TestKbmPlay();

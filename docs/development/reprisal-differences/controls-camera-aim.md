@@ -446,6 +446,10 @@ reconstruction over the PS2 bindings, not Feral's files. Differences found:
   choices: LT is `CameraAimModeHold` and `ThrowItem` (the Modern label "Aim/Throw Mode" puts them
   on one button), RT `FireWeapon`, LB `Run`, RS `CrouchSneak` (a toggle) and, held on a climb,
   `FastDescend`, L3 `FeralThrowModeToggle`.
+- Picking up: Reprisal labels `UseAction` (Interact) and `PickupFast` (Pick Up) separately, as the PC
+  binds them apart. The port keeps the original game's B (Space): tapped it picks up, held it opens
+  the pickup list. Held at a body it drags instead, and the pickup prompt then shows A, which picks
+  up while the action list has nothing else for it.
 - Aiming: Reprisal makes "hold to aim" a property of the binding file (`CameraAimModeHold`) and
   sets Hitman's prefer-first-person flag to *layout is Classic* when the file loads. The port
   follows the same rule through its `modern` setting: with it, aiming is LT held and the shoulder

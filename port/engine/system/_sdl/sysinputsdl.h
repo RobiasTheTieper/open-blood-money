@@ -201,14 +201,22 @@ struct SModernPadContextSDL {
     // Dragging a body or holding a human shield.
     bool bDragOrShield;
     // The action list has an entry; the pickup list's first entry picks something up
-    // (not clothes); the action list has a strangle, push, human shield or knock out.
+    // (not clothes); the action list has a strangle, push, human shield or knock
+    // out; it has a body to drag.
     bool bHasAction;
     bool bHasPickup;
     bool bHasMelee;
+    bool bHasDrag;
     // 47 is winding up or making a throw (his link action is ThrowItem).
     bool bThrowing;
     // On a ladder, a drainpipe or a climbing wall.
     bool bClimbing;
+
+    // B picks up: there is something to, and B has nothing to back out of.
+    bool PickupOnB() const
+    {
+        return bGameplay && bHasPickup && !bScope && !bBinoculars && !bCloset && !bDragOrShield;
+    }
 };
 
 // Reprisal's throw state for the Modern gamepad (ZHM3InputControl +0x2c): what a
@@ -472,6 +480,15 @@ inline void SModernPadSDL::Hold(int32 lButton, const SModernPadContextSDL &Conte
         lRequest = INPUT_MODERN_CLOTHES;
         break;
     case PAD_CIRCLE:
+        // B held with no body to drag: the pickup list opens for a choice, as
+        // the game's own B does (PickupMenuOpen).
+        if (Context.PickupOnB() && !Context.bHasDrag) {
+            if (lHeld >= HOLD_MS) {
+                Button.lTarget = PAD_CIRCLE;
+                Button.bDone = true;
+            }
+            return;
+        }
         lRequest = INPUT_MODERN_DRAG;
         break;
     case PAD_SQUARE:
@@ -519,8 +536,8 @@ inline void SModernPadSDL::Release(int32 lButton, const SModernPadContextSDL &Co
         break;
     case PAD_CIRCLE:
         // B tapped: leave the scope, the binoculars (ScopeHolster), the closet or
-        // keyhole (its exit entry, as A), or let go of a body or human shield
-        // (DropItem).
+        // keyhole (its exit entry, as A), let go of a body or human shield
+        // (DropItem), or else pick up, as the game's own B does (PickupFast).
         if (!Context.bGameplay)
             break;
         if (Context.bScope)
@@ -531,6 +548,8 @@ inline void SModernPadSDL::Release(int32 lButton, const SModernPadContextSDL &Co
             Pulse(PAD_CROSS, lNowMs, PULSE_MS);
         else if (Context.bDragOrShield)
             Pulse(PAD_TRIANGLE, lNowMs, PULSE_MS);
+        else if (Context.PickupOnB())
+            pOut->lRequests |= INPUT_MODERN_PICKUP;
         break;
     case PAD_SQUARE:
         // X tapped: melee. Without a firearm, fire swings or pushes
@@ -740,7 +759,8 @@ inline int32 KbmBindMouseButton(int32 lBind)
 // throw), Aim LT (the shoulder view and aim, throw mode, a scope), Inventory a
 // D-pad tap (the inventory opens), Holster D-pad up or, with Aim held, L3 (a
 // gun's throw), Interact A (interact or pick up; held, the list), Melee X
-// (held, place or retrieve), Back B (let go, leave; held, drag a body), Reload
+// (held, place or retrieve), Back B (pick up, let go, leave; held, drag a body
+// or the pickup list), Reload
 // RB tapped (reload) or Y held (disguise), Drop D-pad down (drop; calls a throw
 // off), Crouch RS (crouch toggled; held on a climb, jump down), Instinct held
 // Instinct. With a scope or binoculars up Inventory, Holster and Drop do

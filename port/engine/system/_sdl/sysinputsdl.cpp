@@ -500,6 +500,8 @@ static void ModernPadContext(SModernPadContextSDL *pContext)
     pContext->bHasPickup = pPickups && pPickups->m_ActionEntrys.Count() >= 2 && pPickups->m_ActionEntrys[0].m_eActionType != eChangeClothes;
     static const int32 s_alMelee[] = { eStrangle, ePushPerson, eHumanShield, eHumanShieldRelease };
     pContext->bHasMelee = ModernMenuFind(pActions, s_alMelee, SDL_arraysize(s_alMelee)) >= 0;
+    static const int32 s_alDrag[] = { eDragBody };
+    pContext->bHasDrag = ModernMenuFind(pActions, s_alDrag, SDL_arraysize(s_alDrag)) >= 0;
     pContext->bThrowing = pHitman->IsThrowingStuff();
 }
 
@@ -690,8 +692,10 @@ int32 InputModernPromptSlot(int32 lButton, const char *pszAction)
         return -1;
     switch (lButton) {
     case PAD_CROSS:
-    case PAD_CIRCLE:
         return PAD_CROSS;
+    // B picks up, as in the game's own layout; in an open list A chooses.
+    case PAD_CIRCLE:
+        return hud || !bLists ? PAD_CIRCLE : PAD_CROSS;
     // Holster on D-up; the inventory on D-left or D-right.
     case PAD_SQUARE:
         return pszAction && (!SDL_strcmp(pszAction, "InventoryMenuOpen") || !SDL_strcmp(pszAction, "InventoryMenuClose")) ? PAD_LEFT : PAD_UP;

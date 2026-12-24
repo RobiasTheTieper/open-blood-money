@@ -14,7 +14,7 @@
       "type": "choice",
       "choices": ["Original", "Reprisal"],
       "default": "Original",
-      "help": "Choose the in-game HUD. This changes only the HUD.",
+      "help": "Choose the in-game HUD. This changes only the HUD: the button layouts are under Buttons, Reset to defaults.",
       "tab": "gameplay"
     },
     {

@@ -865,7 +865,7 @@ static bool ModernHoldAction(int32 eType)
 
 // One prompt row: its text, kind and the input that performs it.
 static void PushPrompt(lua_State *L, int32 *plCount, const char *pszRaw, const char *pszKind, const char *pszAction,
-    int32 eType, ZGEOM *pObject, bool bSelected, bool bOpen, bool bMore)
+    int32 eType, ZGEOM *pObject, bool bSelected, bool bOpen, bool bMore, bool bPickupButton = false)
 {
     char szText[160];
     PromptText(pszRaw, szText, sizeof(szText));
@@ -888,7 +888,7 @@ static void PushPrompt(lua_State *L, int32 *plCount, const char *pszRaw, const c
     // as the controller's does its own button.
     const bool bModernKbm = InputModernKbmPrompts();
     if (InputKeyboardPrompts())
-        PushBare(L, bModernKbm ? InputModernActionKey(eType) : InputPromptKeyText(pszAction), "key");
+        PushBare(L, bModernKbm ? InputModernActionKey(eType, bPickupButton) : InputPromptKeyText(pszAction), "key");
     if (bModernKbm && ModernHoldAction(eType)) {
         lua_pushboolean(L, 1);
         lua_setfield(L, -2, "hold");
@@ -900,7 +900,7 @@ static void PushPrompt(lua_State *L, int32 *plCount, const char *pszRaw, const c
     }
     // The modern controller layout gives each kind of action its own button.
     if (!InputKeyboardPrompts() && InputModernLayout()) {
-        const char *pszModern = InputModernActionButton(eType);
+        const char *pszModern = InputModernActionButton(eType, bPickupButton);
         PushBare(L, pszModern ? pszModern : InputPromptPadLabel(pszPad), "button");
         // Y, B and X act when held (SModernPadSDL::Hold): Reprisal marks
         // its held prompts with a triangle over the button.
@@ -965,7 +965,9 @@ static int LuaHudActions(lua_State *L)
     // With the modern layout every action has a button of its own, and as on
     // Reprisal each closed list shows all of them, one per button: the first
     // entry a button would take (A the first one that is not B's, X's or Y's,
-    // as ModernPadActions picks it), never the cancel entry.
+    // as ModernGameplayRequests picks it), never the cancel entry. The pickup
+    // list's is A's too while no action takes A, and B's, which always picks up,
+    // beside one.
     const bool bModernKbm = InputModernKbmPrompts();
     const bool bModern = (!InputKeyboardPrompts() && InputModernLayout()) || bModernKbm;
     const char *apUsed[8];
@@ -976,14 +978,18 @@ static int LuaHudActions(lua_State *L)
         if (!pMenu || pMenu->m_bDisabled || pMenu->m_ActionEntrys.Count() < 2)
             continue;
         const bool bEach = bModern && !pMenu->m_bMenuOpen;
+        const char *pszInteract = bModernKbm ? InputModernActionKey(-1) : InputModernActionButton(-1);
+        bool bPickupButton = false;
+        for (uint32 u = 0; bEach && m == 1 && u < lUsed; u++)
+            bPickupButton |= pszInteract && apUsed[u] && !SDL_strcmp(apUsed[u], pszInteract);
         const uint32 lEntries = pMenu->m_bMenuOpen || bEach ? pMenu->m_ActionEntrys.Count() : 1;
         for (uint32 i = 0; i < lEntries; i++) {
             ZActionMenuBase::sActionEntry &Entry = pMenu->m_ActionEntrys[i];
             if (bEach) {
                 if (Entry.m_eActionType == eCancel)
                     continue;
-                const char *pszButton =
-                    bModernKbm ? InputModernActionKey(Entry.m_eActionType) : InputModernActionButton(Entry.m_eActionType);
+                const char *pszButton = bModernKbm ? InputModernActionKey(Entry.m_eActionType, bPickupButton)
+                                                   : InputModernActionButton(Entry.m_eActionType, bPickupButton);
                 bool bTaken = false;
                 for (uint32 u = 0; u < lUsed && !bTaken; u++)
                     bTaken = pszButton && apUsed[u] && !SDL_strcmp(apUsed[u], pszButton);
@@ -994,7 +1000,7 @@ static int LuaHudActions(lua_State *L)
             }
             PushPrompt(L, &lCount, Entry.m_pText ? Entry.m_pText->GetText() : 0, aMenus[m].pszKind, aMenus[m].pszAction,
                 Entry.m_eActionType, Entry.pActionObject, pMenu->m_bMenuOpen && i == pMenu->m_lCurrentFocused,
-                pMenu->m_bMenuOpen, !pMenu->m_bMenuOpen && !bEach && pMenu->m_ActionEntrys.Count() > 2);
+                pMenu->m_bMenuOpen, !pMenu->m_bMenuOpen && !bEach && pMenu->m_ActionEntrys.Count() > 2, bPickupButton);
         }
     }
     if (g_ModLua.lNearestAction >= 0) {

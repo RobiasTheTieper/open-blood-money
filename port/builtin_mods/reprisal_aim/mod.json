@@ -21,7 +21,7 @@
       "label": "MODERN CONTROLLER LAYOUT",
       "type": "bool",
       "default": false,
-      "help": "LT aim/throw (+L3: gun), RT fire, LB run, RS crouch/hold to jump down. Tap/hold: RB reload/Instinct, B back/drag, X melee/place, View map/goals. Y disguise.",
+      "help": "LT aim/throw (+L3: gun), RT fire, LB run, RS crouch/hold to jump down. Tap/hold: RB reload/Instinct, B pick up/drag, X melee/place, View map/goals. Y disguise.",
       "tab": "controls",
       "hidden": true
     },

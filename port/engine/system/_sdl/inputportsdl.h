@@ -86,14 +86,19 @@ bool InputModernInstinctHeld();
 // The label of the button that runs an action or pickup list entry
 // (ZHM3ActionControl::EHM3Action) under the modern layout: "B" drags a body, "Y"
 // takes clothes, "X" strangles, pushes, takes or knocks out a human shield and
-// places or retrieves an item, "A" does the rest. The player's bindings and the
-// pad's own lettering apply; PlayStation glyphs give "CROSS" and the like.
-const char *InputModernActionButton(int32 eActionType);
+// places or retrieves an item, "A" does the rest. With bPickup the entry is the
+// pickup list's on that list's own button, B, where "A" would be the answer. The
+// player's bindings and the pad's own lettering apply; PlayStation glyphs give
+// "CROSS" and the like.
+const char *InputModernActionButton(int32 eActionType, bool bPickup = false);
+// Whether A (Interact) runs the entry.
+bool InputModernActionIsInteract(int32 eActionType);
 // The same under the modern keyboard and mouse layout: the key or mouse button
-// its action is bound to (Back drags, Reload takes clothes, Melee strangles and
-// places, Interact the rest; "E", "MIDDLE CLICK"), bare, or "UNBOUND".
-const char *InputModernActionKey(int32 eActionType);
-const char *InputModernEntryPrompt(int32 eActionType);
+// its action is bound to (Back drags and, with bPickup, picks up; Reload takes
+// clothes, Melee strangles and places, Interact the rest; "E", "MIDDLE CLICK"),
+// bare, or "UNBOUND".
+const char *InputModernActionKey(int32 eActionType, bool bPickup = false);
+const char *InputModernEntryPrompt(int32 eActionType, bool bPickup = false);
 // What a modern keyboard and mouse action (EModernKbmAction) is bound to, as a
 // prompt names it, bare: its first binding, or the alternate when that is empty
 // ("E", "RIGHT CLICK", "WHEEL" for both wheel directions); "" when unbound.
@@ -117,7 +122,9 @@ enum EInputModernRequest {
     INPUT_MODERN_INVENTORY = 128,
     // A tapped: the first action list entry that is not a drag or melee move,
     // else the pickup list's first entry.
-    INPUT_MODERN_INTERACT = 256
+    INPUT_MODERN_INTERACT = 256,
+    // B tapped: the pickup list's first entry, as the game's own B (PickupFast).
+    INPUT_MODERN_PICKUP = 512
 };
 uint32 InputModernTakeRequests();
 // The PS2 slot whose bound button does the given PS2 button's job under the modern

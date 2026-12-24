@@ -268,7 +268,7 @@ static const struct {
     { "Holster", "Holsters the weapon. With Aim held, throws a gun." },
     { "Interact", "Tap: interact or pick up. Hold: choose from the list. Takes the chosen item." },
     { "Melee / place", "Tap: melee. Hold: place or retrieve." },
-    { "Back / drag", "Tap: back out or let go. Hold: drag a body." },
+    { "Back / drag", "Tap: pick up, back out or let go. Hold: drag a body, or choose what to pick up." },
     { "Reload / disguise", "Tap: reload. Hold: take a disguise." },
     { "Drop", "Drops the item in hand." },
     { "Crouch", "Toggles the crouch. Held on a ladder or drainpipe, jumps down." },

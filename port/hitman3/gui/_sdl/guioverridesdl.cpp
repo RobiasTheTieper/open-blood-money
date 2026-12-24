@@ -192,6 +192,18 @@ static bool ModernGameplayRequests(uint32 lRequests, ZOSD *pOSD, sUIState &UISta
             return true;
         }
     }
+    if ((lRequests & INPUT_MODERN_PICKUP) && !pHitman->GetHumanShieldTarget()) {
+        // B: the first thing to pick up; clothes are Y's.
+        ZPickupMenu *pPickups = pOSD->GetPickupMenu();
+        const int32 lIndex = ModernFindOtherEntry(pPickups, s_alClothes, sizeof(s_alClothes) / sizeof(s_alClothes[0]));
+        if (lIndex >= 0) {
+            ZActionMenuBase::sActionEntry Entry = ModernTakeEntry(pPickups, lIndex);
+            pPickups->ClearLastRetrieved();
+            if (Entry.pAction)
+                OperateObjectReported(pHitman, Entry.pAction);
+            return true;
+        }
+    }
     if (!(g_pSysInterface->FrameTime > fContMenuCloseTime + 0.5f))
         return false;
     static const int32 s_alDrag[] = { ZHM3ActionControl::eDragBody };

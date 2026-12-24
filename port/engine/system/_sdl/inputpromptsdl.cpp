@@ -180,8 +180,8 @@ static const char *KbmActionPrompt(int32 lAction)
 
 // The game's actions whose key the modern keyboard and mouse layout
 // (SModernKbmSDL) moves, and the layout's action (EModernKbmAction) that now
-// does them: Interact interacts and picks up, Inventory opens the inventory,
-// Aim aims and throws, Holster holsters, Back backs out, lets go and drags,
+// does them: Interact interacts, Inventory opens the inventory, Aim aims and
+// throws, Holster holsters, Back picks up, backs out, lets go and drags,
 // Melee is melee and placing, Reload held takes a disguise.
 struct SModernKbmPrompt {
     const char *pszAction;
@@ -193,10 +193,10 @@ static const SModernKbmPrompt s_ModernKbmPrompts[] = {
     { "ActionMenuFast", KBM_INTERACT },
     { "ActionMenuOpen", KBM_INTERACT },
     { "ActionMenuClose", KBM_INTERACT },
-    { "PickupItem", KBM_INTERACT },
-    { "PickupFast", KBM_INTERACT },
-    { "PickupMenuOpen", KBM_INTERACT },
-    { "PickupMenuClose", KBM_INTERACT },
+    { "PickupItem", KBM_BACK },
+    { "PickupFast", KBM_BACK },
+    { "PickupMenuOpen", KBM_BACK },
+    { "PickupMenuClose", KBM_BACK },
     { "InventoryMenuOpen", KBM_INVENTORY },
     { "InventoryMenuClose", KBM_INTERACT },
     { "CycleInventory", KBM_INVENTORY },
@@ -386,10 +386,10 @@ static const char *ModernSlotLabel(int32 lSlot, const char *pszDefault)
     return pszLabel ? pszLabel : pszDefault;
 }
 
-const char *InputModernActionButton(int32 eActionType)
+const char *InputModernActionButton(int32 eActionType, bool bPickup)
 {
-    int32 lSlot = PAD_CROSS;
-    const char *pszDefault = "A";
+    int32 lSlot = bPickup ? PAD_CIRCLE : PAD_CROSS;
+    const char *pszDefault = bPickup ? "B" : "A";
     switch (eActionType) {
     case ZHM3ActionControl::eCancel:
     case ZHM3ActionControl::eDragBody:
@@ -428,7 +428,7 @@ const char *InputModernActionButton(int32 eActionType)
     return ModernSlotLabel(lSlot, pszDefault);
 }
 
-static int32 ModernKbmActionFor(int32 eActionType)
+static int32 ModernKbmActionFor(int32 eActionType, bool bPickup = false)
 {
     switch (eActionType) {
     case ZHM3ActionControl::eCancel:
@@ -452,22 +452,27 @@ static int32 ModernKbmActionFor(int32 eActionType)
     case ZHM3ActionControl::eHolster:
         return KBM_HOLSTER;
     default:
-        return KBM_INTERACT;
+        return bPickup ? KBM_BACK : KBM_INTERACT;
     }
 }
 
-const char *InputModernActionKey(int32 eActionType)
+bool InputModernActionIsInteract(int32 eActionType)
 {
-    const char *pszLabel = InputKbmActionLabel(ModernKbmActionFor(eActionType));
+    return ModernKbmActionFor(eActionType) == KBM_INTERACT;
+}
+
+const char *InputModernActionKey(int32 eActionType, bool bPickup)
+{
+    const char *pszLabel = InputKbmActionLabel(ModernKbmActionFor(eActionType, bPickup));
     return pszLabel[0] ? pszLabel : "UNBOUND";
 }
 
-const char *InputModernEntryPrompt(int32 eActionType)
+const char *InputModernEntryPrompt(int32 eActionType, bool bPickup)
 {
     if (InputModernKbmPrompts())
-        return Prompt(InputModernActionKey(eActionType));
+        return Prompt(InputModernActionKey(eActionType, bPickup));
     if (!InputKeyboardPrompts() && InputModernLayout())
-        return Prompt(InputModernActionButton(eActionType));
+        return Prompt(InputModernActionButton(eActionType, bPickup));
     return 0;
 }
 

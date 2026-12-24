@@ -366,13 +366,43 @@ static bool PortDrawKeyLabel(ZActionMenuFade *pMenu, ZDrawBuffer *pDrawBuffer, Z
     return true;
 }
 
+// With a modern layout, whether the pickup row shows A rather than B, its own
+// button: while B lets go of a body or human shield, or drags the body in the
+// action list and A has nothing to do but pick up.
+static bool PortPickupShowsInteract(ZActionMenuBase *pActions)
+{
+    ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
+    if (pHitman && (pHitman->IsDragging() || pHitman->GetHumanShieldTarget()))
+        return true;
+    bool bDrag = false;
+    for (uint32 i = 0; pActions && i < pActions->m_ActionEntrys.Count(); i++) {
+        const int32 eType = static_cast<int32>(pActions->m_ActionEntrys[i].m_eActionType);
+        if (eType == ZHM3ActionControl::eDragBody)
+            bDrag = true;
+        else if (eType != ZHM3ActionControl::eCancel && InputModernActionIsInteract(eType))
+            return false;
+    }
+    return bDrag;
+}
+
+// The button of a menu's row with a modern layout, or 0 for the action's own.
+static const char *PortRowPrompt(ZActionMenuBase *pMenu)
+{
+    const bool bEntryShown = !pMenu->m_bMenuOpen && pMenu->m_ActionEntrys.Count() >= 2;
+    const int32 eType = bEntryShown ? static_cast<int32>(pMenu->m_ActionEntrys[0].m_eActionType) : -1;
+    if (!pMenu->m_bActionMenuThis) {
+        ZOSD *pOsd = GetHM3GameData() ? GetHM3GameData()->GetOSD() : 0;
+        return InputModernEntryPrompt(eType, !pOsd || !PortPickupShowsInteract(pOsd->GetActionMenu()));
+    }
+    return bEntryShown ? InputModernEntryPrompt(eType) : 0;
+}
+
 // The button a menu's row shows, as PortDrawKeyLabel draws it: its picture, or
 // its name when it has none. Copied: InputPromptLabel gives every caller the
 // same text buffer.
 static bool PortRowButton(ZActionMenuBase *pMenu, char *pszOut, size_t lSize)
 {
-    const bool bEntryShown = !pMenu->m_bMenuOpen && pMenu->m_ActionEntrys.Count() >= 2;
-    const SActionPrompt prompt(pMenu, bEntryShown ? InputModernEntryPrompt(pMenu->m_ActionEntrys[0].m_eActionType) : 0);
+    const SActionPrompt prompt(pMenu, PortRowPrompt(pMenu));
     const char *pszButton = prompt.text;
     char szIcon[5] = {};
     if (prompt.glyph) {
@@ -384,9 +414,10 @@ static bool PortRowButton(ZActionMenuBase *pMenu, char *pszOut, size_t lSize)
     return *pszOut != 0;
 }
 
-// The action and pickup rows can be on one button (the modern controls put
-// both on A). With nothing to do there the button would show twice, and beside
-// an entry it would show again without one: such a row is left out.
+// The action and pickup rows can be on one button (a modern layout while 47
+// drags a body: PortPickupShowsInteract). With nothing to do there the button
+// would show twice, and beside an entry it would show again without one: such a
+// row is left out.
 static bool PortRowRepeatsButton(ZActionMenuBase *pMenu)
 {
     ZOSD *pOsd = GetHM3GameData() ? GetHM3GameData()->GetOSD() : 0;
@@ -417,8 +448,7 @@ void ZActionMenuBase::Draw(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpace,
     M33 m1;
     V3 p1;
     mreset(m1);
-    const bool closedEntry = !m_bMenuOpen && m_ActionEntrys.Count() >= 2;
-    const SActionPrompt prompt(this, closedEntry ? InputModernEntryPrompt(m_ActionEntrys[0].m_eActionType) : 0);
+    const SActionPrompt prompt(this, PortRowPrompt(this));
     const SDL_FPoint offset = ActionRowOffset(prompt, m_bActionMenuThis ? ActionRow::Action : ActionRow::Pickup, m_fXPos, m_fYPos);
     const float dx = offset.x, dy = offset.y;
     if (m_ActionEntrys.Count() >= 2) {
