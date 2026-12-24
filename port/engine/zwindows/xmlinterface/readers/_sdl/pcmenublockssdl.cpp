@@ -97,6 +97,12 @@ static const char *const s_apszButtonGraphics[] = {
 static const char s_szMainMenuAnchor[] = "Text=\"ExitProfile\"";
 static const char s_szExitGame[] = "\n\t\t<GuiElement Type=\"QuitGame\" Text=\"ExitGame\" Template=\"LeftPosX\" />";
 
+// The Xbox 360's main menu has its lines 44 of 720 apart, 27.4 of the 448 the
+// menus are laid out in here. The font is 17 to 18 high, so the window needs a
+// gap of 10 for that; the template's is 3.
+static const char s_szMainMenuWindow[] = "<Window Name=\"MainMenu\"";
+static const char s_szSpacedMainMenuWindow[] = "<Window Name=\"MainMenu\" LineSpace=\"10\"";
+
 // In frontend.xml the PC's CheckBoxOffset (X="23" Y="-16") is sized for the
 // 1024x768 template (ToggleOption OptionOffset="25"). In the 512x448 template
 // (OptionOffset="9", LeftPosX=198, RightPosX=207), X="12" Y="-14" aligns the
@@ -727,6 +733,10 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
         pCur = ReplaceInPs2Platform(pCur, piSize, "<Window Name=\"EnterProfileNameMenu\"",
             "<Window Name=\"EnterProfileNameMenu\"", "</Window>", s_szPcEnterProfileNameMenu, pCur != pBuffer);
         pEnd = pCur + *piSize;
+        if (const char *pWindow = FindText(pCur, pEnd, s_szMainMenuWindow)) {
+            pCur = ReplaceSpan(pCur, piSize, pWindow, pWindow + sizeof(s_szMainMenuWindow) - 1, s_szSpacedMainMenuWindow, pCur != pBuffer);
+            pEnd = pCur + *piSize;
+        }
     }
     if (FindText(pCur, pEnd, "Name=\"TrainingBriefing\"") != 0) {
         pCur = ReplaceInPs2Platform(pCur, piSize, "<Template Name=\"TrainingLegend\">",

@@ -226,6 +226,8 @@ The PS2 disc's menu XML still contains the PC version's blocks (`<Platform PC="T
 - **Options → Controls → Keyboard configuration**: the PC version's list of 32 actions with the key bound to each, a "press new button" dialog and Default (`ZButtonConfigurationList`, `ZNewButton` and `ZDefaultButton` are in the PS2 build). The profile keeps each changed binding (`aButtonConfigInfo`), and `ZLevelLinking::ReassignButtons`, empty on the PS2, applies them again when a profile loads or a new Hitman starts. Default clears them. The PC template the window's legend uses is taken from the PC template block on its own; the rest of that block would replace the PS2 window layouts.
 - **Exit game** on the profile screen (the PC block), and on the main menu after Exit profile, where the PC main menu has it. It sets `m_bQuit` (`ZQuitGame::Click`), which ends the port.
 
+The main menu's lines are as far apart as the Xbox 360's (fixed 24 December 2026): 44 of 720 lines there, which is a `LineSpace` of 10 in the 448 the port lays its menus out in, in place of the template's 3. At 1366 x 768 they are 46 pixels apart with the 360 disc's data and 48 with the PC's, against 47 in a picture of the 360's menu. No other window changes.
+
 The texts (EXIT GAME, KEYBOARD CONFIGURATION, PRESS NEW BUTTON) are in the PS2 disc's locale.
 
 From the PC installation, the front end keeps the PS2 windows but takes three things from the PC (3 December 2026, compared with the real PC game in a 1920 x 1080 window):
