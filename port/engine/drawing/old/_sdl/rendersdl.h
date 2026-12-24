@@ -53,6 +53,8 @@ public:
 };
 
 SDL_GPUDevice *RenderDeviceSDL();
+// The frame whose draw list is being recorded (SGpuSDL::lFrame).
+uint32 RenderGpuFrameSDL();
 uint32 RenderFrameRateSDL();
 void RenderUpdateFlipCallBacksSDL();
 void RenderShutdownSDL();

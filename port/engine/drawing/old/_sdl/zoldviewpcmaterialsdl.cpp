@@ -462,6 +462,22 @@ static const SMeshBufferSDL *InstanceBuffer(SDrawListSDL *pList, const ZPrimInst
     return uploaded ? &pSlot->vertices : nullptr;
 }
 
+void PcMaterialForgetInstance(const ZPrimInstDrawEntry *pInstance)
+{
+    CheckGeneration();
+    if (!s_lInstanceCapacity)
+        return;
+    SPcMatInstanceSDL *pSlot = InstanceSlot(pInstance);
+    if (!pSlot->pInstance)
+        return;
+    // The slot keeps its key: the table cannot drop one without moving the
+    // entries probed past it. The next instance at this address lights again.
+    s_vertices.forget(pSlot->vertices);
+    pSlot->pPrim = 0;
+    pSlot->lHash = 0;
+    pSlot->lPrimVersion = 0;
+}
+
 // ---------------------------------------------------------------------------
 // Cube maps: the six faces the converted TEX lists (SPcTextureBlock::lCubeFaces)
 

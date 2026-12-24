@@ -49,6 +49,11 @@ SDL_GPUDevice *RenderDeviceSDL()
     return s_bGpuOpen ? s_Gpu.pDevice : 0;
 }
 
+uint32 RenderGpuFrameSDL()
+{
+    return s_Gpu.lFrame;
+}
+
 uint32 RenderFrameRateSDL()
 {
     return FrameRateSDL();

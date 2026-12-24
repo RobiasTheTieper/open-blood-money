@@ -2,6 +2,7 @@
 #include "engine/drawing/old/_sdl/zoldviewsdl.h"
 #include "engine/drawing/old/_sdl/lightssdl.h"
 #include "engine/drawing/old/_sdl/litmeshsdl.h"
+#include "engine/drawing/old/_sdl/pcmaterialsdl.h"
 #include "engine/drawing/old/_sdl/rendersdl.h"
 #include "engine/drawing/old/_sdl/shadowmapsdl.h"
 #include "engine/mods/_sdl/modlua.h"
@@ -84,6 +85,7 @@ void ZOldDrawSDL::GeomFree(ZGeomDrawEntry *pGeomDrawEntry)
 bool ZOldDrawSDL::PrimInstanceCreate(ZPrimInstDrawEntry *pPrimInstDrawEntry, const SPrims *pPrim, ZGeomDrawEntry *pGeomDrawEntry)
 {
     LitMeshForgetInstance(pPrimInstDrawEntry);
+    PcMaterialForgetInstance(pPrimInstDrawEntry);
     if (!ZOldDrawBase::PrimInstanceCreate(pPrimInstDrawEntry, pPrim, pGeomDrawEntry))
         return false;
     // As ZOldDrawPS2::PrimInstanceCreate and PrimInstanceCreateDot3Mesh: lit
@@ -185,6 +187,7 @@ void ZOldDrawSDL::PrimInstanceFree(ZPrimInstDrawEntry *pPrimInstDrawEntry)
     bool bWater = pPrimDrawEntry && pPrimDrawEntry->m_pPrim && pPrimDrawEntry->m_pPrim->lType == WATER_PRIM_TYPE;
     ZOldDrawBase::PrimInstanceFree(pPrimInstDrawEntry);
     LitMeshForgetInstance(pPrimInstDrawEntry);
+    PcMaterialForgetInstance(pPrimInstDrawEntry);
     if (bWater)
         WaterPatchFree(pPrimInstDrawEntry);
 }

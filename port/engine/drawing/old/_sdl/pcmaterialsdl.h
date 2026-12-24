@@ -24,6 +24,11 @@ EDrawAlphaFailSDL PcMaterialOpaqueVariant(const SFragmentUniformsSDL &Fragment);
 // SetPrimExtraData, MeshChanged): its next draw decodes them again.
 void PcMaterialMeshChanged(const SPrims *pPrim);
 
+// A prim instance left view (ZOldDrawSDL::PrimInstanceFree) or its address
+// goes to a new one: give up its lit vertices.
+struct ZPrimInstDrawEntry;
+void PcMaterialForgetInstance(const ZPrimInstDrawEntry *pInstance);
+
 // When pMeshRecord (a bone strips record) carries the PC material terms:
 // switches pState to the pcskin program, fills the material rows of the
 // uniforms (the eye in object space from pEyeRoot and pObject) and the eight

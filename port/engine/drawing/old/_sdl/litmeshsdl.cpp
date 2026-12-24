@@ -200,8 +200,9 @@ void LitMeshForgetInstance(const ZPrimInstDrawEntry *pInstance)
     SLitInstanceSDL *pLit = LitInstanceSlot(pInstance);
     if (!pLit->pInstance)
         return;
-    // The draw list may still reference this buffer. Keep it in the pool
-    // slot for the next upload to reuse or retire when the slot is reassigned.
+    // The draw pools hand the address to other instances over time; holding
+    // the storage for each one filled the mesh pool.
+    s_litVertices.forget(pLit->vertices);
     SDL_free(pLit->pLight);
     pLit->pPrim = 0;
     pLit->pLight = 0;

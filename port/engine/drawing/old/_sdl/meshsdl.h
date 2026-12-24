@@ -16,9 +16,10 @@ enum EMeshStateSDL {
     MESH_STATE_FAILED = 2
 };
 
-// Direct3D 12 creates a committed resource for each SDL buffer. A new
-// view can bring hundreds of small meshes into the same frame. Pack their
-// first allocations into scene-owned pages and bind by base vertex/index.
+// Direct3D 12 creates a committed resource for each SDL buffer, and a few
+// dozen in one frame are a visible stall. A new view can bring hundreds of
+// small meshes into the same frame. Pack them into scene-owned pages and
+// bind by base vertex/index.
 struct SMeshBufferSDL {
     SDL_GPUBuffer *buffer;
     uint32 capacity; // Bytes reserved for this mesh.
@@ -28,22 +29,56 @@ struct SMeshBufferSDL {
     void retire(SDL_GPUDevice *device) const;
 };
 
+// Bytes of a pool page.
+struct SMeshPoolRangeSDL {
+    uint32 page;
+    uint32 offset;
+    uint32 size;
+};
+
+// Storage a mesh gave up. Draws already recorded in that frame's list may
+// still read it, so it is reused from the next frame on.
+struct SMeshPoolPendingSDL {
+    uint32 frame;
+    SMeshPoolRangeSDL range;
+};
+
 struct SMeshBufferPoolSDL {
     SMeshBufferPoolSDL(SDL_GPUBufferUsageFlags flags, uint32 elementSize)
         : usage(flags), stride(elementSize) {}
 
     bool upload(SDrawListSDL *list, SMeshBufferSDL &slot, const void *data, uint32 bytes, bool drawn);
+    // Gives up the slot's storage when its owner leaves view. Draws already
+    // in this frame's list keep working: the pool reuses it from the next
+    // frame on, and a buffer of its own is released once the list is submitted.
+    void forget(SMeshBufferSDL &slot);
     void clear(SDL_GPUDevice *device);
 
 private:
-    bool findSpace(SDL_GPUDevice *device, uint32 bytes, SMeshBufferSDL &out);
+    uint32 pageBytes() const;
+    uint32 alignment() const;
+    bool allocate(SDL_GPUDevice *device, uint32 bytes, SMeshBufferSDL &out);
+    bool rangeOf(const SMeshBufferSDL &slot, SMeshPoolRangeSDL &range) const;
+    void release(const SMeshBufferSDL &slot, uint32 frame);
+    void releasePending(uint32 frame);
+    void addFree(const SMeshPoolRangeSDL &range);
 
     SDL_GPUBufferUsageFlags usage;
     uint32 stride;
     // Bounded per scene. Oversize meshes and overflow use dedicated buffers.
     SDL_GPUBuffer *pages[32] = {};
     uint32 count = 0;
-    uint32 used = 0;
+    // Free ranges sorted by page and offset, neighbours merged. Without
+    // reuse, geometry coming in and out of view filled the pages within
+    // seconds and every later mesh got a buffer of its own.
+    SMeshPoolRangeSDL *ranges = nullptr;
+    uint32 rangeCount = 0;
+    uint32 rangeCapacity = 0;
+    SMeshPoolPendingSDL *pending = nullptr;
+    uint32 pendingCount = 0;
+    uint32 pendingCapacity = 0;
+    uint32 releasedFrame = 0;
+    bool reportedFull = false;
 };
 
 struct SMeshSDL {

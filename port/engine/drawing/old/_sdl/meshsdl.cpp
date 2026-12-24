@@ -2,6 +2,7 @@
 #include "engine/drawing/old/_sdl/litmeshsdl.h"
 #include "engine/drawing/old/_sdl/pcmaterialsdl.h"
 #include "engine/drawing/old/_sdl/ptrtablesdl.h"
+#include "engine/drawing/old/_sdl/rendersdl.h"
 #include "engine/drawing/old/_sdl/shadowmeshsdl.h"
 #include "engine/drawing/zprimcontrolbase.h"
 #include "engine/debug/_sdl/debugstats.h"
@@ -208,31 +209,155 @@ void SMeshBufferSDL::retire(SDL_GPUDevice *device) const
         MeshRetireBuffer(device, buffer);
 }
 
-bool SMeshBufferPoolSDL::findSpace(SDL_GPUDevice *device, uint32 bytes, SMeshBufferSDL &out)
+uint32 SMeshBufferPoolSDL::pageBytes() const
 {
-    const bool vertex = usage == SDL_GPU_BUFFERUSAGE_VERTEX;
-    const uint32 pageBytes = vertex ? 1024 * 1024 : 256 * 1024;
-    if (!bytes || bytes > pageBytes)
+    return usage == SDL_GPU_BUFFERUSAGE_VERTEX ? 1024 * 1024 : 256 * 1024;
+}
+
+// Every range starts on a multiple of this, so a draw can address it by
+// element. Leave room for a different small mesh to reuse a draw entry.
+uint32 SMeshBufferPoolSDL::alignment() const
+{
+    return usage == SDL_GPU_BUFFERUSAGE_VERTEX ? stride * 16 : 4;
+}
+
+template <class T>
+static bool GrowArray(T **ppItems, uint32 *plCapacity, uint32 lWanted)
+{
+    if (lWanted <= *plCapacity)
+        return true;
+    const uint32 lCapacity = SDL_max(lWanted, *plCapacity ? *plCapacity * 2 : 64u);
+    T *pItems = static_cast<T *>(SDL_realloc(*ppItems, lCapacity * sizeof(T)));
+    if (!pItems)
         return false;
-    // Leave room for a different small mesh to reuse a draw entry.
-    const uint32 alignment = vertex ? stride * 16 : 4;
-    const uint32 size = (bytes + alignment - 1) / alignment * alignment;
-    if (size > pageBytes)
+    *ppItems = pItems;
+    *plCapacity = lCapacity;
+    return true;
+}
+
+// The smallest free range that holds the mesh, or a new page.
+bool SMeshBufferPoolSDL::allocate(SDL_GPUDevice *device, uint32 bytes, SMeshBufferSDL &out)
+{
+    const uint32 page = pageBytes();
+    const uint32 align = alignment();
+    if (!bytes || bytes > page)
         return false;
-    if (!count || used + size > pageBytes) {
-        if (count == SDL_arraysize(pages))
+    const uint32 size = (bytes + align - 1) / align * align;
+    if (size > page)
+        return false;
+    uint32 best = rangeCount;
+    for (uint32 i = 0; i != rangeCount; ++i) {
+        if (ranges[i].size >= size && (best == rangeCount || ranges[i].size < ranges[best].size)) {
+            best = i;
+            if (ranges[i].size == size)
+                break;
+        }
+    }
+    if (best == rangeCount) {
+        if (count == SDL_arraysize(pages)) {
+            if (!reportedFull) {
+                SDL_Log("mesh pool: %u pages of %u KB full; meshes that do not fit get buffers of their own", count, page / 1024);
+                reportedFull = true;
+            }
+            return false;
+        }
+        if (!GrowArray(&ranges, &rangeCapacity, rangeCount + 1))
             return false;
         SDL_GPUBufferCreateInfo info = {};
         info.usage = usage;
-        info.size = pageBytes;
+        info.size = page;
         pages[count] = SDL_CreateGPUBuffer(device, &info);
         if (!pages[count])
             return false;
-        ++count;
-        used = 0;
+        // A new page has the highest index, so its range sorts last.
+        ranges[rangeCount++] = { count++, 0, page / align * align };
     }
-    out = { pages[count - 1], size, used / stride, true };
+    SMeshPoolRangeSDL &range = ranges[best];
+    out = { pages[range.page], size, range.offset / stride, true };
+    range.offset += size;
+    range.size -= size;
+    if (!range.size) {
+        SDL_memmove(&ranges[best], &ranges[best + 1], (rangeCount - best - 1) * sizeof(*ranges));
+        --rangeCount;
+    }
     return true;
+}
+
+bool SMeshBufferPoolSDL::rangeOf(const SMeshBufferSDL &slot, SMeshPoolRangeSDL &range) const
+{
+    if (!slot.buffer || !slot.shared)
+        return false;
+    for (uint32 i = 0; i != count; ++i) {
+        if (pages[i] == slot.buffer) {
+            range = { i, slot.first * stride, slot.capacity };
+            return true;
+        }
+    }
+    return false;
+}
+
+void SMeshBufferPoolSDL::addFree(const SMeshPoolRangeSDL &range)
+{
+    uint32 lo = 0;
+    uint32 hi = rangeCount;
+    while (lo < hi) {
+        const uint32 mid = (lo + hi) / 2;
+        if (ranges[mid].page < range.page || (ranges[mid].page == range.page && ranges[mid].offset < range.offset))
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    const bool joinPrevious = lo > 0 && ranges[lo - 1].page == range.page && ranges[lo - 1].offset + ranges[lo - 1].size == range.offset;
+    const bool joinNext = lo < rangeCount && ranges[lo].page == range.page && range.offset + range.size == ranges[lo].offset;
+    if (joinPrevious && joinNext) {
+        ranges[lo - 1].size += range.size + ranges[lo].size;
+        SDL_memmove(&ranges[lo], &ranges[lo + 1], (rangeCount - lo - 1) * sizeof(*ranges));
+        --rangeCount;
+    } else if (joinPrevious) {
+        ranges[lo - 1].size += range.size;
+    } else if (joinNext) {
+        ranges[lo].offset = range.offset;
+        ranges[lo].size += range.size;
+    } else if (GrowArray(&ranges, &rangeCapacity, rangeCount + 1)) {
+        SDL_memmove(&ranges[lo + 1], &ranges[lo], (rangeCount - lo) * sizeof(*ranges));
+        ranges[lo] = range;
+        ++rangeCount;
+    }
+    // Without memory for the list the range stays unused until the scene ends.
+}
+
+void SMeshBufferPoolSDL::release(const SMeshBufferSDL &slot, uint32 frame)
+{
+    SMeshPoolRangeSDL range;
+    if (!rangeOf(slot, range) || !GrowArray(&pending, &pendingCapacity, pendingCount + 1))
+        return;
+    pending[pendingCount++] = { frame, range };
+}
+
+// The frame that gave the ranges up has been submitted: this frame's
+// uploads go after its draws on the GPU command queue.
+void SMeshBufferPoolSDL::releasePending(uint32 frame)
+{
+    if (frame == releasedFrame)
+        return;
+    releasedFrame = frame;
+    uint32 kept = 0;
+    for (uint32 i = 0; i != pendingCount; ++i) {
+        if (pending[i].frame == frame)
+            pending[kept++] = pending[i];
+        else
+            addFree(pending[i].range);
+    }
+    pendingCount = kept;
+}
+
+void SMeshBufferPoolSDL::forget(SMeshBufferSDL &slot)
+{
+    if (slot.shared)
+        release(slot, RenderGpuFrameSDL());
+    else
+        slot.retire(RenderDeviceSDL());
+    slot = {};
 }
 
 void SMeshBufferPoolSDL::clear(SDL_GPUDevice *device)
@@ -241,37 +366,72 @@ void SMeshBufferPoolSDL::clear(SDL_GPUDevice *device)
         for (uint32 i = 0; i < count; ++i)
             MeshRetireBuffer(device, pages[i]);
     }
-    count = used = 0;
+    count = 0;
+    rangeCount = 0;
+    pendingCount = 0;
+    reportedFull = false;
 }
 
 bool SMeshBufferPoolSDL::upload(SDrawListSDL *list, SMeshBufferSDL &slot,
     const void *data, uint32 bytes, bool drawn)
 {
     SDL_GPUDevice *device = list->pGpu->pDevice;
-    const bool pooled = slot.buffer ? slot.shared : !SDL_strcmp(SDL_GetGPUDeviceDriver(device), "direct3d12");
-    if (!pooled)
+    // Vulkan: a buffer per mesh, updated in place by cycling.
+    if (!slot.shared && SDL_strcmp(SDL_GetGPUDeviceDriver(device), "direct3d12"))
         return MeshUploadData(list, usage, data, bytes, &slot.buffer, &slot.capacity, drawn);
-
-    SMeshBufferSDL next = slot;
-    const bool reserve = !slot.buffer || bytes > slot.capacity || drawn;
-    if (reserve) {
-        // Multiple versions in one draw list need separate storage. Move
-        // these dynamic meshes off the pool so they cannot exhaust it.
-        if ((drawn && slot.buffer) || !findSpace(device, bytes, next)) {
-            SDL_GPUBuffer *replacement = nullptr;
-            if (!MeshQueueUpload(list, usage, data, bytes, &replacement))
-                return false;
-            slot = { replacement, bytes, 0, false };
-            return true;
-        }
+    const uint32 frame = list->pGpu->lFrame;
+    releasePending(frame);
+    // Multiple versions in one draw list need separate storage.
+    const bool move = !slot.buffer || bytes > slot.capacity || drawn;
+    // A recycled draw entry keeps its slot for whatever it draws next; give
+    // most of the room back when that is much smaller.
+    const bool shrink = !move && slot.shared && bytes <= slot.capacity / 2;
+    if (!move && !shrink) {
+        if (!slot.shared)
+            return MeshUploadData(list, usage, data, bytes, &slot.buffer, &slot.capacity, drawn);
+        // Cycling a page would discard the other meshes. Prior frames' reads
+        // are ordered before this upload on the GPU command queue.
+        return MeshQueueUpdate(list, slot.buffer, data, bytes, false, slot.first * stride);
     }
-    // Cycling a page would discard the other meshes. Prior frames' reads
-    // are ordered before this upload on the GPU command queue.
-    if (!MeshQueueUpdate(list, next.buffer, data, bytes, false, next.first * stride))
+    // A mesh with a buffer of its own (the pool was full) comes back when
+    // it needs new storage anyway. Its buffer lives until the list is
+    // submitted, as earlier draws in it may use the buffer.
+    SRetiredMeshBufferSDL *pOld = 0;
+    if (slot.buffer && !slot.shared) {
+        pOld = static_cast<SRetiredMeshBufferSDL *>(SDL_malloc(sizeof(*pOld)));
+        if (!pOld)
+            return false;
+        pOld->pBuffer = slot.buffer;
+    }
+    SMeshBufferSDL next;
+    if (allocate(device, bytes, next)) {
+        if (!MeshQueueUpdate(list, next.buffer, data, bytes, false, next.first * stride)) {
+            SMeshPoolRangeSDL unused;
+            if (rangeOf(next, unused))
+                addFree(unused);
+            SDL_free(pOld);
+            return false;
+        }
+        if (pOld) {
+            pOld->pNext = list->pBufferUploads->pRetired;
+            list->pBufferUploads->pRetired = pOld;
+        } else {
+            release(slot, frame);
+        }
+        slot = next;
+        return true;
+    }
+    SDL_free(pOld);
+    if (shrink)
+        return MeshQueueUpdate(list, slot.buffer, data, bytes, false, slot.first * stride);
+    // The pool is full or the mesh is larger than a page.
+    if (slot.buffer && !slot.shared)
+        return MeshUploadData(list, usage, data, bytes, &slot.buffer, &slot.capacity, drawn);
+    SDL_GPUBuffer *replacement = nullptr;
+    if (!MeshQueueUpload(list, usage, data, bytes, &replacement))
         return false;
-    if (reserve)
-        used += next.capacity;
-    slot = next;
+    release(slot, frame);
+    slot = { replacement, bytes, 0, false };
     return true;
 }
 
