@@ -41,5 +41,17 @@ int main() {
         return 8;
     if (XboxMovieBorders("Trailer.wmv").top != 113 || XboxMovieBorders("Intro_bi.wmv").top != 40 || XboxMovieBorders("unknown.wmv").top != 0)
         return 9;
+    const SMovieBorders level = ShippedMovieBorders("M10_Star.bik", false, 800, 600);
+    if (level.top != 129 || level.bottom != 130)
+        return 10;
+    if (ShippedMovieBorders("Outro.bik", false, 800, 600).bottom != 147 || ShippedMovieBorders("Trailer.bik", false, 720, 480).top != 101)
+        return 11;
+    if (ShippedMovieBorders("Intro_bi.bik", false, 768, 576).top != 108 || ShippedMovieBorders("M10_Star.wmv", true, 1280, 720).top != 88)
+        return 12;
+    // A replacement of another size or type, and a movie without bars.
+    if (ShippedMovieBorders("M10_Star.bik", false, 1600, 1200).top != 0 || ShippedMovieBorders("M10_Star.wmv", true, 1920, 1080).top != 0)
+        return 13;
+    if (ShippedMovieBorders("M10_Star.mp4", false, 800, 600).top != 0 || ShippedMovieBorders("gfxlogo.bik", false, 640, 480).top != 0)
+        return 14;
     return 0;
 }

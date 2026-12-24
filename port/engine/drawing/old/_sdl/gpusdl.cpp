@@ -556,8 +556,6 @@ void GpuMovieFrame(const void *pPixels, uint32 lWidth, uint32 lHeight, SMovieBor
     SDL_memcpy(s_pMoviePixels, pPixels, lSize);
     if (lWidth != s_lMovieWidth || lHeight != s_lMovieHeight)
         s_movieMatte = -1;
-    if (lWidth != 1280 || lHeight != 720)
-        borders = {};
     if (Settings().bFillMovies && !borders.top && !borders.bottom) {
         if (s_movieMatte < 0)
             s_movieMatte = MovieMatte(s_pMoviePixels, lWidth, lHeight);

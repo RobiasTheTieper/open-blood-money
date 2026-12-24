@@ -692,8 +692,7 @@ bool InitPcMovie(ZPssDecoder *pMovie, const char *pszPssPath)
     if (!opened)
         return false;
     pMovie->bPcMovie = true;
-    if (pMovie->videoRange.file)
-        pMovie->borders = XboxMovieBorders(PortBaseName(szPath));
+    pMovie->borders = ShippedMovieBorders(PortBaseName(szPath), pMovie->videoRange.file != 0, pMovie->pCodec->width, pMovie->pCodec->height);
     SDL_Log("movie %s: playing %s", pszPssPath, szPath);
     if (!OpenPcMovieAudio(pMovie, szPath)) {
         SDL_Log("movie %s: no decodable sound, playing silent", szPath);

@@ -22,9 +22,43 @@ inline SMovieBorders XboxMovieBorders(const char *name)
     return {};
 }
 
+// The PC version's Bink files, measured over each whole movie.
+inline SMovieBorders PcMovieBorders(const char *name)
+{
+    if (!SDL_strcasecmp(name, "Outro.bik"))
+        return { 129, 147 };
+    if (!SDL_strcasecmp(name, "Trailer.bik"))
+        return { 101, 101 };
+    if (!SDL_strcasecmp(name, "Intro_bi.bik"))
+        return { 108, 108 };
+    const char *extension = SDL_strrchr(name, '.');
+    if (SDL_tolower(name[0]) == 'm' && SDL_isdigit(name[1]) && SDL_isdigit(name[2]) && name[3] == '_' && extension && !SDL_strcasecmp(extension, ".bik"))
+        return { 129, 130 };
+    return {};
+}
+
+// The bars of a file as the games shipped it. A replacement has another size,
+// and its bars are measured (MovieMatte).
+inline SMovieBorders ShippedMovieBorders(const char *name, bool xbox, int width, int height)
+{
+    if (xbox)
+        return width == 1280 && height == 720 ? XboxMovieBorders(name) : SMovieBorders{};
+    int shippedWidth = 800, shippedHeight = 600;
+    if (!SDL_strcasecmp(name, "Trailer.bik")) {
+        shippedWidth = 720;
+        shippedHeight = 480;
+    } else if (!SDL_strcasecmp(name, "Intro_bi.bik")) {
+        shippedWidth = 768;
+        shippedHeight = 576;
+    }
+    return width == shippedWidth && height == shippedHeight ? PcMovieBorders(name) : SMovieBorders{};
+}
+
 // Many of the original 4:3 Bink and 16:9 Xbox files contain a wider
 // picture with black bars encoded into the frame. Measure symmetric bars
-// on a visible frame, then keep the crop fixed through fades and cuts.
+// on a visible frame, then keep the crop fixed through fades and cuts. The
+// games' own files are listed above: a movie that fades in would show its bars
+// until that frame.
 inline int MovieMatte(const Uint8 *pixels, int width, int height)
 {
     auto visible = [&](int row) {
