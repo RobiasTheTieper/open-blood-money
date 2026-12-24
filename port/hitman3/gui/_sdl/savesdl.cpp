@@ -216,7 +216,7 @@ bool SaveQuickSaveWrite(const void *pControl, size_t lControlSize, const void *p
         ModJsonFree(pDoc);
         return false;
     }
-    WriteSaveIdentity(pQuick, lLevelNum, pszLevelName, g_pSysFile ? g_pSysFile->GetCurrentFileTime() : 0);
+    WriteSaveIdentity(pQuick, lLevelNum, pszLevelName, g_pSysFile ? g_pSysFile->GetCurrentFileTime() : 0, pHeader);
     SaveSet(pDoc, "quicksave", pQuick);
     const bool bOk = WriteJsonAtomic(szPath, pDoc, !bRecoveredFromBackup);
     ModJsonFree(pDoc);
@@ -747,7 +747,7 @@ int ZHM3SavePS2::SaveGame(bool bCheck)
         return SAVE_ERROR;
     }
     SaveSet(pSlot, "slot", ModJsonNewNumber(iGameSlot));
-    WriteSaveIdentity(pSlot, lLevelNum, pszLevelName, lFileTime);
+    WriteSaveIdentity(pSlot, lLevelNum, pszLevelName, lFileTime, pProfileHeader);
     if (szSlotName[0])
         SaveSet(pSlot, "name", ModJsonNewString(szSlotName));
 

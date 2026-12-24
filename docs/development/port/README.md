@@ -232,3 +232,9 @@ quicksave loads. A custom mission also needs matching `mod_id` and `level_id`,
 even with `DisableSaveGameFilter`. Older saves without these IDs remain
 available to the stock campaign. Their original custom world cannot be
 determined reliably.
+
+Loading restarts the mission with the current loadout and reads the saved items
+back into it, which crashes when the two differ. `loadout_key` records the type,
+count and upgrades of each packed item, and a save made with another loadout is
+not offered until the mission is started with the same one. Saves without the
+key are not checked.
