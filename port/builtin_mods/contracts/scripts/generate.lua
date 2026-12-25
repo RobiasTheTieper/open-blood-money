@@ -285,7 +285,9 @@ local function fair_start(s, targets, cameras, hazards, offset)
     if dist(s, h.actor) < h.radius + offset then return false end
   end
   for _, cam in ipairs(cameras) do
-    if cam.online and math.abs(cam.y - s.y) < 400 and dist(s, cam) < math.max(cam.range or 0, 1200) + offset then
+    -- A camera's range is in metres, the distances in centimetres.
+    local reach = math.max((cam.range or 0) * 100, 1200)
+    if cam.online and math.abs(cam.y - s.y) < 400 and dist(s, cam) < reach + offset then
       return false
     end
   end

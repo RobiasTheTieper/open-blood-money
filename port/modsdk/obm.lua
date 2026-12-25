@@ -211,7 +211,7 @@
 ---@field y number
 ---@field z number
 ---@field online boolean
----@field range number
+---@field range number How far it sees, in metres (100 units each).
 
 ---@class obm.Kill
 ---@field cause obm.KillCause

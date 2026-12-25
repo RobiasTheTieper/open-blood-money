@@ -176,6 +176,11 @@ do
   check(start() == spot, "dead actors pose no threat")
   snap.cameras = { { online = true, x = -5000, y = 0, z = 0 } }
   check(not start(), "no unsafe fallback in view of a camera")
+  -- The range is in metres: 20 reach 2000 units.
+  snap.cameras = { { online = true, x = -3200, y = 0, z = 0, range = 20 } }
+  check(not start(), "reject a camera whose range reaches the start")
+  snap.cameras[1].range = 10
+  check(start() == spot, "a camera out of range poses no threat")
 end
 
 -- Exercise the actual start, report and scene callbacks with a small host.
