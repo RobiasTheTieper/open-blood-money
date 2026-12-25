@@ -754,7 +754,7 @@ void SettingsDefaults(SSettingsSDL *pSettings)
     pSettings->lAspect = ASPECT_WIDESCREEN;
     pSettings->lRenderScale = RENDER_SCALE_NATIVE;
     pSettings->lDrawDistance = 1;
-    pSettings->lRagdollLimit = RAGDOLL_LIMIT_ORIGINAL;
+    pSettings->lRagdollLimit = RAGDOLL_LIMIT_DEFAULT;
     pSettings->lAnisotropy = 1;
     // Phones and tablets start at 60: many have 90 or 120 Hz panels that a
     // phone's GPU cannot keep up with in this game, and a steady 60 uses less
@@ -1353,7 +1353,8 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->lCharacterDetail = SDL_clamp(pSettings->lDrawDistance, 1, static_cast<int>(CHARACTER_DETAIL_MAX));
         return true;
     }
-    if (SDL_strcasecmp(pszKey, "ragdoll_limit") == 0) {
+    // ragdoll_limit: the name up to v0.1.23.
+    if (SDL_strcasecmp(pszKey, "max_ragdolls") == 0 || SDL_strcasecmp(pszKey, "ragdoll_limit") == 0) {
         pSettings->lRagdollLimit = SDL_clamp(SDL_atoi(pszValue), static_cast<int>(RAGDOLL_LIMIT_ORIGINAL), static_cast<int>(RAGDOLL_LIMIT_MAX));
         return true;
     }
@@ -2037,6 +2038,10 @@ static void LoadConfigJson(const SModJson *pRoot)
     if (!DISPLAY_FULLSCREEN_ONLY && fUiScale > UI_SCALE_MAX)
         s_Settings.lUiScale = static_cast<int32>(SDL_min(fUiScale, static_cast<double>(UI_SCALE_OLD_MAX)));
     LoadSectionScalars(pGraphics, false);
+    // Up to v0.1.23 every config saved the then default of 4 as ragdoll_limit,
+    // chosen or not. It takes today's default; a higher limit was a choice.
+    if (!ModJsonGet(pGraphics, "max_ragdolls") && ModJsonNumber(pGraphics, "ragdoll_limit", 0.0) <= RAGDOLL_LIMIT_ORIGINAL)
+        s_Settings.lRagdollLimit = RAGDOLL_LIMIT_DEFAULT;
     // A config from before the first-run choice existed has no
     // launcher.defaults_chosen: its player has set things up already.
     s_Settings.bDefaultsChosen = true;
@@ -2264,7 +2269,7 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     ModJsonObjectSet(pGraphics, "ambient_occlusion", ModJsonNewNumber(S.lAmbientOcclusion));
     ModJsonObjectSet(pGraphics, "anisotropy", ModJsonNewNumber(S.lAnisotropy));
     ModJsonObjectSet(pGraphics, "draw_distance", ModJsonNewNumber(S.lDrawDistance));
-    ModJsonObjectSet(pGraphics, "ragdoll_limit", ModJsonNewNumber(S.lRagdollLimit));
+    ModJsonObjectSet(pGraphics, "max_ragdolls", ModJsonNewNumber(S.lRagdollLimit));
     ModJsonObjectSet(pGraphics, "character_detail", ModJsonNewNumber(S.lCharacterDetail));
     ModJsonObjectSet(pGraphics, "pixel_lighting", ModJsonNewBool(S.bPixelLighting));
     ModJsonObjectSet(pGraphics, "character_shadows", ModJsonNewBool(S.bCharacterShadows));

@@ -499,8 +499,8 @@ static void DrawGameplayTab(bool bEntering)
     ToggleRow("Skip game intro movies", "Skip the logos and trailer at startup.", &S.bSkipIntros);
     ToggleRow("Skip level intros", "Skip the cutscene that opens each mission.", &S.bSkipLevelIntros);
     IntRow("Ragdoll limit",
-        "How many bodies fall as ragdolls at once. The game's 4 runs out in a big shootout, and the rest fall in a canned "
-        "death pose. The tick marks the original.",
+        "How many bodies fall as ragdolls at once. The original game's 4, marked by the tick, runs out in a big shootout, and "
+        "the rest fall in a canned death pose.",
         &S.lRagdollLimit, RAGDOLL_LIMIT_ORIGINAL, RAGDOLL_LIMIT_MAX, 4, "%d", 0, RAGDOLL_LIMIT_ORIGINAL);
     DrawModSettings("gameplay", "");
     static const char *const s_apszDrawn[] = { "" };

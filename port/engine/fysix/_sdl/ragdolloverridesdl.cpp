@@ -50,7 +50,7 @@ ZRagdollContainer::ZRagdollContainer()
 }
 
 // Port copy of ZRagdollContainer::MaxNumberOfRagdolls (src/engine/fysix/ragdoll.cpp, 0x00248b64).
-// Port: the launcher's ragdoll limit (4, as the game, by default).
+// Port: the launcher's ragdoll limit (16 by default; the game has 4).
 int ZRagdollContainer::MaxNumberOfRagdolls() const
 {
     return SDL_clamp(Settings().lRagdollLimit, static_cast<int>(RAGDOLL_LIMIT_ORIGINAL), static_cast<int>(RAGDOLL_LIMIT_MAX));

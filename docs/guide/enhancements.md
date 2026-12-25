@@ -38,7 +38,7 @@ Quick save and load are always enabled, use the active profile, and bypass the d
 | Auto-load profile | `launcher.auto_load_profile` | Choose an existing profile in the launcher's Gameplay tab to load it on Play. Stores its filename in the current save directory. Empty by default. |
 | Skip game intro movies | `game.skip_intros` | Skips startup logos and the trailer. Enabled by default. |
 | Skip level intros | `game.skip_level_intros` | Skips the cutscene that opens each mission (the `Mxx_Star` movies). The other cutscenes and the briefings still play. |
-| Ragdoll limit | `graphics.ragdoll_limit` | 4–32, default 4 as in the game. How many bodies fall as ragdolls at once. The game has 4; in a big shootout the rest fall in one of its canned death poses (forward or backward) and lie stiffly in it. Each ragdoll costs about 2 ms of processor time a second while it moves. |
+| Ragdoll limit | `graphics.max_ragdolls` | 4–32, default 16. How many bodies fall as ragdolls at once. The original game has 4; in a big shootout the rest fall in one of its canned death poses (forward or backward) and lie stiffly in it. Each ragdoll costs about 2 ms of processor time a second while it moves. |
 | Photo mode | `mods.configs.openblood.photo_mode.enabled` | F8 pauses the game and releases the camera. Move with WASD or the left stick, look with the mouse or right stick, rise with Space and descend with left Ctrl. Press F8 again to resume. |
 
 ## HD fonts

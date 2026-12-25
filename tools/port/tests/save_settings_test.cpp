@@ -1198,7 +1198,7 @@ static void TestDamagedConfigAndSchemaVersion() {
     SettingsDefaults(&Defaults);
     CHECK(Defaults.lLastMission == 1);
     CHECK(Defaults.fStickLookSensitivity == 2.0f);
-    CHECK(Defaults.lRagdollLimit == RAGDOLL_LIMIT_ORIGINAL);
+    CHECK(Defaults.lRagdollLimit == RAGDOLL_LIMIT_DEFAULT);
     CHECK(Settings().lWindowWidth == Defaults.lWindowWidth);
     CHECK(Settings().lBrightness == Defaults.lBrightness);
 
@@ -1216,6 +1216,28 @@ static void TestDamagedConfigAndSchemaVersion() {
     char *pszAfterSave = ReadTextFile(szCfg);
     CHECK(pszAfterSave && SDL_strcmp(pszAfterSave, pszFutureCfg) == 0);
     SDL_free(pszAfterSave);
+
+    // The ragdoll limit: the old default of 4 takes the new one, a higher old
+    // limit stays, and 4 chosen under the new name stays.
+    const struct {
+        const char *pszGraphics;
+        int32 lLimit;
+    } aRagdolls[] = {
+        { "\"ragdoll_limit\": 4", RAGDOLL_LIMIT_DEFAULT },
+        { "\"ragdoll_limit\": 24", 24 },
+        { "\"max_ragdolls\": 4", RAGDOLL_LIMIT_ORIGINAL },
+        { "\"mipmaps\": true", RAGDOLL_LIMIT_DEFAULT },
+    };
+    for (const auto &Case : aRagdolls) {
+        char szText[160];
+        SDL_snprintf(szText, sizeof(szText), "{ \"schema_version\": 1, \"graphics\": { %s } }\n", Case.pszGraphics);
+        CHECK(SDL_SaveFile(szCfg, szText, SDL_strlen(szText)));
+        CHECK(SettingsLoad());
+        CHECK(Settings().lRagdollLimit == Case.lLimit);
+        CHECK(SettingsSave());
+        CHECK(SettingsLoad());
+        CHECK(Settings().lRagdollLimit == Case.lLimit);
+    }
 
     const char *pszFutureProfile =
         "{\n"

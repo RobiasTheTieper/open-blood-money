@@ -69,9 +69,10 @@ enum {
     RENDER_SCALE_NATIVE = 100,
     RENDER_SCALE_MAX = 400,
     DRAW_DISTANCE_MAX = 8,
-    // Bodies that fall as ragdolls at once (ragdoll_limit): the game's 4, or
+    // Bodies that fall as ragdolls at once (max_ragdolls): the game's 4, or
     // more; past the limit a body plays a canned death animation.
     RAGDOLL_LIMIT_ORIGINAL = 4,
+    RAGDOLL_LIMIT_DEFAULT = 16,
     RAGDOLL_LIMIT_MAX = 32,
     ANISOTROPY_MAX = 16,
     // Game frames per second: 30 as on the PS2, up to 240, or the display's
