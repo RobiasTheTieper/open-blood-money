@@ -257,12 +257,14 @@ OBM_PRIVATE_MEMBER(ControlRight, ZCONTROL, REF, m_rRightControl);
 // defines their graphic only for the PC (ButtonGraphicUpgrade, taken by
 // pcmenublockssdl.cpp). The PC puts the button 290 right of the row (PC
 // 0x683680, +const 290) in its own, wider layout (the selector at x 41 and the
-// selected weapons at 430); in the PS2 layout the port uses (21 and 348) that
-// is inside the selected-weapons panel, so the eye goes 247 right of the row,
-// between the weapon names and the panel. The Xbox 360 art's left panel is
-// wider (s_szXenonPremissWeaponSelect), so the eye goes right of the names.
+// selected weapons at 430), which the PC installation's data uses here too. The
+// Xbox 360 art's left panel is wider (s_szXenonPremissWeaponSelect), so the eye
+// goes right of the names. In the PS2 layout (21 and 348) 290 is inside the
+// selected-weapons panel, so the eye goes 247 right of the row, between the
+// weapon names and the panel.
 static const float WEAPON_DETAIL_BUTTON_X = 247.0f;
 static const float WEAPON_DETAIL_BUTTON_X_XENON = 325.0f;
+static const float WEAPON_DETAIL_BUTTON_X_PC = 290.0f;
 // The eye graphic is 11 above its button and the name is TextOffsetY below
 // the row. This centres the eye on the name.
 static const float WEAPON_DETAIL_BUTTON_Y = -2.0f;
@@ -325,7 +327,9 @@ void ZWeaponSelector::SetupGraphics()
                     V2 v2TextOffset = { 0.0f, 0.0f };
                     if (m_pButtonGraphic)
                         m_pButtonGraphic->GetTextOffSet(v2TextOffset);
-                    const float fDetailX = PortPcMenuXenonWeaponSelect() ? WEAPON_DETAIL_BUTTON_X_XENON : WEAPON_DETAIL_BUTTON_X;
+                    const float fDetailX = PortPcMenuXenonWeaponSelect() ? WEAPON_DETAIL_BUTTON_X_XENON
+                        : PortPcMenuPremissLayout()                      ? WEAPON_DETAIL_BUTTON_X_PC
+                                                                         : WEAPON_DETAIL_BUTTON_X;
                     V2 v2DetailPos = { m_v2CurrentPos[0] + fDetailX, v2Pos[1] + v2TextOffset[1] + WEAPON_DETAIL_BUTTON_Y };
                     m_apDetailButtons[m_iNumOfButtonsDisplayed] = m_pResourceManager->GetButton(v2DetailPos, m_pColorSet,
                         m_pParent, GenerateSubId(eItem + WEAPON_DETAIL_BUTTON_ID), 0, 0, ZResourceManager::ERIGHT,
@@ -458,14 +462,15 @@ ZGUIElementLink ZUpgradeSelector::Setup(float *v2Pos, ZResourceManager *pResourc
     V2 v2WhiteBorderPos = { 224.0f, 0.0f };
     m_pWhiteBorder = m_pResourceManager->GetGraphic(v2WhiteBorderPos, m_pColorSet, m_pParent, "FrameWhite*",
         ZResourceManager::ELEFT, -1);
-    // Port: the arrows stay at the PS2's 44 and 476; the PC's 27 and 519 belong
-    // to the PC's layout of the upgrade window (UpgradeSelectorPos X 43 against
-    // the PS2's -20), which the port does not use.
-    V2 v2ArrowPos = { 44.0f, 25.0f };
+    // Port: the PC's 27 and 519 belong to the PC's layout of the upgrade window
+    // (UpgradeSelectorPos X 43 against the PS2's -20), which the PC
+    // installation's data uses. The arrows are at the PS2's 44 and 476 otherwise.
+    const bool bPcPage = PortPcMenuPremissLayout();
+    V2 v2ArrowPos = { bPcPage ? 27.0f : 44.0f, 25.0f };
     ZButtonGraphic *pButtonGraphic = g_pGameData->m_pMenuElements->GetButtonGraphic("ArrowLeft");
     m_pLeftButton = pResourceManager->GetButton(v2ArrowPos, m_pColorSet, m_pParent, GenerateSubId(1), 0, 0,
         ZResourceManager::ELEFT, pButtonGraphic, CONTROLSTATE_NORMAL | CONTROLSTATE_FOCUS, ZResourceManager::FT_MENU, true, false);
-    v2ArrowPos[0] = 476.0f;
+    v2ArrowPos[0] = bPcPage ? 519.0f : 476.0f;
     v2ArrowPos[1] = 25.0f;
     pButtonGraphic = g_pGameData->m_pMenuElements->GetButtonGraphic("ArrowRight");
     m_pRightButton = pResourceManager->GetButton(v2ArrowPos, m_pColorSet, m_pParent, GenerateSubId(2), 0, 0,

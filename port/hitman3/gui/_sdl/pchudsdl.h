@@ -40,6 +40,10 @@ bool PortPcHudCameraScale(const ZCAMERA *pCamera, float *pfLeft, float *pfTop, f
 // items (the inventory and the weapon and upgrade screens). All layouts are
 // additionally constrained to the safe area.
 bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY);
+// The part of the above for the PC version's 640x480 page of the pre-mission
+// weapon screens. The page is larger than the logical screen before it is scaled,
+// so nothing may be clipped to that screen.
+bool PortPcMenuPageScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY);
 // The dimmer a dialog puts over the layer under it (ZXMLGUISystem::AddOverlayFrame)
 // is the size of the window under it. For that layer's camera, stretch it over
 // the whole picture, wide windows and the menu scale included, and return true

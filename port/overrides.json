@@ -974,7 +974,7 @@
       "ZWeaponSelector::SetupGraphics": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
         "source_hash": "15956ab2b0f79c1f",
-        "port_hash": "ddf1d973c3581d88"
+        "port_hash": "e35b11def09644b5"
       },
       "ZWeaponSelector::Update": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
@@ -986,7 +986,7 @@
       "ZUpgradeSelector::Setup": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
         "source_hash": "e9d1f240a9fade08",
-        "port_hash": "ef2bb3eb17f2200f"
+        "port_hash": "2aeddbefc1fa1eb8"
       },
       "ZUpgradeSelector::Click": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
@@ -1190,6 +1190,13 @@
         "port": "port/engine/enginedata/_sdl/sceneoverridesdl.cpp",
         "source_hash": "527f78e5c9984372",
         "port_hash": "800448f71ea9fc09"
+      }
+    },
+    "src/engine/zwindows/xmlinterface/system/menu3dcam.cpp": {
+      "ZMenu3DCam::SetViewPort": {
+        "port": "port/hitman3/gui/_sdl/pchudsdl.cpp",
+        "source_hash": "61c5c36382b4da7c",
+        "port_hash": "cfc2fbac54053209"
       }
     }
   },

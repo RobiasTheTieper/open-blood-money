@@ -10,6 +10,9 @@
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "engine/system/sysinterface.h"
 #include "engine/globals/globals.h"
+#include "engine/drawing/renderviewbase.h"
+#include "engine/zwindows/xmlinterface/readers/_sdl/pcmenublockssdl.h"
+#include "engine/zwindows/xmlinterface/system/menu3dcam.h"
 #include "engine/zwindows/xmlinterface/system/menuelements.h"
 #include "engine/zwindows/xmlinterface/system/xmlguisystem.h"
 #include "engine/zwindows/xmlinterface/windows/windowinterface.h"
@@ -183,8 +186,63 @@ bool PortMenuIsBriefing(const char *name)
     return false;
 }
 
+// The PC version's 640x480 page of the pre-mission weapon screens
+// (PortPcMenuPremissLayout), centred on the 512x448 screen.
+static const float PC_PAGE_WIDTH = 640.0f;
+static const float PC_PAGE_HEIGHT = 480.0f;
+
+static bool WindowIsPcPage(const char *pszName)
+{
+    return pszName && PortPcMenuPremissLayout() && PortMenuShows3DItems(pszName) && strcmp(pszName, "InventoryMenu") != 0;
+}
+
+// The page fills the 4:3 picture, inside the safe area.
+static void PcPageScale(float *pfScaleX, float *pfScaleY)
+{
+    const SDL_FPoint safe = GpuSafeUiScale();
+    const float fit = SDL_min(1.0f, SDL_min(safe.y, GpuView().fWidth * safe.x / GPU_TARGET_WIDTH));
+    *pfScaleX = fit * GPU_TARGET_WIDTH / PC_PAGE_WIDTH;
+    *pfScaleY = fit * GPU_TARGET_HEIGHT / PC_PAGE_HEIGHT;
+}
+
+bool PortPcMenuPageScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY)
+{
+    if (!PortPcMenuPremissLayout() || !pCamera || !g_pGameData || !g_pGameData->GetMenuElements())
+        return false;
+    ZXMLGUISystem *pMenus = g_pGameData->GetMenuElements()->GetXMLGUISystem();
+    if (!pMenus || pMenus->GetNumOfWindows() <= 0)
+        return false;
+    if (pCamera != pMenus->*OBM_PRIVATE(XmlGuiBackgroundCam) && pCamera != pMenus->*OBM_PRIVATE(XmlGuiMenuCam))
+        return false;
+    IWindowInterface *pWindow = CameraWindow(pMenus, pCamera);
+    if (!pWindow || !WindowIsPcPage(pWindow->GetName()))
+        return false;
+    PcPageScale(pfScaleX, pfScaleY);
+    return true;
+}
+
+// Port copy of ZMenu3DCam::SetViewPort (src/engine/zwindows/xmlinterface/system/menu3dcam.cpp, 0x002236c0).
+void ZMenu3DCam::SetViewPort(float *v2Position, float *v2Size)
+{
+    // Port: the weapon models' views on the PC's page shrink with it. Only the
+    // pre-mission weapon screens have them.
+    float fScaleX = 1.0f, fScaleY = 1.0f;
+    if (PortPcMenuPremissLayout())
+        PcPageScale(&fScaleX, &fScaleY);
+    const float fCx = GPU_TARGET_WIDTH * 0.5f;
+    const float fCy = GPU_TARGET_HEIGHT * 0.5f;
+    uint32 aViewport[4];
+    aViewport[0] = static_cast<int>(fCx + (v2Position[0] - fCx) * fScaleX);
+    aViewport[1] = static_cast<int>(fCy + (v2Position[1] - fCy) * fScaleY);
+    aViewport[2] = static_cast<int>(fCx + (v2Size[0] + v2Position[0] - fCx) * fScaleX);
+    aViewport[3] = static_cast<int>(fCy + (v2Size[1] + v2Position[1] - fCy) * fScaleY);
+    m_pIView->SetViewport(aViewport);
+}
+
 bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY)
 {
+    if (PortPcMenuPageScale(pCamera, pfScaleX, pfScaleY))
+        return true;
     const SDL_FPoint safe = GpuSafeUiScale();
     const bool inset = safe.x < 1.0f || safe.y < 1.0f;
     if (!pCamera || !g_pGameData || !g_pGameData->GetMenuElements())

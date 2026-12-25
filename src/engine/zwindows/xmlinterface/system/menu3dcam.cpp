@@ -1,4 +1,5 @@
 #include "engine/zwindows/xmlinterface/system/menu3dcam.h"
+#include "openblood/replaceable.h"
 #include "engine/geomsbase/zcamera.h"
 #include "engine/geomsbase/zgroup.h"
 #include "engine/zstdlib/zmath.h"
@@ -61,7 +62,7 @@ void ZMenu3DCam::ForceRotation(float fAngleY) {
 }
 
 // 0x002236c0: ZMenu3DCam::SetViewPort (116 bytes)
-void ZMenu3DCam::SetViewPort(float *v2Position, float *v2Size) {
+OBM_FN void ZMenu3DCam::SetViewPort(float *v2Position, float *v2Size) {
     uint32 aViewport[4];
     aViewport[0] = static_cast<int>(v2Position[0]);
     aViewport[1] = static_cast<int>(v2Position[1]);

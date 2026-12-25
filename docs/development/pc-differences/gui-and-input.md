@@ -601,8 +601,9 @@ layout](../port/enhancements.md#pc-hud-and-menu-layout)).
     `ButtonGraphicUpgrade` (`DetailsEyeFocus`, `DetailsEyeNormal`), is defined in a
     `<Platform PC XBOX XENON>` block of `premiss.xml` on both discs; the PS2 block's
     `WeaponSelector` element has no `ButtonGraphicUpgrade`.
-  - **Port:** with `pc_mouse` the buttons are created and linked as on the PC, 247 right of the
-    row instead of 290 (in the PS2 layout 290 is inside the selected-weapons panel), and hidden
+  - **Port:** with `pc_mouse` the buttons are created and linked as on the PC, 290 right of the
+    row in the PC installation's layout, 325 in the Xbox 360's and 247 in the PS2's (where 290
+    is inside the selected-weapons panel), and hidden
     and unlinked from the rows while the pad is in use.
 - **`ZUpgradeSelector::Setup`** (PS2 0x3c69e0, PC 0x67f760).
   - Layout: the arrow buttons are at x 27 and 519 on the PC and at 44 and 476 on the PS2.
@@ -615,8 +616,8 @@ layout](../port/enhancements.md#pc-hud-and-menu-layout)).
     0x67fa10 for `ZW_LEFT` and 0x67fa60 for `ZW_RIGHT`, the opposite of the PS2.
   - **Port:** with `pc_mouse` the arrows' clicks and links, and the wheel: the menu mouse sends
     a notch as Up or Down, which the port's `Click` takes as `ZW_MWHEELUP` or `ZW_MWHEELDOWN`
-    when it came from the wheel; the arrows stay at the PS2's x positions, and Cancel and the
-    details key stay (the PS2 windows have no buttons for them).
+    when it came from the wheel; the arrows take the PC's x positions with the PC installation's
+    layout and the PS2's otherwise, and Cancel and the details key stay.
 
 ### hitman3/gui/menu: menu system and options (`hm3menuelements.cpp`, `hm3menufactory.cpp`, `hm3options.cpp`)
 

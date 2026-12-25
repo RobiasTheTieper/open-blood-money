@@ -228,6 +228,10 @@ static const char s_szXenonPremissWeaponSelect[] =
     "<GuiElement Text=\"Buttons/StartMissionPC\" Type=\"CheckForNonConcealableWeapons\" Window=\"NonConcealableDialog\" Name=\"StartMission\" MoveButton=\"Left\" MoveFocus=\"WeaponSelector\" Template=\"WSLegend\" Scene=\"NextScene\" />"
     "</Window>";
 
+// The PC block's weapon list, and the same with the pad's details button.
+static const char s_szPcWeaponSelector[] = "X=\"41\" Y=\"90\" ColorSet=\"Green\" ButtonGraphic=\"WeaponIcon\"";
+static const char s_szPortWeaponSelector[] = "X=\"41\" Y=\"90\" ActivateDetails=\"Circle\" ColorSet=\"Green\" ButtonGraphic=\"WeaponIcon\"";
+
 struct SXenonPremissEdit {
     const char *pszFind;
     const char *pszReplace;
@@ -343,6 +347,10 @@ static int32 s_lBlock;
 static int32 s_lForcedDepth;
 static bool s_bPcDataMenus;
 static bool s_bXenonWeaponSelect;
+// premiss.xml's screens in the PC version's 640x480 layout, and whether the
+// file being read is premiss.xml, whose PC blocks are then all taken.
+static bool s_bPcPremissLayout;
+static bool s_bTakePcBlocks;
 
 static bool StartsWith(const char *p, const char *pEnd, const char *pszText)
 {
@@ -436,6 +444,10 @@ static void FindBlocks(const char *pText, int32 lSize)
             // as the PS2's.
             if (Contains(pStart, pOpenerEnd, "PSX=\"True\"") && !bHasPs2) {
                 s_alBlockAction[alOpen[lDepth]] = 1;
+                continue;
+            }
+            if (s_bTakePcBlocks) {
+                s_alBlockAction[alOpen[lDepth]] = bHasPc ? 1 : -1;
                 continue;
             }
             if (bHasPc) {
@@ -723,6 +735,7 @@ static char *ReplaceMemoryCardStrings(char *pBuffer, int32 *piSize, bool bOwned,
 // clickable buttons (keeping each menu's 512x448 PS2 coordinates).
 static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
 {
+    s_bTakePcBlocks = false;
     char *pCur = pBuffer;
     const char *pEnd = pCur + *piSize;
     const bool bFrontEnd = FindText(pCur, pEnd, "Name=\"MainMenu\"") != 0;
@@ -785,6 +798,18 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
         return pCur;
     }
     if (FindText(pCur, pEnd, "Name=\"WeaponSelectMenu\"") != 0) {
+        s_bXenonWeaponSelect = false;
+        s_bPcPremissLayout = PcDataActive() && !DiscIsXbox360();
+        if (s_bPcPremissLayout) {
+            // The PC installation's art (the Kruger Schmidt title is 543 wide)
+            // fits only the PC's 640x480 windows, so all the PC's blocks are
+            // taken; PortPcMenuCameraScale fits that page to the screen. The
+            // PC's weapon list has no pad button for the details.
+            s_bTakePcBlocks = true;
+            if (const char *pSelector = FindText(pCur, pEnd, s_szPcWeaponSelector))
+                pCur = ReplaceSpan(pCur, piSize, pSelector, pSelector + sizeof(s_szPcWeaponSelector) - 1, s_szPortWeaponSelector, pCur != pBuffer);
+            return pCur;
+        }
         if (DiscIsXbox360()) {
             char *pXenon = ReplaceInPs2Platform(pCur, piSize, "<ButtonGraphicDefinition Name=\"WeaponIcon\"",
                 "<Window Name=\"WeaponSelectMenu\"", "</Window>", s_szXenonPremissWeaponSelect, pCur != pBuffer);
@@ -905,4 +930,9 @@ bool PortPcMenuElementEnd()
 bool PortPcMenuXenonWeaponSelect()
 {
     return s_bXenonWeaponSelect;
+}
+
+bool PortPcMenuPremissLayout()
+{
+    return s_bPcPremissLayout;
 }
