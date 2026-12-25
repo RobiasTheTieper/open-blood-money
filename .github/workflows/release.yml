@@ -97,7 +97,7 @@ jobs:
       artifact_id: ${{ steps.package.outputs.artifact-id }}
     env:
       OB_MACOS_TARGET_ARCH: arm64
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -109,7 +109,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: tools/third_party/port
-          key: port-macos-macos-15-intel-arm64-${{ hashFiles('port/port.json', 'port/patches/**', 'tools/port/setup_port.py') }}
+          key: port-macos-macos-15-arm64-${{ hashFiles('port/port.json', 'port/patches/**', 'tools/port/setup_port.py') }}
       - name: Install SDL3, FFmpeg, Dear ImGui, Lua and the shader tools
         run: make port-setup
       - name: Build the port
@@ -163,7 +163,7 @@ jobs:
     continue-on-error: true
     outputs:
       artifact_id: ${{ steps.package.outputs.artifact-id }}
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -175,7 +175,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: tools/third_party/port
-          key: port-ios-macos-15-intel-arm64-${{ hashFiles('port/port.json', 'port/patches/**', 'tools/port/setup_port.py', 'tools/port/build_mobile.py') }}
+          key: port-ios-macos-15-arm64-${{ hashFiles('port/port.json', 'port/patches/**', 'tools/port/setup_port.py', 'tools/port/build_mobile.py') }}
       - name: Build and package
         run: python3 tools/port/build_mobile.py ios --version "$GITHUB_REF_NAME"
       - name: Verify iOS device executable
