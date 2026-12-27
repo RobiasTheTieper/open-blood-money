@@ -35,11 +35,11 @@ static const uint8 PRIMDECODE_LIST_END = 0xff;
 static const uint8 PRIMDECODE_WHITE = 0x80;
 static const float PRIMDECODE_NORMAL_SCALE = 0.0158730149269104f;
 static const float PRIMDECODE_TANGENT_SCALE = 1.0f / 127.0f;
-// A converted PC dot3 record (PC-data mode, pcprims.cpp) keeps its binormals
-// right after its tangents in one block, to spare a prim handle per sub-prim:
-// lBiNormals is then the tangent handle with this bit set. No disc record sets
-// it (handles stay below 0xa000).
-static const uint32 PRIMDECODE_BINORMALS_AFTER_TANGENTS = 0x80000000;
+// A converted PC dot3 record (PC-data mode, pcprims.cpp) keeps its tangents and
+// then its binormals right after its vertex packets, to spare a prim handle per
+// sub-prim: lTangents and lBiNormals are then both lVertices with this bit set.
+// No disc record sets it (handles stay below 0xa000).
+static const uint32 PRIMDECODE_TANGENTS_AFTER_VERTICES = 0x80000000;
 
 static bool DecodableType(uint32 lType)
 {
@@ -215,14 +215,26 @@ static void UnpackStream(const int32 *pStream, uint32 lElems, int32 (*pValues)[4
     }
 }
 
-static void DecodeColor(const uint8 *pColors, bool bColors16, uint32 lElem, uint8 *pColor)
+static void DecodeColor(const uint8 *pColors, uint32 lColors, uint32 lElem, SPrimDecodeVertex *pVertex)
 {
+    uint8 *pColor = pVertex->aColor;
     if (!pColors) {
-        for (uint32 i = 0; i != 4; i++)
+        for (uint32 i = 0; i != 4; i++) {
             pColor[i] = PRIMDECODE_WHITE;
+            pVertex->aPcColor[i] = 0xff;
+        }
         return;
     }
-    if (!bColors16) {
+    if (lColors & PRIMCOLORS_PC_BIT) {
+        for (uint32 i = 0; i != 4; i++) {
+            pVertex->aPcColor[i] = pColors[lElem * 4 + i];
+            pColor[i] = static_cast<uint8>((pVertex->aPcColor[i] + 1) >> 1);
+        }
+        if (lColors & PRIMCOLORS_SOURCE_ALPHA_BIT)
+            pColor[3] = static_cast<uint8>((pVertex->aPcColor[3] + 2) >> 2);
+        return;
+    }
+    if (!(lColors & PRIMDECODE_COLORS16_BIT)) {
         for (uint32 i = 0; i != 4; i++)
             pColor[i] = pColors[lElem * 4 + i];
         return;
@@ -261,7 +273,7 @@ static bool DecodeStreams(const SPrimStripsPS2 *pMesh, uint32 lVertices, uint32 
             pVertex->vNormal[2] = static_cast<float>(aPositions[e][3]) * PRIMDECODE_NORMAL_SCALE;
             pVertex->vUV[0] = static_cast<float>(aUVs[e][0]) * pMesh->fUVScale;
             pVertex->vUV[1] = static_cast<float>(aUVs[e][1]) * pMesh->fUVScale;
-            DecodeColor(pColors, bColors16, e, pVertex->aColor);
+            DecodeColor(pColors, lColors, e, pVertex);
             if (aUVs[e][2] || aUVs[e][3] || aPositions[e][3])
                 bNormals = true;
         }
@@ -275,12 +287,15 @@ static bool DecodeStreams(const SPrimStripsPS2 *pMesh, uint32 lVertices, uint32 
     return bNormals;
 }
 
-static void DecodeInt8Vectors(uint32 lHandle, uint32 lCount, SPrimDecodeVertex *pVertices, bool bBiNormal)
+static void DecodeInt8Vectors(const SPrimStripsPS2 *pMesh, uint32 lHandle, uint32 lCount, SPrimDecodeVertex *pVertices, bool bBiNormal)
 {
     uint32 lSkip = 0;
-    if (bBiNormal && (lHandle & PRIMDECODE_BINORMALS_AFTER_TANGENTS)) {
-        lHandle &= ~PRIMDECODE_BINORMALS_AFTER_TANGENTS;
-        lSkip = lCount * 4;
+    if (lHandle & PRIMDECODE_TANGENTS_AFTER_VERTICES) {
+        lHandle &= ~PRIMDECODE_TANGENTS_AFTER_VERTICES;
+        for (uint32 c = 0; c != pMesh->lNrChunks; c++)
+            lSkip += PrimChunk(pMesh, c)->m_lDMAVertexSize * PRIMDECODE_STREAM_WORDS_PER_QUAD * sizeof(int32);
+        if (bBiNormal)
+            lSkip += lCount * 4;
     }
     const signed char *pVectors = static_cast<const signed char *>(PrimHandleData(lHandle));
     if (!pVectors)
@@ -462,6 +477,10 @@ static uint32 SubMeshFlags(const SPrimStripsPS2 *pStrips, const SPrimStripsPS2 *
         lFlags |= PRIMDECODE_COLORS;
         if (pMesh->lColors & PRIMDECODE_COLORS16_BIT)
             lFlags |= PRIMDECODE_COLORS16;
+        if (pMesh->lColors & PRIMCOLORS_PC_BIT)
+            lFlags |= PRIMDECODE_PC_COLORS;
+        if (pMesh->lColors & PRIMCOLORS_SOURCE_ALPHA_BIT)
+            lFlags |= PRIMDECODE_SOURCE_ALPHA;
     }
     if (bNormals)
         lFlags |= PRIMDECODE_NORMALS;
@@ -533,8 +552,8 @@ static bool DecodeSubPrim(const SPrimStripsPS2 *pStrips, uint32 lPrim, SPrimDeco
         DecodeWeights(pMesh, pVertices);
     if (pSub->lFlags & PRIMDECODE_TANGENTS) {
         const SPrimStripsDot3PS2 *pDot3 = static_cast<const SPrimStripsDot3PS2 *>(pMesh);
-        DecodeInt8Vectors(pDot3->lTangents, Sizes.lNrVertices, pVertices, false);
-        DecodeInt8Vectors(pDot3->lBiNormals, Sizes.lNrVertices, pVertices, true);
+        DecodeInt8Vectors(pMesh, pDot3->lTangents, Sizes.lNrVertices, pVertices, false);
+        DecodeInt8Vectors(pMesh, pDot3->lBiNormals, Sizes.lNrVertices, pVertices, true);
     }
     DecodeTriangles(pMesh, pOut->pIndices + pOut->Used.lNrIndices);
     DecodeKeys(pMesh, pSub, pVertices, pOut->pKeyVertices + pOut->Used.lNrKeyVertices);

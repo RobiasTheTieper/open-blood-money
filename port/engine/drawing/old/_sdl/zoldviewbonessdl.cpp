@@ -5,6 +5,8 @@
 #include "engine/drawing/old/_sdl/skinmeshsdl.h"
 #include "engine/mods/_sdl/modglb.h"
 #include "engine/drawing/old/_sdl/lightssdl.h"
+#include "engine/drawing/old/_sdl/characterlightssdl.h"
+#include "engine/drawing/old/_sdl/layerpassessdl.h"
 #include "engine/drawing/old/_sdl/drawtracesdl.h"
 #include "engine/drawing/old/_sdl/modelstracesdl.h"
 #include "engine/drawing/old/_ps2/zolddrawps2.h"
@@ -75,6 +77,8 @@ struct SBoneDrawSDL {
     const float *pRigidBone;
     uint32 lDiffuse;
     SBoneLightingSDL Lighting;
+    // The sum of the character's lights (CharacterLights).
+    float fTotalLight;
     SDrawStateSDL State;
     SDL_GPUTexture *pTexture;
     uint32 lSampler;
@@ -91,9 +95,15 @@ struct SBoneDrawSDL {
     uint32 lNrExtraTextures;
     SDL_GPUTexture *apExtraTextures[PCMAT_EXTRA_TEXTURES];
     uint32 alExtraSamplers[PCMAT_EXTRA_TEXTURES];
-    // The PC's projected static shadows (staticprojectionsdl.cpp) need the
-    // mesh's normals: a mesh lit per vertex writes them into a second copy
-    // of its vertices (the per-pixel lighting's encoding).
+    // What only a lamp's pass draws of the PC material (SLayerMeshSDL).
+    float fSkinTerms;
+    bool bCloth;
+    // Its reflection may follow the shadows, and does (LayerRecordAdded).
+    bool bReflectLater;
+    // The PC's projected static shadows (staticprojectionsdl.cpp) and its
+    // characters' lamps (layerpassessdl.cpp) need the mesh's normals: a mesh
+    // lit per vertex writes them into a second copy of its vertices (the
+    // per-pixel lighting's encoding).
     bool bNormalCopy;
     // A crowd instance (DrawBoneArrays): its skinned positions and normals
     // may come from the frame's skin cache (BoneSkinCacheFind).
@@ -712,6 +722,9 @@ static bool BoneDrawSetup(SBoneDrawSDL *pDraw, SDrawListSDL *pList, const ZSortE
     pDraw->lNrExtraTextures = 0;
     pDraw->bNormalCopy = false;
     pDraw->bShareSkin = false;
+    pDraw->fSkinTerms = 0.0f;
+    pDraw->bCloth = false;
+    pDraw->bReflectLater = false;
     return true;
 }
 
@@ -749,6 +762,8 @@ static void BoneUsePixelLighting(SBoneDrawSDL *pDraw, SDrawListSDL *pList)
 static void BoneUsePcMaterial(SBoneDrawSDL *pDraw, SDrawListSDL *pList, const SPrimBoneStripsPS2 *pMesh, const ZMatrix *pObject,
     const ZCameraViewEntrySDL *pCamera)
 {
+    const bool bReflectLater = pDraw->bReflectLater;
+    pDraw->bReflectLater = false;
     if (pDraw->pRigidBone || pDraw->Lighting.pPretty || pDraw->bDebugColor)
         return;
     SDrawUniformsSDL Vertex = pDraw->Vertex;
@@ -757,25 +772,38 @@ static void BoneUsePcMaterial(SBoneDrawSDL *pDraw, SDrawListSDL *pList, const SP
     if (!PcSkinMaterialSetup(pList, static_cast<const SPrims *>(static_cast<const void *>(pMesh)), pObject, pCamera->m_CameraToRoot.p0, &Vertex,
             &Fragment, &State, pDraw->apExtraTextures, pDraw->alExtraSamplers))
         return;
-    float fTotalLight = 0.0f;
+    // The PC's rules have the direction whole where the PS2's takes 63/64 of it.
+    const bool bPcLights = LightsPcEnvironment();
+    const float fDirection = bPcLights ? 1.0f / (BONE_NORMAL_SCALE * BONE_LIGHT_DIRECTION_SCALE) : 1.0f;
     for (uint32 k = 0; k != BONE_DIRECT_LIGHT_COUNT; k++) {
         for (uint32 c = 0; c != 3; c++) {
-            Fragment.BoneDirection[k][c] = pDraw->Lighting.Directions[k][c];
+            Fragment.BoneDirection[k][c] = pDraw->Lighting.Directions[k][c] * fDirection;
             Fragment.BoneColor[k][c] = pDraw->Lighting.RawColors[k][c];
-            fTotalLight += pDraw->Lighting.RawColors[k][c];
         }
     }
-    for (uint32 c = 0; c != 3; c++) {
-        Fragment.BoneAmbient[c] = pDraw->Lighting.RawAmbient[c];
-        fTotalLight += pDraw->Lighting.RawAmbient[c];
-    }
-    // PC v4BonesLights[6].a (ReflectionMPS_VS20): min(1.0, 0.6667 * totalLight)
-    // in normalized 0..1 units (BoneLighting channels are 0..128 = 0..1).
-    // SkinTerms.yzw carries v4DiffuseColor (0..1) so PSPcSkin multiplies only diffuse.
-    Fragment.Material[15][0] = SDL_clamp(fTotalLight * (0.6667f / (3.0f * 128.0f)), 0.0f, 1.0f);
     for (uint32 c = 0; c != 3; c++)
-        Fragment.Material[15][1 + c] = static_cast<float>((pDraw->lDiffuse >> (c * 8)) & 0xff) / 255.0f;
+        Fragment.BoneAmbient[c] = pDraw->Lighting.RawAmbient[c];
+    // PC v4BonesLights[6].a (ReflectionMPS_VS20): the mean of the lights'
+    // channels, 1 at most, where 128 is 1 here (PC 0x4afd98).
+    // SkinTerms.yzw carries v4DiffuseColor (0..1) so PSPcSkin multiplies only diffuse.
+    const float fTotalScale = (bPcLights ? 1.0f : 0.6667f) / (3.0f * 128.0f);
+    Fragment.Material[PCMAT_U_SKIN][0] = SDL_clamp(pDraw->fTotalLight * fTotalScale, 0.0f, 1.0f);
+    for (uint32 c = 0; c != 3; c++)
+        Fragment.Material[PCMAT_U_SKIN][1 + c] = static_cast<float>((pDraw->lDiffuse >> (c * 8)) & 0xff) / 255.0f;
     const SPcMaterialExtension *pExt = PcMaterialExtension(static_cast<const SPrims *>(static_cast<const void *>(pMesh)));
+    // The PC gives its characters rim light and translucency from their lamps
+    // alone (layerpassessdl.cpp).
+    if (bPcLights) {
+        pDraw->fSkinTerms = Fragment.Material[PCMAT_U_TERMS][3];
+        pDraw->bCloth = LayerIsCloth(pExt);
+        Fragment.Material[PCMAT_U_TERMS][3] = 0.0f;
+    }
+    // One that writes no depth has no reflection (DrawPcMaterialEntry).
+    if (!State.bDepthWrite)
+        Fragment.Material[PCMAT_U_SWITCHES][2] = 0.0f;
+    pDraw->bReflectLater = bReflectLater && Fragment.Material[PCMAT_U_SWITCHES][2] != 0.0f;
+    if (pDraw->bReflectLater)
+        Fragment.Material[PCMAT_U_SWITCHES][2] = LAYER_ADDED_LATER;
     if (pExt && pExt->lTexAddress) {
         const bool bLinear = (pDraw->lSampler & 1) != 0;
         pDraw->lSampler = DrawSamplerMode(bLinear, pExt->lTexAddress & 3u, (pExt->lTexAddress >> 2) & 3u);
@@ -816,7 +844,7 @@ static bool TriangleUsesBone(const SPrimDecodeVertex *vertices, const uint16 *in
 // Project the mark onto the current skinned triangles. The impact is stored in
 // bind pose and follows the struck bone through animation and ragdoll motion.
 static void DrawBoneMarks(SDrawListSDL *list, const SBoneDrawSDL &draw, uint32 firstVertex,
-    ZLNKOBJ *actor, const ZDecalMarkControllerBase &decals)
+    ZLNKOBJ *actor, const ZDecalMarkControllerBase &decals, bool bAfterShadows)
 {
     if (!actor->GetBoneModifier() || !BloodEffectsVisible())
         return;
@@ -892,6 +920,8 @@ static void DrawBoneMarks(SDrawListSDL *list, const SBoneDrawSDL &draw, uint32 f
             DrawListAddUniforms(list, &vertex, &fragment), fixAlpha, count);
         if (!out)
             return;
+        if (bAfterShadows)
+            list->pCalls[list->lNrCalls - 1].bAfterShadows = true;
         for (uint32 i = 0; i < count; ++i) {
             vaddscalar(out[i].Position, positions + i * 3, normals + i * 3, 0.05f);
             out[i].Position[3] = 1;
@@ -899,6 +929,50 @@ static void DrawBoneMarks(SDrawListSDL *list, const SBoneDrawSDL &draw, uint32 f
             SDL_memset(out[i].Color, 0x80, sizeof(out[i].Color));
         }
     }
+}
+
+// The call a character's mesh (or a rigid part of his, bCarried) was drawn with,
+// for the shadows and, with pLamps, his lamps' own passes.
+static void RecordCharacter(SDrawListSDL *pList, const ZGeomDrawEntry *pOwner, const SBoneDrawSDL *pDraw, const float *pObjectToRoot, uint32 lCall,
+    uint32 lNormals, bool bCarried, bool bLamps, const ZCameraViewEntrySDL *pCamera, const uint32 *pViewport)
+{
+    const SDrawCallSDL *pCall = &pList->pCalls[lCall];
+    SShadowMeshSDL Shadow;
+    SDL_zero(Shadow);
+    Shadow.pKey = pOwner;
+    SDL_memcpy(Shadow.ObjectToRoot, pObjectToRoot, sizeof(Shadow.ObjectToRoot));
+    Shadow.lFirstIndex = pCall->lFirstIndex;
+    Shadow.lCount = pCall->lCount;
+    Shadow.lFirstVertex = pCall->lFirstVertex;
+    Shadow.lNrVertices = pDraw->pMesh->SubMesh.lNrVertices;
+    Shadow.bCarried = bCarried;
+    if (LightsPcEnvironment() && pCall->State.bBlend && pDraw->pTexture) {
+        Shadow.pTexture = pDraw->pTexture;
+        Shadow.pSampler = pList->apSamplers[pDraw->lSampler];
+        Shadow.vScroll[0] = pDraw->Vertex.UVOffset[0];
+        Shadow.vScroll[1] = pDraw->Vertex.UVOffset[1];
+    }
+    ShadowMapRecordMesh(pList, Shadow, pCamera->m_RootToClip, pCamera->m_CameraToRoot.p0, pViewport);
+    if (!bLamps || lNormals == BONE_NO_NORMALS)
+        return;
+    SLayerMeshSDL Layer;
+    SDL_zero(Layer);
+    Layer.pKey = pOwner;
+    Layer.lCall = lCall;
+    SDL_memcpy(Layer.ObjectToRoot, pObjectToRoot, sizeof(Layer.ObjectToRoot));
+    SDL_memcpy(Layer.vEyeRoot, pCamera->m_CameraToRoot.p0, sizeof(Layer.vEyeRoot));
+    for (uint32 c = 0; c != 3; c++)
+        Layer.vDiffuse[c] = static_cast<float>((pDraw->lDiffuse >> (c * 8)) & 0xff) / 255.0f;
+    // A rigid part's vertices have colours of their own (LightStaticVertex);
+    // the copy with the normals has room for none, so the first stands for all.
+    for (uint32 c = 0; pDraw->pRigidBone && c != 3; c++)
+        Layer.vDiffuse[c] *= static_cast<float>(pDraw->pMesh->pVertices[0].aColor[c]) / 128.0f;
+    Layer.lNormals = lNormals;
+    Layer.bNormalCopy = lNormals != pCall->lFirstVertex;
+    Layer.fSkinTerms = pDraw->fSkinTerms;
+    Layer.bTerms = pDraw->lNrExtraTextures != 0;
+    Layer.bCloth = pDraw->bCloth;
+    LayerRecordCharacter(pList, Layer);
 }
 
 void ZOldViewSDL::DrawBoneStrips(const ZSortEntry *pEntry)
@@ -936,16 +1010,23 @@ void ZOldViewSDL::DrawBoneStrips(const ZSortEntry *pEntry)
         return;
     Draw.pBones = pDeform->m0[0];
     Draw.lNrBones = pGeomDraw->m_lNumAllocatedBones;
-    BoneLighting(&Draw.Lighting, pOwner->DirectLights(), pObject, pPrim->lDiffuseColor);
-    Draw.Lighting.pPretty = pGeomDraw->HQLights();
-    BoneUsePixelLighting(&Draw, DrawList());
-    BoneUsePcMaterial(&Draw, DrawList(), pMesh, pObject, pCamera);
     SDrawListSDL *pList = DrawList();
+    const bool bMain = MainPicture(pGeomViewEntry);
+    const bool bLamps = LampPicture(pGeomViewEntry) && LayerTakesLamps(Draw.State) && CharacterHasLamps(pOwner);
+    BoneLighting(&Draw.Lighting, CharacterLights(m_pDrawBase, pOwner, bLamps, &Draw.fTotalLight), pObject, pPrim->lDiffuseColor);
+    // The PC lights the cut sequences' characters like any other.
+    Draw.Lighting.pPretty = LightsPcEnvironment() ? 0 : pGeomDraw->HQLights();
+    Draw.bReflectLater = bMain && LayerAddedRoom(pList, 1);
+    BoneUsePixelLighting(&Draw, pList);
+    BoneUsePcMaterial(&Draw, pList, pMesh, pObject, pCamera);
     const uint32 lCalls = pList->lNrCalls;
     // The PC's projected static shadows on the character (pc_lighting).
     const bool bProjected = !pGeomViewEntry->IsLocal() && StaticProjectionWanted(pGeomDraw, pOwner);
-    Draw.bNormalCopy = bProjected;
+    Draw.bNormalCopy = bProjected || bLamps;
     const uint32 lNormals = EmitSkinnedMesh(pList, &Draw);
+    DrawListMarkCharacter(pList, lCalls);
+    if (Draw.bReflectLater)
+        LayerRecordAdded(pList, lCalls, pCamera, pCamera->BlendedLastBegun() ? LAYER_ADDED_BLENDED : LAYER_ADDED_OPAQUE);
     if (!pGeomViewEntry->IsLocal())
         ModelsTraceDraw(pOwner, pGeomViewEntry, pCamera, pCamera->m_CameraToRoot.p0, Draw.pMesh->SubMesh.lNrIndices / 3);
     // Character shadows draw the mesh again from the light (shadowmapsdl.cpp);
@@ -956,8 +1037,7 @@ void ZOldViewSDL::DrawBoneStrips(const ZSortEntry *pEntry)
         mload44(ObjectToRoot, pObject);
         uint32 aViewport[4];
         CameraViewport(pCamera, aViewport);
-        ShadowMapRecordMesh(pList, pOwner, ObjectToRoot, pCall->lFirstIndex, pCall->lCount, pCall->lFirstVertex, Draw.pMesh->SubMesh.lNrVertices,
-            pCamera->m_RootToClip, pCamera->m_CameraToRoot.p0, aViewport);
+        RecordCharacter(pList, pOwner, &Draw, ObjectToRoot, lCalls, lNormals, false, bLamps, pCamera, aViewport);
         // Instinct mode's highlights draw it again too (highlightsdl.cpp).
         HighlightRecordMesh(pList, pOwner->m_pBaseGeom, Draw.Vertex.ObjectToClip, pCall->lFirstIndex, pCall->lCount, pCall->lFirstVertex,
             pCamera->m_RootToClip);
@@ -966,7 +1046,8 @@ void ZOldViewSDL::DrawBoneStrips(const ZSortEntry *pEntry)
             RecordProjected(pList, pGeomDraw, pOwner, &Draw, ObjectToRoot, pCall, lNormals, true, pCamera, aViewport);
         ZBaseGeom *base = pGeomDraw->m_pBaseGeom;
         if (base && (base->m_lControl & ZDecalMarkControllerBase::BoneDecalControl) && IsGeomType<ZLNKOBJ>(base))
-            DrawBoneMarks(pList, Draw, pCall->lFirstVertex, static_cast<ZLNKOBJ *>(base->m_pExtraGeom), m_pDrawBase->m_GeometryDecal);
+            DrawBoneMarks(pList, Draw, pCall->lFirstVertex, static_cast<ZLNKOBJ *>(base->m_pExtraGeom), m_pDrawBase->m_GeometryDecal,
+                bMain);
     }
 }
 
@@ -1006,11 +1087,14 @@ void ZOldViewSDL::DrawBoneArrays(const ZSortEntry *pEntry)
             return;
         Draw.pBones = pInstance->pBones;
         Draw.lNrBones = lNrBones;
+        Draw.fTotalLight = CharacterLightsTotal(pInstance->pLightInfo);
         BoneLighting(&Draw.Lighting, pInstance->pLightInfo, &pInstance->ObjectToWorldMatrix, pPrim->lDiffuseColor);
         BoneUsePixelLighting(&Draw, DrawList());
         BoneUsePcMaterial(&Draw, DrawList(), pMesh, &pInstance->ObjectToWorldMatrix, pCamera);
         Draw.bShareSkin = true;
+        const uint32 lCalls = DrawList()->lNrCalls;
         EmitSkinnedMesh(DrawList(), &Draw);
+        DrawListMarkCharacter(DrawList(), lCalls);
     }
 }
 
@@ -1055,20 +1139,27 @@ bool ZOldViewSDL::DrawLitStrips(const ZSortEntry *pEntry)
     Draw.pRigidBone = pRigidBone;
     Draw.pBones = 0;
     Draw.lNrBones = 0;
-    StaticLighting(&Draw.Lighting, pLightOwner->DirectLights(), pObject);
+    const bool bMain = MainPicture(pGeomViewEntry);
+    const bool bLamps = LampPicture(pGeomViewEntry) && LayerTakesLamps(Draw.State) && CharacterHasLamps(pLightOwner);
+    StaticLighting(&Draw.Lighting, CharacterLights(m_pDrawBase, pLightOwner, bLamps, &Draw.fTotalLight), pObject);
     // Attached geoms take their owner's projected static shadows (the PC
     // copies them, PC 0x473a40, and draws an entry's attached geoms with it,
     // PC 0x4b4110).
     SDrawListSDL *pList = DrawList();
     const uint32 lCalls = pList->lNrCalls;
     const bool bProjected = !pGeomViewEntry->IsLocal() && StaticProjectionWanted(pGeomDraw, pLightOwner);
-    Draw.bNormalCopy = bProjected;
+    Draw.bNormalCopy = bProjected || bLamps;
     const uint32 lNormals = EmitSkinnedMesh(pList, &Draw);
-    if (bProjected && lNormals != BONE_NO_NORMALS && pList->lNrCalls == lCalls + 1) {
-        float ObjectToRoot[16];
-        mload44(ObjectToRoot, pObject);
-        uint32 aViewport[4];
-        CameraViewport(pCamera, aViewport);
+    DrawListMarkCharacter(pList, lCalls);
+    if (pList->lNrCalls != lCalls + 1)
+        return true;
+    float ObjectToRoot[16];
+    mload44(ObjectToRoot, pObject);
+    uint32 aViewport[4];
+    CameraViewport(pCamera, aViewport);
+    if (bMain && !DrawStateOnlyDarkens(&Draw.State))
+        RecordCharacter(pList, pLightOwner, &Draw, ObjectToRoot, lCalls, lNormals, true, bLamps, pCamera, aViewport);
+    if (bProjected && lNormals != BONE_NO_NORMALS) {
         RecordProjected(pList, pGeomDraw, pLightOwner, &Draw, ObjectToRoot, &pList->pCalls[lCalls], lNormals, false, pCamera, aViewport);
     }
     return true;

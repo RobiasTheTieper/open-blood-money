@@ -8,6 +8,7 @@
 #include "engine/debug/_sdl/debugstats.h"
 #include "engine/drawing/old/_sdl/drawtracesdl.h"
 #include "engine/mods/_sdl/modglb.h"
+#include "engine/system/_sdl/pcdata/pcdata.h"
 
 static const uint32 MESH_CACHE_INITIAL = 4096;
 
@@ -442,7 +443,15 @@ bool SMeshSDL::upload(SDrawListSDL *list, const SDrawVertexSDL *vertexData, uint
         s_indices.upload(list, indices, indexData, indexCount * sizeof(uint16), drawn);
 }
 
-static void ConvertVertex(SDrawVertexSDL *pOut, const SPrimDecodeVertex *pIn)
+uint8 MeshColorsOf(const SPrimDecodeSubMesh *pSubMesh)
+{
+    // An untextured record keeps its colours in the PS2's units.
+    if (!PcDataActive() || (pSubMesh->lFlags & (PRIMDECODE_COLORS | PRIMDECODE_PC_COLORS)) == PRIMDECODE_COLORS)
+        return MESH_COLORS_PS2;
+    return pSubMesh->lFlags & PRIMDECODE_SOURCE_ALPHA ? MESH_COLORS_PC_SOURCE_ALPHA : MESH_COLORS_PC;
+}
+
+static void ConvertVertex(SDrawVertexSDL *pOut, const SPrimDecodeVertex *pIn, uint8 lColors)
 {
     pOut->Position[0] = pIn->vPosition[0];
     pOut->Position[1] = pIn->vPosition[1];
@@ -451,6 +460,8 @@ static void ConvertVertex(SDrawVertexSDL *pOut, const SPrimDecodeVertex *pIn)
     pOut->UV[0] = pIn->vUV[0];
     pOut->UV[1] = pIn->vUV[1];
     SDL_memcpy(pOut->Color, pIn->aColor, 4);
+    if (lColors != MESH_COLORS_PS2)
+        SDL_memcpy(pOut->Color, pIn->aPcColor, lColors == MESH_COLORS_PC_SOURCE_ALPHA ? 4 : 3);
 }
 
 static bool BuildMesh(SDrawListSDL *pList, SMeshSDL *pMesh)
@@ -467,9 +478,12 @@ static bool BuildMesh(SDrawListSDL *pList, SMeshSDL *pMesh)
     bool bDecoded = PrimDecodeStripsAlloc(pStrips, &Sizes, &Decoded);
     if (!bDecoded)
         DrawTraceReason("mesh: decode failed");
+    pMesh->lColors = MESH_COLORS_PS2;
     if (bDecoded && Decoded.Used.lNrSubMeshes > 0) {
+        pMesh->lColors = MeshColorsOf(&Decoded.pSubMeshes[0]);
         SPrimDecodeMesh Custom;
         if (ModModelsTryOverride(pList->pGpu->pDevice, pMesh->pPrim, &Decoded.pSubMeshes[0], &Custom)) {
+            pMesh->lColors = MESH_COLORS_PS2;
             PrimDecodeFreeMesh(&Decoded);
             Decoded = Custom;
         }
@@ -479,7 +493,7 @@ static bool BuildMesh(SDrawListSDL *pList, SMeshSDL *pMesh)
     if (bDecoded) {
         pVertices = static_cast<SDrawVertexSDL *>(SDL_malloc(Decoded.Used.lNrVertices * sizeof(SDrawVertexSDL)));
         for (uint32 i = 0; i != Decoded.Used.lNrVertices; i++)
-            ConvertVertex(&pVertices[i], &Decoded.pVertices[i]);
+            ConvertVertex(&pVertices[i], &Decoded.pVertices[i], pMesh->lColors);
         bUploaded = pMesh->upload(pList, pVertices, Decoded.Used.lNrVertices, Decoded.pIndices, Decoded.Used.lNrIndices);
     }
     if (bUploaded) {

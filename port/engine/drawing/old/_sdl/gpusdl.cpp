@@ -203,9 +203,9 @@ static float HudPixelScale(SDL_Window *pWindow, float fPictureHeight)
     return SDL_max(fScale, 1.0f);
 }
 
-bool GpuHudArea(float *pfLeft, float *pfWidth, float *pfPixelsW, float *pfPixelsH)
+// Where the picture lies in the window, in the window's pixels.
+static bool WindowPicture(float *pRect)
 {
-    GpuUpdateUiScale();
     int iWindowWidth = 0;
     int iWindowHeight = 0;
     if (!s_pViewWindow || !SDL_GetWindowSizeInPixels(s_pViewWindow, &iWindowWidth, &iWindowHeight) ||
@@ -216,9 +216,21 @@ bool GpuHudArea(float *pfLeft, float *pfWidth, float *pfPixelsW, float *pfPixels
     }
     if (iWindowWidth <= 0 || iWindowHeight <= 0)
         return false;
+    GpuPictureRect(static_cast<float>(iWindowWidth), static_cast<float>(iWindowHeight), pRect);
+    return pRect[2] > 0.0f && pRect[3] > 0.0f;
+}
+
+float GpuPixelsPerWindowPixel()
+{
     float Rect[4];
-    GpuPictureRect(static_cast<float>(iWindowWidth), static_cast<float>(iWindowHeight), Rect);
-    if (Rect[2] <= 0.0f || Rect[3] <= 0.0f)
+    return WindowPicture(Rect) ? static_cast<float>(s_View.lHeight) / Rect[3] : 1.0f;
+}
+
+bool GpuHudArea(float *pfLeft, float *pfWidth, float *pfPixelsW, float *pfPixelsH)
+{
+    GpuUpdateUiScale();
+    float Rect[4];
+    if (!WindowPicture(Rect))
         return false;
     const float fScale = HudPixelScale(s_pViewWindow, Rect[3]);
     const float fEdge = PortHudEdgeShift();

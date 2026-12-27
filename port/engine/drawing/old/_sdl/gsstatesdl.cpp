@@ -4,6 +4,7 @@
 #include "engine/drawing/old/_ps2/zolddrawps2.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/geomsbase/zroom.h"
+#include "engine/system/_sdl/pcdata/pcdata.h"
 
 static const uint32 GS_ZTST_NEVER = 0;
 static const uint32 GS_ZTST_GREATER = 3;
@@ -25,8 +26,11 @@ void GsCalcMaterialState(SGsStateSDL *pGs, uint32 lFogColor, uint32 lDrawCon, ui
             lFogColor = 0;
             lAlpha = GSAlphaReg(GS_ALPHA_SOURCE_COLOR, GS_ALPHA_ZERO_COLOR, GS_ALPHA_FIXED_ALPHA, GS_ALPHA_DEST_COLOR, GS_ALPHA_FIX_ONE);
         } else {
+            // Port: the PS2 blends the texels that fail into the picture without
+            // their depth; the PC leaves them out (hair, feathers, plants).
             if (lAlphaCutoff < 0x80)
-                lTest = GSTestReg(1, GS_ATST_GREATER, 0, GS_AFAIL_RGB_ONLY, 0, 0, 1, GS_ZTST_GEQUAL) | (static_cast<uint64>(lAlphaCutoff) << 4);
+                lTest = GSTestReg(1, GS_ATST_GREATER, 0, PcDataActive() ? GS_AFAIL_KEEP : GS_AFAIL_RGB_ONLY, 0, 0, 1, GS_ZTST_GEQUAL) |
+                    (static_cast<uint64>(lAlphaCutoff) << 4);
             if (lDrawCon & 0x2000) {
                 lAlpha = GSAlphaReg(GS_ALPHA_DEST_COLOR, GS_ALPHA_SOURCE_COLOR, GS_ALPHA_FIXED_ALPHA, GS_ALPHA_ZERO_COLOR, GS_ALPHA_FIX_ONE);
             } else if (lDrawCon & 0x200) {

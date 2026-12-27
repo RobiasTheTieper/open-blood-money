@@ -13,7 +13,7 @@ enum {
     CACHE_MAGIC = 0x4354424f,   // "OBTC"
     // Raise when the conversion or the layout changes, to make every cache
     // again.
-    CACHE_VERSION = 1,
+    CACHE_VERSION = 2,
     CACHE_SCENE_KEY = 64
 };
 

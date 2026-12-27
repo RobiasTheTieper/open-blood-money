@@ -1,4 +1,5 @@
 #include "engine/system/_sdl/pcdata/pcmaterials.h"
+#include "engine/system/_sdl/pcdata/pcarray.h"
 #include "engine/system/_sdl/pcdata/pcerror.h"
 #include "engine/system/_sdl/portbytes.h"
 #include <stdio.h>
@@ -14,7 +15,7 @@
 //
 // A class or instance record is 0x30 bytes; word 0 is the offset of its type
 // name ("Standard", "StaticShadow", ...), word 1 its class index, words 3 to 5
-// flags, object type and sub type, word 7 the offset of its root entry.
+// draw priority, object type and sub type, word 7 the offset of its root entry.
 // Every entry is 16 bytes: the tag (a FourCC whose bytes are stored
 // reversed, so the little-endian word reads as the multi-character constant),
 // two words a and b, and the value type:
@@ -495,6 +496,196 @@ void ParseBinding(const SReader &R, const SEntry &Bind, SPcMaterial *pMat)
     }
 }
 
+// ---------------------------------------------------------------------------
+// The draw order (mat.md "Draw priority"). The PC gives every material a rank
+// when it loads the scene and sorts what it draws by it.
+
+enum { MAX_OPTIONS = 32 };
+
+// What tells the compiled variants of a class apart: a material's enabled
+// BOOLs and whether it blends.
+struct SOptions {
+    char aszName[MAX_OPTIONS][32];
+    bool abValue[MAX_OPTIONS];
+    uint32 n;
+
+    void Add(const char *pszName, bool bValue)
+    {
+        if (n == MAX_OPTIONS)
+            return;
+        snprintf(aszName[n], sizeof(aszName[n]), "%s", pszName);
+        abValue[n++] = bValue;
+    }
+
+    bool Has(const char *pszName, bool bValue) const
+    {
+        for (uint32 i = 0; i != n; i++) {
+            if (!strcmp(aszName[i], pszName))
+                return abValue[i] == bValue;
+        }
+        return false;
+    }
+};
+
+struct SVariant {
+    uint32 lClass;
+    uint32 lObjectType;
+    uint32 lSubType;
+    uint32 lNumber;
+    SOptions Options;
+};
+
+struct SRanked {
+    uint32 lKey;
+    uint16 lId;
+};
+
+void ReadOptions(const SReader &R, uint32 lRecord, SOptions *pOut)
+{
+    pOut->n = 0;
+    SEntry Inst, Bind;
+    if (!R.Entry(R.Word(lRecord + 28), &Inst) || Inst.lTag != TAG_INST || !R.Child(Inst, TAG_BIND, &Bind) || Bind.lType != VALUE_LIST || Bind.lB > 0x10000)
+        return;
+    for (uint32 i = 0; i != Bind.lB; i++) {
+        SEntry Binding;
+        uint32 lEnabled = 0;
+        uint32 lValue = 0;
+        if (!R.Entry(Bind.lA + 16 * i, &Binding) || !R.ChildInt(Binding, TAG_ENAB, &lEnabled) || !lEnabled)
+            continue;
+        if (Binding.lTag == TAG_BOOL) {
+            char szName[32];
+            R.ChildString(Binding, TAG_NAME, szName, sizeof(szName));
+            if (R.ChildInt(Binding, TAG_VALU, &lValue))
+                pOut->Add(szName, lValue != 0);
+        } else if (Binding.lTag == TAG_RSTA) {
+            R.ChildInt(Binding, TAG_BENA, &lValue);
+            pOut->Add("BlendEnabled", lValue != 0);
+        }
+    }
+}
+
+// The number of the material's variant in its class: the first one made whose
+// options hold all of the material's, or a new one.
+uint32 VariantNumber(TPcArray<SVariant> &Variants, uint32 lClass, uint32 lObjectType, uint32 lSubType, const SOptions &Options)
+{
+    uint32 lNumber = 0;
+    for (uint32 v = 0; v != Variants.n; v++) {
+        const SVariant &V = Variants[v];
+        if (V.lClass != lClass)
+            continue;
+        lNumber++;
+        bool bSame = V.lObjectType == lObjectType && V.lSubType == lSubType;
+        for (uint32 i = 0; bSame && i != Options.n; i++)
+            bSame = V.Options.Has(Options.aszName[i], Options.abValue[i]);
+        if (bSame)
+            return V.lNumber;
+    }
+    SVariant New;
+    New.lClass = lClass;
+    New.lObjectType = lObjectType;
+    New.lSubType = lSubType;
+    New.lNumber = lNumber;
+    New.Options = Options;
+    Variants.Push(New);
+    return lNumber;
+}
+
+void Swap(SRanked &a, SRanked &b)
+{
+    const SRanked t = a;
+    a = b;
+    b = t;
+}
+
+// The C library's qsort the PC game was built with (msvcr71.dll). It is not
+// stable, and the order it leaves materials of one variant in is the order the
+// game draws them in.
+void SortAsPc(SRanked *a, int32 lLow, int32 lHigh)
+{
+    enum { CUTOFF = 8 };
+    while (lHigh > lLow) {
+        const int32 lCount = lHigh - lLow + 1;
+        if (lCount <= CUTOFF) {
+            for (; lHigh > lLow; lHigh--) {
+                int32 lMax = lLow;
+                for (int32 i = lLow + 1; i <= lHigh; i++) {
+                    if (a[i].lKey > a[lMax].lKey)
+                        lMax = i;
+                }
+                Swap(a[lMax], a[lHigh]);
+            }
+            return;
+        }
+        int32 lMid = lLow + lCount / 2;
+        if (a[lLow].lKey > a[lMid].lKey)
+            Swap(a[lLow], a[lMid]);
+        if (a[lLow].lKey > a[lHigh].lKey)
+            Swap(a[lLow], a[lHigh]);
+        if (a[lMid].lKey > a[lHigh].lKey)
+            Swap(a[lMid], a[lHigh]);
+        int32 lUp = lLow;
+        int32 lDown = lHigh;
+        for (;;) {
+            if (lMid > lUp) {
+                do
+                    lUp++;
+                while (lUp < lMid && a[lUp].lKey <= a[lMid].lKey);
+            }
+            if (lMid <= lUp) {
+                do
+                    lUp++;
+                while (lUp <= lHigh && a[lUp].lKey <= a[lMid].lKey);
+            }
+            do
+                lDown--;
+            while (lDown > lMid && a[lDown].lKey > a[lMid].lKey);
+            if (lDown < lUp)
+                break;
+            Swap(a[lUp], a[lDown]);
+            if (lMid == lDown)
+                lMid = lUp;
+        }
+        lDown++;
+        if (lMid < lDown) {
+            do
+                lDown--;
+            while (lDown > lMid && a[lDown].lKey == a[lMid].lKey);
+        }
+        if (lMid >= lDown) {
+            do
+                lDown--;
+            while (lDown > lLow && a[lDown].lKey == a[lMid].lKey);
+        }
+        SortAsPc(a, lLow, lDown);
+        lLow = lUp;
+    }
+}
+
+// The PC numbers the materials from id 1 up to the first unused one.
+bool RankMaterials(const SReader &R, uint32 lInstanceTable, uint32 lNrInstances, SPcMaterials *pMaterials)
+{
+    TPcArray<SVariant> Variants;
+    TPcArray<SRanked> Ranked;
+    for (uint32 lId = 1; lId < lNrInstances && pMaterials->aMaterials[lId].bPresent; lId++) {
+        const uint32 lRecord = R.Word(lInstanceTable + 4 * lId);
+        const uint32 lClass = R.Word(lRecord + 4) & 0xff;
+        SOptions Options;
+        ReadOptions(R, lRecord, &Options);
+        const uint32 lVariant = VariantNumber(Variants, lClass, R.Word(lRecord + 16), R.Word(lRecord + 20), Options);
+        SRanked New;
+        New.lKey = (static_cast<uint32>(pMaterials->aMaterials[lId].lPriority) << 24) | (lClass << 16) | lVariant;
+        New.lId = static_cast<uint16>(lId);
+        Ranked.Push(New);
+    }
+    if (Variants.bFailed || Ranked.bFailed)
+        return false;
+    if (Ranked.n)
+        SortAsPc(Ranked.p, 0, static_cast<int32>(Ranked.n) - 1);
+    for (uint32 i = 0; i != Ranked.n; i++)
+        pMaterials->aMaterials[Ranked[i].lId].lRank = static_cast<uint16>(i);
+    return true;
+}
+
 } // namespace
 
 bool PcParseMaterials(const uint8 *pData, size_t lSize, SPcMaterials *pMaterials, char *pszError, size_t lErrorSize)
@@ -556,7 +747,7 @@ bool PcParseMaterials(const uint8 *pData, size_t lSize, SPcMaterials *pMaterials
         SEntry TypeName = { 0, R.Word(lRecord), 32, VALUE_STRING };
         R.String(TypeName, szType, sizeof(szType));
         uint32 lClassIndex = R.Word(lRecord + 4);
-        pMat->lFlags = R.Word(lRecord + 12);
+        pMat->lPriority = static_cast<uint8>(R.Word(lRecord + 12));
         pMat->lObjectType = static_cast<uint8>(R.Word(lRecord + 16));
         pMat->lSubType = static_cast<uint8>(R.Word(lRecord + 20));
         uint32 lMaterialDesc = R.Word(lRecord + 24);
@@ -582,6 +773,11 @@ bool PcParseMaterials(const uint8 *pData, size_t lSize, SPcMaterials *pMaterials
                 ParseBinding(R, Binding, pMat);
         }
         pMaterials->lPresent++;
+    }
+    if (!RankMaterials(R, lInstanceTable, lNrInstances, pMaterials)) {
+        PcCopyError(pszError, lErrorSize, "out of memory");
+        PcFreeMaterials(pMaterials);
+        return false;
     }
     return true;
 }

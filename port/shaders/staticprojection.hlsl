@@ -32,6 +32,7 @@ struct MeshOutput
     float3 Root : TEXCOORD0;
     float3 Normal : TEXCOORD1;
     float Fog : TEXCOORD2;
+    nointerpolation float Slope : TEXCOORD3;
 };
 
 [[vk::binding(0, 1)]]
@@ -44,7 +45,7 @@ cbuffer MeshUniforms : register(b0, space1)
     row_major float4x4 ObjectToRoot;
     // x, y: the view's fog scale and offset (general.hlsl); z: 1 when the
     // normal is a float vector (a PC material's vertices), 0 when it is the
-    // per-pixel lighting's colour encoding.
+    // per-pixel lighting's colour encoding; w: 1 with a multisampled scene.
     float4 FogDepth;
 };
 
@@ -77,15 +78,19 @@ MeshOutput VSProject(MeshInput Input)
     float3 Normal = FogDepth.z > 0.5 ? Input.Color.xyz : Input.Color.xyz * 2.0 - 1.0;
     Output.Normal = mul(float4(Normal, 0.0), ObjectToRoot).xyz;
     Output.Fog = saturate(Output.Position.w * FogDepth.x + FogDepth.y);
+    Output.Slope = FogDepth.w;
     return Output;
 }
 
 // SceneDepth is reversed: nearer is larger. Only the surfaces the main pass
-// left in the depth buffer receive the shadow, as the PC's LessEqual pass.
+// left in the depth buffer receive the shadow, as the PC's LessEqual pass. A
+// multisampled depth is taken beside the pixel's centre, so a surface seen at
+// a slant may be behind it by its slope across the pixel.
 float4 PSProject(MeshOutput Input) : SV_Target0
 {
+    float Slope = (abs(ddx(Input.Position.z)) + abs(ddy(Input.Position.z))) * Input.Slope;
     float Scene = SceneDepth.Load(int3(int2(Input.Position.xy), 0)).r;
-    if (Input.Position.z < Scene * (1.0 - Light.w))
+    if (Input.Position.z + Slope < Scene * (1.0 - Light.w))
         discard;
     float4 Projected = mul(float4(Input.Root, 1.0), RootToTexture);
     if (Projected.w <= 0.0)

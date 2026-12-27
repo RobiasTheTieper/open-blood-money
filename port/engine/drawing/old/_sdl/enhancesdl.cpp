@@ -12,18 +12,26 @@ enum EEnhanceProgramSDL {
     ENHANCE_APPLY = 2,
     ENHANCE_FXAA = 3,
     ENHANCE_GAMMA = 4,
-    ENHANCE_PROGRAM_COUNT = 5
+    // Draws the frame's character calls again (RunCharacters).
+    ENHANCE_CHARACTERS = 5,
+    ENHANCE_PROGRAM_COUNT = 6
 };
 
 enum EEnhanceTextureSDL {
     ENHANCE_TEXTURE_AO = 0,
     ENHANCE_TEXTURE_AO_BLUR = 1,
     ENHANCE_TEXTURE_COLOR = 2,
-    ENHANCE_TEXTURE_COUNT = 3
+    // Above 0 where a character is the nearest surface, full size.
+    ENHANCE_TEXTURE_CHARACTERS = 3,
+    // With MSAA the mask is drawn here, sample by sample, and resolved.
+    ENHANCE_TEXTURE_CHARACTERS_MSAA = 4,
+    ENHANCE_TEXTURE_COUNT = 5
 };
 
 enum {
     ENHANCE_SAMPLERS = 2,
+    // PSApply reads the characters' mask as well.
+    ENHANCE_APPLY_SAMPLERS = 3,
     // Passes the draw list can hold per frame: two per view.
     ENHANCE_MAX_PASSES = 16,
     COLOR_WRITE_RGB = 0x7,
@@ -32,20 +40,24 @@ enum {
 
 // Camera units: Hitman is about 190 tall, so about a metre.
 static const float AO_RADIUS = 100.0f;
-// The power the occlusion is raised to at 100% in the launcher.
-static const float AO_STRENGTH_MAX = 4.0f;
+// The power the occlusion is raised to at AMBIENT_OCCLUSION_MAX: 1, the
+// occlusion as computed, at AMBIENT_OCCLUSION_ON.
+static const float AO_STRENGTH_MAX = 2.0f;
 // How sharply the blur and the upsample stop at a change in distance.
 static const float AO_BLUR_SHARPNESS = 64.0f;
 // The occlusion and the distance of its point (enhance.hlsl PSOcclusion).
 static const SDL_GPUTextureFormat AO_FORMAT = SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT;
+static const SDL_GPUTextureFormat CHARACTERS_FORMAT = SDL_GPU_TEXTUREFORMAT_R8_UNORM;
 
-static const char *const s_apszPrograms[ENHANCE_PROGRAM_COUNT] = { "enhanceao", "enhanceblur", "enhanceapply", "fxaa", "gamma" };
+static const char *const s_apszPrograms[ENHANCE_PROGRAM_COUNT] = { "enhanceao", "enhanceblur", "enhanceapply", "fxaa", "gamma", "enhancecharacters" };
 
 struct SEnhanceGpuSDL {
     SGpuSDL *pGpu;
     SDL_GPUShader *apVertex[ENHANCE_PROGRAM_COUNT];
     SDL_GPUShader *apFragment[ENHANCE_PROGRAM_COUNT];
     SDL_GPUGraphicsPipeline *apPipelines[ENHANCE_PROGRAM_COUNT];
+    // ENHANCE_CHARACTERS again, for the PC material's vertices.
+    SDL_GPUGraphicsPipeline *pPcCharacters;
     SDL_GPUTexture *apTextures[ENHANCE_TEXTURE_COUNT];
     SDL_GPUSampler *pSampler;
     SDL_GPUGraphicsPipeline *pPresent;
@@ -63,13 +75,21 @@ struct SEnhancePassSDL {
     uint32 lEnd;
 };
 
+// Matches cbuffer CharacterUniforms in enhance.hlsl.
+struct SEnhanceCharacterUniformsSDL {
+    float ObjectToClip[16];
+    // How much nearer and how much farther than the scene a character may be,
+    // as shares of the depth; the weight of its slope across the pixel; unused.
+    float Tolerance[4];
+};
+
 static SEnhanceGpuSDL s_Enhance;
 static SEnhancePassSDL s_aPasses[ENHANCE_MAX_PASSES];
 static uint32 s_lNrPasses;
 static uint32 s_lPassFrame;
 
 static SDL_GPUGraphicsPipeline *CreatePipeline(SDL_GPUDevice *pDevice, SDL_GPUShader *pVertex, SDL_GPUShader *pFragment,
-    SDL_GPUTextureFormat Format, bool bMultiply, uint8 lWriteMask)
+    SDL_GPUTextureFormat Format, bool bMultiply, uint8 lWriteMask, uint32 lVertexSize = 0, const SGpuSDL *pMsaa = 0)
 {
     SDL_GPUColorTargetDescription Target;
     SDL_zero(Target);
@@ -88,22 +108,39 @@ static SDL_GPUGraphicsPipeline *CreatePipeline(SDL_GPUDevice *pDevice, SDL_GPUSh
     SDL_zero(Info);
     Info.vertex_shader = pVertex;
     Info.fragment_shader = pFragment;
+    SDL_GPUVertexBufferDescription Buffer;
+    SDL_GPUVertexAttribute Attributes[DRAW_VERTEX_ATTRIBUTES];
+    if (lVertexSize) {
+        DrawVertexAttributes(Attributes);
+        GpuSetVertexInput(&Info, &Buffer, lVertexSize, Attributes, DRAW_VERTEX_ATTRIBUTES);
+    }
     Info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     Info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     Info.target_info.color_target_descriptions = &Target;
     Info.target_info.num_color_targets = 1;
+    if (pMsaa) {
+        Info.multisample_state.sample_count = pMsaa->Samples;
+        Info.target_info.has_depth_stencil_target = true;
+        Info.target_info.depth_stencil_format = pMsaa->DepthFormat;
+        Info.depth_stencil_state.enable_depth_test = true;
+        Info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
+    }
     return GpuCreateGraphicsPipeline(pDevice, &Info);
 }
 
 // lDivisor 2: half the target's size, rounded up (the occlusion).
-static SDL_GPUTexture *CreateTexture(SDL_GPUDevice *pDevice, SDL_GPUTextureFormat Format, uint32 lDivisor = 1)
+static SDL_GPUTexture *CreateTexture(
+    SDL_GPUDevice *pDevice, SDL_GPUTextureFormat Format, uint32 lDivisor = 1, SDL_GPUSampleCount Samples = SDL_GPU_SAMPLECOUNT_1)
 {
     SDL_GPUTextureCreateInfo Info;
     SDL_zero(Info);
     Info.type = SDL_GPU_TEXTURETYPE_2D;
     Info.format = Format;
-    Info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+    Info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+    if (Samples == SDL_GPU_SAMPLECOUNT_1)
+        Info.usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    Info.sample_count = Samples;
     Info.width = (GpuView().lWidth + lDivisor - 1) / lDivisor;
     Info.height = (GpuView().lHeight + lDivisor - 1) / lDivisor;
     Info.layer_count_or_depth = 1;
@@ -129,6 +166,8 @@ void EnhanceClose(SDL_GPUDevice *pDevice)
     }
     if (s_Enhance.pPresent)
         SDL_ReleaseGPUGraphicsPipeline(pDevice, s_Enhance.pPresent);
+    if (s_Enhance.pPcCharacters)
+        SDL_ReleaseGPUGraphicsPipeline(pDevice, s_Enhance.pPcCharacters);
     if (s_Enhance.pSampler)
         SDL_ReleaseGPUSampler(pDevice, s_Enhance.pSampler);
     SDL_zero(s_Enhance);
@@ -190,12 +229,20 @@ static bool EnhanceOpen(SGpuSDL *pGpu)
             uint8 lMask = bApply ? COLOR_WRITE_RGB : COLOR_WRITE_ALL;
             // The occlusion and its blur draw into the half-size occlusion texture.
             const bool bOcclusion = i == ENHANCE_OCCLUSION || i == ENHANCE_BLUR;
+            const bool bCharacters = i == ENHANCE_CHARACTERS;
+            const SGpuSDL *pMsaa = bCharacters && pGpu->pMsaaDepth ? pGpu : 0;
             s_Enhance.apPipelines[i] = CreatePipeline(pDevice, s_Enhance.apVertex[i], s_Enhance.apFragment[i],
-                bOcclusion ? AO_FORMAT : pGpu->ColorFormat, bApply, lMask);
+                bOcclusion ? AO_FORMAT : (bCharacters ? CHARACTERS_FORMAT : pGpu->ColorFormat), bApply, lMask,
+                bCharacters ? sizeof(SDrawVertexSDL) : 0, pMsaa);
             bReady = s_Enhance.apPipelines[i] != 0;
+            if (bReady && bCharacters) {
+                s_Enhance.pPcCharacters = CreatePipeline(pDevice, s_Enhance.apVertex[i], s_Enhance.apFragment[i], CHARACTERS_FORMAT, false, lMask,
+                    sizeof(SDrawPcMaterialVertexSDL), pMsaa);
+                bReady = s_Enhance.pPcCharacters != 0;
+            }
         }
     }
-    // The occlusion's two textures are made the first time it is drawn
+    // The occlusion's textures are made the first time it is drawn
     // (OcclusionTextures): with it off they would only take memory, which an
     // integrated graphics chip shares with the system.
     if (bReady) {
@@ -231,7 +278,13 @@ static bool OcclusionTextures()
         if (!s_Enhance.apTextures[i])
             return false;
     }
-    return true;
+    if (!s_Enhance.apTextures[ENHANCE_TEXTURE_CHARACTERS])
+        s_Enhance.apTextures[ENHANCE_TEXTURE_CHARACTERS] = CreateTexture(s_Enhance.pGpu->pDevice, CHARACTERS_FORMAT);
+    if (s_Enhance.pGpu->pMsaaDepth && !s_Enhance.apTextures[ENHANCE_TEXTURE_CHARACTERS_MSAA])
+        s_Enhance.apTextures[ENHANCE_TEXTURE_CHARACTERS_MSAA] =
+            CreateTexture(s_Enhance.pGpu->pDevice, CHARACTERS_FORMAT, 1, s_Enhance.pGpu->Samples);
+    return s_Enhance.apTextures[ENHANCE_TEXTURE_CHARACTERS] != 0 &&
+        (!s_Enhance.pGpu->pMsaaDepth || s_Enhance.apTextures[ENHANCE_TEXTURE_CHARACTERS_MSAA] != 0);
 }
 
 static void SetTarget(SEnhanceUniformsSDL *pUniforms)
@@ -283,15 +336,102 @@ static bool Draw(SDL_GPUCommandBuffer *pCommands, EEnhanceProgramSDL eProgram, S
     SDL_SetGPUScissor(pRenderPass, &Scissor);
     SDL_BindGPUGraphicsPipeline(pRenderPass, pPipeline ? pPipeline : s_Enhance.apPipelines[eProgram]);
     SDL_PushGPUFragmentUniformData(pCommands, 0, &pPass->Uniforms, sizeof(pPass->Uniforms));
-    SDL_GPUTextureSamplerBinding Samplers[ENHANCE_SAMPLERS];
+    SDL_GPUTextureSamplerBinding Samplers[ENHANCE_APPLY_SAMPLERS];
     Samplers[0].texture = pSource;
     Samplers[0].sampler = s_Enhance.pSampler;
     // Passes that read no depth still bind slot 1; a depth target that
     // cannot be sampled is replaced by the source.
     Samplers[1].texture = eProgram != ENHANCE_FXAA && eProgram != ENHANCE_GAMMA && s_Enhance.pGpu->bDepthSampler ? s_Enhance.pGpu->pDepthTarget : pSource;
     Samplers[1].sampler = s_Enhance.pSampler;
-    SDL_BindGPUFragmentSamplers(pRenderPass, 0, Samplers, ENHANCE_SAMPLERS);
+    Samplers[2].texture = s_Enhance.apTextures[ENHANCE_TEXTURE_CHARACTERS];
+    Samplers[2].sampler = s_Enhance.pSampler;
+    SDL_BindGPUFragmentSamplers(pRenderPass, 0, Samplers, eProgram == ENHANCE_APPLY ? ENHANCE_APPLY_SAMPLERS : ENHANCE_SAMPLERS);
     SDL_DrawGPUPrimitives(pRenderPass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pRenderPass);
+    return true;
+}
+
+// The frame's character calls drawn again into their mask, with the buffers
+// and the transform they were drawn with; the shader keeps the pixels where
+// they are the scene's nearest surface. The calls of another view (a mirror's,
+// a picture-in-picture's) are not, and leave nothing. With MSAA the depth the
+// shader reads is the nearest of a pixel's samples, and a character's edge may
+// miss the pixel's centre, so the depth test finds the samples it shows in.
+static bool RunCharacters(SDL_GPUCommandBuffer *pCommands, const SEnhancePassSDL *pPass)
+{
+    const SDrawListSDL *pList = pPass->pList;
+    SDL_GPUColorTargetInfo Color;
+    SDL_zero(Color);
+    Color.texture = s_Enhance.apTextures[ENHANCE_TEXTURE_CHARACTERS];
+    Color.load_op = SDL_GPU_LOADOP_CLEAR;
+    Color.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPUTexture *pMsaaDepth = s_Enhance.pGpu->pMsaaDepth;
+    SDL_GPUDepthStencilTargetInfo Depth;
+    SDL_zero(Depth);
+    if (pMsaaDepth) {
+        Color.resolve_texture = Color.texture;
+        Color.texture = s_Enhance.apTextures[ENHANCE_TEXTURE_CHARACTERS_MSAA];
+        Color.store_op = SDL_GPU_STOREOP_RESOLVE;
+        Depth.texture = pMsaaDepth;
+        Depth.load_op = SDL_GPU_LOADOP_LOAD;
+        Depth.store_op = SDL_GPU_STOREOP_STORE;
+        Depth.stencil_load_op = SDL_GPU_LOADOP_LOAD;
+        Depth.stencil_store_op = SDL_GPU_STOREOP_STORE;
+    }
+    SDL_GPURenderPass *pRenderPass = SDL_BeginGPURenderPass(pCommands, &Color, 1, pMsaaDepth ? &Depth : 0);
+    if (!pRenderPass)
+        return false;
+    SDL_SetGPUScissor(pRenderPass, &pPass->Scissor);
+    SDL_GPUGraphicsPipeline *pBound = 0;
+    SDL_GPUBuffer *pVertices = 0;
+    SDL_GPUBuffer *pIndices = 0;
+    uint32 lUniforms = 0xffffffff;
+    for (uint32 i = 0; i != pPass->lEnd; i++) {
+        const SDrawCallSDL *pCall = &pList->pCalls[i];
+        if (!pCall->bCharacter || !pCall->bIndexed || !pCall->lCount || !pCall->State.bDepthWrite || pCall->pTarget)
+            continue;
+        SDL_GPUGraphicsPipeline *pPipeline =
+            pCall->State.lVertexFormat == DRAW_VERTEX_PC_MATERIAL ? s_Enhance.pPcCharacters : s_Enhance.apPipelines[ENHANCE_CHARACTERS];
+        if (pPipeline != pBound) {
+            SDL_BindGPUGraphicsPipeline(pRenderPass, pPipeline);
+            SDL_GPUTextureSamplerBinding Sampler;
+            Sampler.texture = s_Enhance.pGpu->pDepthTarget;
+            Sampler.sampler = s_Enhance.pSampler;
+            SDL_BindGPUFragmentSamplers(pRenderPass, 0, &Sampler, 1);
+            pBound = pPipeline;
+            pVertices = 0;
+            pIndices = 0;
+        }
+        SDL_GPUBufferBinding Vertices = { pCall->pVertexBuffer ? pCall->pVertexBuffer : pList->pVertexBuffer, 0 };
+        if (Vertices.buffer != pVertices) {
+            SDL_BindGPUVertexBuffers(pRenderPass, 0, &Vertices, 1);
+            pVertices = Vertices.buffer;
+        }
+        SDL_GPUBufferBinding Indices = { pCall->pIndexBuffer ? pCall->pIndexBuffer : pList->pIndexBuffer, 0 };
+        if (Indices.buffer != pIndices) {
+            SDL_BindGPUIndexBuffer(pRenderPass, &Indices, pCall->bIndex16 ? SDL_GPU_INDEXELEMENTSIZE_16BIT : SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            pIndices = Indices.buffer;
+        }
+        if (pCall->lUniforms != lUniforms) {
+            SEnhanceCharacterUniformsSDL Uniforms;
+            SDL_memcpy(Uniforms.ObjectToClip, pList->pUniforms[pCall->lUniforms].ObjectToClip, sizeof(Uniforms.ObjectToClip));
+            SDL_zero(Uniforms.Tolerance);
+            Uniforms.Tolerance[0] = DRAW_DEPTH_TOLERANCE;
+            Uniforms.Tolerance[1] = DRAW_DEPTH_TOLERANCE;
+            if (pMsaaDepth) {
+                // The tolerance moves into the depth test, which then does the
+                // work of the farther limit.
+                for (uint32 lRow = 0; lRow != 4; lRow++)
+                    Uniforms.ObjectToClip[lRow * 4 + 2] *= 1.0f + DRAW_DEPTH_TOLERANCE;
+                Uniforms.Tolerance[0] = 2.0f * DRAW_DEPTH_TOLERANCE;
+                Uniforms.Tolerance[1] = 1.0f;
+                Uniforms.Tolerance[2] = 0.5f;
+            }
+            SDL_PushGPUVertexUniformData(pCommands, 0, &Uniforms, sizeof(Uniforms));
+            lUniforms = pCall->lUniforms;
+        }
+        SDL_DrawGPUIndexedPrimitives(pRenderPass, pCall->lCount, 1, pCall->lFirstIndex, static_cast<Sint32>(pCall->lFirstVertex), 0);
+    }
     SDL_EndGPURenderPass(pRenderPass);
     return true;
 }
@@ -310,7 +450,8 @@ static void RunOcclusion(void *pData, SDL_GPUCommandBuffer *pCommands)
     pPass->Uniforms.Blur[0] = 0.0f;
     pPass->Uniforms.Blur[1] = 1.0f;
     Draw(pCommands, ENHANCE_BLUR, pAo, pBlurred, pPass, true);
-    Draw(pCommands, ENHANCE_APPLY, pColor, pAo, pPass);
+    if (RunCharacters(pCommands, pPass))
+        Draw(pCommands, ENHANCE_APPLY, pColor, pAo, pPass);
 }
 
 static void Refilter(SDL_GPUCommandBuffer *pCommands, EEnhanceProgramSDL eProgram, const SEnhancePassSDL *pPass)
@@ -400,6 +541,8 @@ void EnhanceBeforePostFilter(SDrawListSDL *pList, const float *pCameraToClip, fl
     pUniforms->Fog[0] = fFogScale;
     pUniforms->Fog[1] = fFogAdd;
     pUniforms->Blur[2] = AO_BLUR_SHARPNESS;
+    pPass->pList = pList;
+    pPass->lEnd = pList->lNrCalls;
     DrawListAddPass(pList, RunOcclusion, pPass, pList->pGpu->pColorTarget, false);
 }
 

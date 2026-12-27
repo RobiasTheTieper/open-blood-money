@@ -206,7 +206,7 @@ enum {
 
 enum {
     AMBIENT_OCCLUSION_MAX = 100,
-    // The launcher's Ambient occlusion on: the strength it sets.
+    // The launcher's On: the occlusion as computed, which is mild.
     AMBIENT_OCCLUSION_ON = 50,
     // Horizontal field of view in degrees (16:9 baseline: 83 deg matches the
     // game's 67 deg 4:3 camera widened Hor+).

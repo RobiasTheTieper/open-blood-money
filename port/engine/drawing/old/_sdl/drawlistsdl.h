@@ -26,7 +26,7 @@ enum {
     DRAWLIST_MAX_PASSES = 64,
     DRAWLIST_GROWTH = 8,
     // Programs the draw list creates, by position in port/shaders/shaders.json.
-    DRAWLIST_MAX_SHADERS = 32
+    DRAWLIST_MAX_SHADERS = 40
 };
 
 // A scissor is left, top, right, bottom in screen pixels, then 1 when it must not
@@ -210,10 +210,10 @@ struct SDrawUniformsSDL {
     float UVOffset[4];
     float ClipPlane[4];
     // Per program: the PC material's (pcmaterial.hlsl) object-to-root matrix,
-    // eyes, wobble terms, alpha fade and technique with the texture scroll;
-    // rows 0 and 1 are also general.hlsl's angle-blend fade and the PC
-    // water's eye and light (water.hlsl VSWaterPc).
-    float Material[11][4];
+    // eyes, wobble terms, alpha fade, technique with the texture scroll and
+    // reflection colour; rows 0 and 1 are also general.hlsl's angle-blend
+    // fade and the PC water's eye and light (water.hlsl VSWaterPc).
+    float Material[12][4];
     // surface.hlsl only: vertex uniform block 1 (block 0 ends before it).
     float ObjectToWorld[16];
 };
@@ -246,6 +246,10 @@ struct SDrawPassSDL {
     bool bSkipCalls;
     // Keep depth across callbacks unless they explicitly only use colour.
     bool bReadsDepth;
+    // Its callback only fills textures of its own, from the frame's meshes: it
+    // runs before the first draw and does not interrupt the picture
+    // (DrawListRunFirst).
+    bool bFirst;
 };
 
 struct SDrawCallSDL {
@@ -263,6 +267,10 @@ struct SDrawCallSDL {
     bool bIndexed;
     bool bIndex16;
     bool bClearTarget;
+    // A character's (DrawListMarkCharacter).
+    bool bCharacter;
+    // Goes behind the character shadows' stage (DrawListPlaceShadows).
+    bool bAfterShadows;
     uint32 lFirstVertex;
     uint32 lFirstIndex;
     uint32 lCount;
@@ -375,6 +383,23 @@ void DrawListAddTargetPass(SDrawListSDL *pList, SDL_GPUTexture *pColorTarget, bo
 // callbacks do not run, and the calls of a pass that drew into a target of
 // its own are left out, as that target is released with its owner.
 void DrawListCancelPasses(SDrawListSDL *pList, void *pData);
+// The pass the last DrawListAddPass made runs before the frame's first draw
+// (SDrawPassSDL::bFirst).
+void DrawListRunFirst(SDrawListSDL *pList);
+// Adds a call that draws call lCall's mesh again; 0 when the calls are full.
+SDrawCallSDL *DrawListCopyCall(SDrawListSDL *pList, uint32 lCall);
+// Moves lCount calls from lFrom on ahead of call lTo, which is before them.
+void DrawListMoveCalls(SDrawListSDL *pList, uint32 lFrom, uint32 lCount, uint32 lTo);
+// The PC's order of the character shadows. The calls from lStage up to
+// lStageEnd (the lamps, the shadows, the occlusion) move ahead of the blended
+// geometry, which begins at lBlended; those from lLate up to lStage (blob
+// shadows, mods' props) that write depth or only darken stay ahead of them, and
+// the marks on characters (bAfterShadows) follow. Returns the first call after
+// the stage and those.
+uint32 DrawListPlaceShadows(SDrawListSDL *pList, uint32 lBlended, uint32 lLate, uint32 lStage, uint32 lStageEnd);
+// Marks the calls from lFirstCall on as a character's: its body, or an item
+// attached to it. The ambient occlusion leaves them as they are.
+void DrawListMarkCharacter(SDrawListSDL *pList, uint32 lFirstCall);
 // Reorders the calls from lFirst: those before lSplit that write the frame's
 // depth (up to the first pass among them, as what follows a pass may read
 // what it made) come first, in their order, then the calls from lSplit to the

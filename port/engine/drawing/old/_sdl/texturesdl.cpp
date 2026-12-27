@@ -114,10 +114,12 @@ static uint8 *DecodeRaw(const ZTextureSDL *pTexture, STextureImageSDL *pImage, u
 
 // Most of the disc's textures have a single level, which shimmers when drawn
 // small at a high render scale. Normal maps keep theirs: the dot3 pass reads
-// them as (nx, ny, nz, w). Any thread.
-static uint8 *AddMips(uint8 *pPixels, STextureImageSDL *pImage, bool bNormalMap)
+// them as (nx, ny, nz, w). So do the PC version's textures: it ships the
+// levels it draws with, and the few with one (palm leaves, reeds, wire
+// fences) stay sharp at any distance. Any thread.
+static uint8 *AddMips(const ZTextureSDL *pTexture, uint8 *pPixels, STextureImageSDL *pImage, bool bNormalMap)
 {
-    if (Settings().bMipmaps && !bNormalMap)
+    if (Settings().bMipmaps && !bNormalMap && !TextureIsPc(pTexture->m_pRecord))
         pPixels = TextureGenerateMips(pPixels, pImage);
     return pPixels;
 }
@@ -128,7 +130,7 @@ static uint8 *DecodeLevels(const ZTextureSDL *pTexture, STextureImageSDL *pImage
 {
     bool bNormalMap = false;
     uint8 *pPixels = DecodeRaw(pTexture, pImage, lFirstLevel, &bNormalMap);
-    return pPixels ? AddMips(pPixels, pImage, bNormalMap) : 0;
+    return pPixels ? AddMips(pTexture, pPixels, pImage, bNormalMap) : 0;
 }
 
 static uint8 *DecodeImage(const ZTextureSDL *pTexture, STextureImageSDL *pImage)
@@ -147,7 +149,7 @@ static uint8 *DecodeImage(const ZTextureSDL *pTexture, STextureImageSDL *pImage)
         *pImage = Replacement;
         return pReplacement;
     }
-    return AddMips(pPixels, pImage, bNormalMap);
+    return AddMips(pTexture, pPixels, pImage, bNormalMap);
 }
 
 uint8 *TextureDecodeImage(ZTextureBase *pTexture, STextureImageSDL *pImage)
@@ -226,9 +228,6 @@ static bool DxtWanted(SDL_GPUDevice *pDevice, const ZTextureSDL *pTexture, SText
 {
     static const bool s_bDecode = SDL_getenv("OPENBLOOD_TEXTURE_DECODE") != 0;
     if (s_bDecode || !TextureDxtBlocks(pTexture->m_pRecord, pTexture->m_pBuffer, pBlocks))
-        return false;
-    // A chain of one level the port would extend with generated mips.
-    if (pBlocks->lLevels == 1 && Settings().bMipmaps && (pBlocks->lWidth > 1 || pBlocks->lHeight > 1))
         return false;
     return TextureCodecSupported(pDevice, pBlocks->bDxt3 ? TEXTURE_CODEC_BC2 : TEXTURE_CODEC_BC1);
 }

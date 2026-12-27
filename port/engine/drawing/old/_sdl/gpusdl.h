@@ -41,6 +41,10 @@ void GpuUpdateUiScale();
 // screen edges). Desktop uses 720 logical lines over GpuDesktopUiScale; phones
 // and tablets follow the display density. False without a window size.
 bool GpuHudArea(float *pfLeft, float *pfWidth, float *pfPixelsW, float *pfPixelsH);
+// The render target's pixels per pixel of the window: the render scale, whatever
+// the HUD's. What the PC sizes in its own pixels (the blurs, the grain) is
+// drawn this many times larger.
+float GpuPixelsPerWindowPixel();
 // Logical screen pixels, offset by (fOriginX, fOriginY), to clip space over the
 // whole target.
 void GpuScreenToClip(float *pScreenToClip, float fOriginX, float fOriginY);

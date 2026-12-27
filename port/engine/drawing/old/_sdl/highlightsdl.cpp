@@ -503,6 +503,7 @@ static void RunHighlight(void *pData, SDL_GPUCommandBuffer *pCommands)
         SDL_memcpy(Uniforms.Color, pHighlight->Color, sizeof(Uniforms.Color));
         Uniforms.Params[0] = pHighlight->bThroughWalls ? 1.0f : 0.0f;
         Uniforms.Params[1] = DRAW_DEPTH_TOLERANCE;
+        Uniforms.Params[2] = pList->pGpu->pMsaaDepth ? 1.0f : 0.0f;
         SDL_PushGPUFragmentUniformData(pCommands, 0, &Uniforms, sizeof(Uniforms));
         SDL_DrawGPUIndexedPrimitives(pRenderPass, pMesh->lCount, 1, pMesh->lFirstIndex, static_cast<Sint32>(pMesh->lFirstVertex), 0);
     }
@@ -524,6 +525,7 @@ static void RunHighlight(void *pData, SDL_GPUCommandBuffer *pCommands)
         SDL_zero(Uniforms);
         Uniforms.Params[0] = 2.0f;
         Uniforms.Params[1] = DRAW_DEPTH_TOLERANCE;
+        Uniforms.Params[2] = pList->pGpu->pMsaaDepth ? 1.0f : 0.0f;
         SDL_PushGPUFragmentUniformData(pCommands, 0, &Uniforms, sizeof(Uniforms));
         SDL_DrawGPUIndexedPrimitives(pRenderPass, pMesh->lCount, 1, pMesh->lFirstIndex, static_cast<Sint32>(pMesh->lFirstVertex), 0);
     }

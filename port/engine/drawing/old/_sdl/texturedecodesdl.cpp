@@ -303,6 +303,11 @@ uint32 TextureDecodedSize(const STextureRecordPS2 *pRecord, uint32 lFirstLevel)
     return lSize;
 }
 
+bool TextureIsPc(const STextureRecordPS2 *pRecord)
+{
+    return (pRecord->lFormat & 0xffff0000) == PCTEXTURE_RECORD_FORMAT;
+}
+
 bool TextureMagnifiesLinear(const STextureRecordPS2 *pRecord)
 {
     return TextureMagLinear(pRecord);

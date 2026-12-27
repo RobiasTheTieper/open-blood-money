@@ -1,4 +1,5 @@
 #include "engine/drawing/old/_sdl/lightssdl.h"
+#include "engine/drawing/old/_sdl/characterlightssdl.h"
 #include "engine/drawing/old/_sdl/meshsdl.h"
 #include "engine/drawing/old/_sdl/ptrtablesdl.h"
 #include "engine/drawing/old/_sdl/rendermathsdl.h"
@@ -9,6 +10,7 @@
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/enginedata/listuser.h"
 #include "engine/geomsbase/zenvironment.h"
+#include "engine/geomsbase/zlight.h"
 #include "engine/geomsbase/zroom.h"
 #include "engine/mods/_sdl/modworld.h"
 #include "engine/zstdlib/zbasegeom.h"
@@ -18,10 +20,16 @@
 enum {
     LIGHTS_CACHE_INITIAL = 1024,
     LIGHT_CONTROL_SKIP = 0x2c00,
-    LIGHT_COLOR_MASK = 0xffffff
+    // The PC lets a hidden light shine (PC 0x47ffa7).
+    LIGHT_CONTROL_SKIP_PC = BASEGEOM_NoDraw | BASEGEOM_Inactive,
+    LIGHT_COLOR_MASK = 0xffffff,
+    // SPrimLight::lLightControl: the PC streams the light as ambient.
+    PRIMLIGHT_PC_AMBIENT = 0x4
 };
 
 static const float LIGHT_BYTE_MAX = 255.0f;
+// A light's colour bytes in the vertex colours' units, where 128 is 1.
+static const float LIGHT_COLOR_UNIT = 128.0f / 255.0f;
 static const float LIGHT_AXIS_BIAS = 127.5f;
 static const float LIGHT_AXIS_SCALE = 1.0f / 128.0f;
 static const float LIGHT_FALLOFF_SCALE = 1.0f / 255.0f;
@@ -177,6 +185,7 @@ static void ReadLight(SLightSDL *pOut, const SPrimLight *pLight, const ZMatrix *
 {
     SDL_zerop(pOut);
     pOut->lType = pLight->lLightType;
+    pOut->bAmbient = LightsPcEnvironment() && (pLight->lLightControl & PRIMLIGHT_PC_AMBIENT);
     v3copy(pOut->vPosition, pLightToRoot->p0);
     v3copy(pOut->vAxis, pLightToRoot->m0[0]);
     v3copy(pOut->vSide, pLightToRoot->m0[2]);
@@ -218,8 +227,23 @@ static void ReadLight(SLightSDL *pOut, const SPrimLight *pLight, const ZMatrix *
     }
 }
 
+bool LightsMasterListed(ZBaseGeom *pLight, ZBaseGeom *const *ppLights, uint32 lNrLights)
+{
+    const REF rMaster = static_cast<ZLIGHT *>(pLight->GetGeom())->GetMasterLight();
+    ZGEOM *pMaster = rMaster ? ZGEOM::RefToPtr(rMaster) : 0;
+    if (!pMaster)
+        return false;
+    const ZBaseGeom *pMasterBase = pMaster->BaseGeom();
+    for (uint32 i = 0; i != lNrLights; i++) {
+        if (ppLights[i] == pMasterBase)
+            return true;
+    }
+    return false;
+}
+
 void LightsGather(ZOldDrawBase *pDraw, ZGeomDrawEntry *pGeomDraw, SLightSetSDL *pSet)
 {
+    const bool bPc = LightsPcEnvironment();
     uint32 lVersion = pSet->lVersion;
     SDL_zerop(pSet);
     pSet->lVersion = lVersion + 1;
@@ -232,17 +256,21 @@ void LightsGather(ZOldDrawBase *pDraw, ZGeomDrawEntry *pGeomDraw, SLightSetSDL *
         uint32 lListId = pOwner ? pOwner->m_pBaseGeom->m_uListID : pBaseGeom->m_uListID;
         pLights = reinterpret_cast<ZBaseGeom **>(pListUser->UnfoldList(&lNrLights, lListId));
     }
-    for (uint32 b = 0; b != lNrLights && pSet->lNrLights != LIGHTS_MAX; b++) {
+    LightsEnvironment(pGeomDraw, pSet);
+    // On the PC the environment is one of the twelve.
+    const uint32 lMax = bPc && pSet->bEnvironment ? LIGHTS_MAX - 1 : LIGHTS_MAX;
+    for (uint32 b = 0; b != lNrLights && pSet->lNrLights != lMax; b++) {
         ZBaseGeom *pLightBase = pLights[b];
-        if ((pLightBase->m_lControl & LIGHT_CONTROL_SKIP) || !pLightBase->m_lDrawId)
+        if ((pLightBase->m_lControl & (bPc ? LIGHT_CONTROL_SKIP_PC : LIGHT_CONTROL_SKIP)) || !pLightBase->m_lDrawId)
             continue;
         const SPrimLight *pLight = static_cast<const SPrimLight *>(ResolvePrim(pLightBase->GetPrimHandle()));
-        if (!pLight || (LightsPcEnvironment() ? (pLight->fMultiplier == 0.0f) : (pLight->fMultiplier <= 0.0f)) || !(pLight->lDiffuseColor & LIGHT_COLOR_MASK))
+        if (!pLight || (bPc ? (pLight->fMultiplier == 0.0f) : (pLight->fMultiplier <= 0.0f)) || !(pLight->lDiffuseColor & LIGHT_COLOR_MASK))
+            continue;
+        if (bPc && LightsMasterListed(pLightBase, pLights, lNrLights))
             continue;
         ZLightDrawEntry *pLightDraw = static_cast<ZLightDrawEntry *>(pDraw->GetDrawEntry(pLightBase->m_lDrawId));
         ReadLight(&pSet->Lights[pSet->lNrLights++], pLight, &pLightDraw->m_RootMatrix);
     }
-    LightsEnvironment(pGeomDraw, pSet);
 }
 
 // The rooms of a standalone level have no lights of their own for what moves
@@ -276,6 +304,7 @@ void LightsEnvironment(ZGeomDrawEntry *pGeomDraw, SLightSetSDL *pSet)
         return;
     pSet->bEnvironment = true;
     pSet->bDirectional = pEnvLight->bIsDirectional;
+    pSet->bEnvAmbient = LightsPcEnvironment() && (pEnvLight->lLightControl & PRIMLIGHT_PC_AMBIENT);
     if (pRoomLight) {
         ZMatrix Light;
         pRoomLight->GetRootTM(Light.m0[0], Light.p0);
@@ -284,9 +313,11 @@ void LightsEnvironment(ZGeomDrawEntry *pGeomDraw, SLightSetSDL *pSet)
         v3copy(pSet->vEnvDirection, pEnvironment->m_RootMatrix.m0[0]);
     }
     const bool bPcSun = pSet->bDirectional && LightsPcEnvironment();
+    // The record holds half the colour's bytes; on the PC 255 is 1.
+    const float fScale = pEnvLight->fMultiplier * (LightsPcEnvironment() ? 2.0f * LIGHT_COLOR_UNIT : 1.0f);
     for (uint32 c = 0; c != 3; c++) {
-        pSet->vEnvDirectionColor[c] = pEnvLight->vDirectionColor[c] * pEnvLight->fMultiplier;
-        pSet->vEnvAmbientColor[c] = pEnvLight->vAmbientColor[c] * pEnvLight->fMultiplier;
+        pSet->vEnvDirectionColor[c] = pEnvLight->vDirectionColor[c] * fScale;
+        pSet->vEnvAmbientColor[c] = pEnvLight->vAmbientColor[c] * fScale;
         // Every user of the set blends a directional environment from the
         // back colour to the direction colour, ambient + (direct - ambient)
         // N.L, as the PS2's lighting programs do. The PC adds the whole
@@ -298,7 +329,17 @@ void LightsEnvironment(ZGeomDrawEntry *pGeomDraw, SLightSetSDL *pSet)
     }
 }
 
-bool LightsBoneSet(ZGeomDrawEntry *pGeomDraw, SLightSetSDL *pSet)
+ZGeomDrawEntry *LightsBoneOwner(ZGeomDrawEntry *pGeomDraw)
+{
+    // As the bone draw's owned strips: an owner's bone lights, else the
+    // geom's own when it has bones (rigid parts).
+    ZGeomDrawEntry *pLightOwner = pGeomDraw->Owner();
+    if (!pLightOwner || !pLightOwner->Bones())
+        pLightOwner = pGeomDraw;
+    return pLightOwner->Bones() && pLightOwner->m_lNumAllocatedBones && pLightOwner->m_pBoneData ? pLightOwner : 0;
+}
+
+bool LightsBoneSet(ZOldDrawBase *pDraw, ZGeomDrawEntry *pGeomDraw, bool bLamps, SLightSetSDL *pSet)
 {
     // OPENBLOOD_PC_RIGID_STATIC_LIGHTS=1 keeps the static streams for rigid
     // meshes, for comparisons.
@@ -309,16 +350,11 @@ bool LightsBoneSet(ZGeomDrawEntry *pGeomDraw, SLightSetSDL *pSet)
     }
     if (s_iStatic || !PcDataActive())
         return false;
-    // As the bone draw's owned strips: an owner's bone lights, else the
-    // geom's own when it has bones (rigid parts).
-    ZGeomDrawEntry *pLightOwner = pGeomDraw->Owner();
-    if (!pLightOwner || !pLightOwner->Bones())
-        pLightOwner = pGeomDraw;
-    if (!pLightOwner->Bones() || !pLightOwner->m_lNumAllocatedBones || !pLightOwner->m_pBoneData)
+    ZGeomDrawEntry *pLightOwner = LightsBoneOwner(pGeomDraw);
+    if (!pLightOwner || pLightOwner->DirectLights()->aLights[0].lUpdateMarker == BONE_LIGHTS_NEED_UPDATE)
         return false;
-    const SLightInfo *pLights = pLightOwner->DirectLights();
-    if (pLights->aLights[0].lUpdateMarker == BONE_LIGHTS_NEED_UPDATE)
-        return false;
+    float fTotal;
+    const SLightInfo *pLights = CharacterLights(pDraw, pLightOwner, bLamps, &fTotal);
     SDL_zerop(pSet);
     for (uint32 k = 0; k != BONE_DIRECT_LIGHT_COUNT; k++) {
         const SBoneDirectionalLight &Light = pLights->aLights[k];
@@ -373,10 +409,9 @@ static void StaticSquare(SStaticLightSDL *pOut, const SLightSDL *pLight, const Z
     PackedAxis(pOut->vAxis, pLight->vAxis, pObjectToRoot);
     PackedAxis(pOut->vSide, pLight->vSide, pObjectToRoot);
     SquareFrustum(pOut, pLight);
-    const int32 lMin = LightsPcEnvironment() ? -255 : 0;
     for (uint32 c = 0; c != 3; c++) {
         int32 lValue = static_cast<int32>(pLight->vColor[c] * pLight->fMultiplier);
-        pOut->vColor[c] = static_cast<float>(lValue < lMin ? lMin : (lValue > 255 ? 255 : lValue));
+        pOut->vColor[c] = static_cast<float>(lValue < 0 ? 0 : (lValue > 255 ? 255 : lValue));
     }
 }
 
@@ -386,18 +421,38 @@ static void StaticCone(SStaticLightSDL *pOut, const SLightSDL *pLight, const ZMa
     int8 lFallOff = static_cast<int8>(pLight->lTransferColorAndFallOff >> 24);
     pOut->fCosFallOff = (static_cast<float>(lFallOff) + LIGHT_AXIS_BIAS) * LIGHT_FALLOFF_SCALE;
     pOut->fConeScale = pLight->fConeScale;
-    const int32 lMin = LightsPcEnvironment() ? -255 : 0;
     for (uint32 c = 0; c != 3; c++) {
         int32 lHalf = static_cast<int32>((pLight->lTransferColorAndFallOff >> (c * 8)) & 0xff);
         int32 lValue = static_cast<int32>(static_cast<float>(lHalf) * pLight->fMultiplier);
-        pOut->vColor[c] = static_cast<float>(lValue < lMin ? lMin : (lValue > 255 ? 255 : lValue));
+        pOut->vColor[c] = static_cast<float>(lValue < 0 ? 0 : (lValue > 255 ? 255 : lValue));
     }
+}
+
+// The PC's own light (0x47ff10): the record's colour, axes and cone as they
+// are, where the PS2 sends its vector unit bytes. A negative multiplier (M09's
+// Spot_Shadow) takes light away.
+static void StaticPc(SStaticLightSDL *pOut, const SLightSDL *pLight, const ZMatrix *pObjectToRoot)
+{
+    for (uint32 c = 0; c != 3; c++)
+        pOut->vColor[c] = pLight->vDiffuse[c] * LIGHT_COLOR_UNIT * pLight->fMultiplier;
+    if (pLight->lType == LIGHT_POINT)
+        return;
+    vmtmul(pOut->vAxis, pLight->vAxis, pObjectToRoot->m0[0]);
+    RenderNormalize3(pOut->vAxis);
+    pOut->fCosFallOff = pLight->fCosFallOff;
+    pOut->fConeScale = pLight->fConeScale;
+    if (pLight->lType != LIGHT_SQUARE)
+        return;
+    vmtmul(pOut->vSide, pLight->vSide, pObjectToRoot->m0[0]);
+    RenderNormalize3(pOut->vSide);
+    SquareFrustum(pOut, pLight);
 }
 
 void LightsStaticSetup(const SLightSetSDL *pSet, const ZMatrix *pObjectToRoot, SStaticLightingSDL *pOut)
 {
     SDL_zerop(pOut);
     pOut->bDirectional = pSet->bDirectional;
+    pOut->bEnvAmbient = pSet->bEnvAmbient;
     vmtmul(pOut->vEnvDirection, pSet->vEnvDirection, pObjectToRoot->m0[0]);
     v3copy(pOut->vEnvDirectionColor, pSet->vEnvDirectionColor);
     v3copy(pOut->vEnvAmbientColor, pSet->vEnvAmbientColor);
@@ -416,10 +471,13 @@ void LightsStaticSetup(const SLightSetSDL *pSet, const ZMatrix *pObjectToRoot, S
             continue;
         SStaticLightSDL *pStatic = &pOut->Lights[pOut->lNrLights++];
         pStatic->lType = pLight->lType;
+        pStatic->bAmbient = pLight->bAmbient;
         ToObjectPoint(pStatic->vPosition, pLight->vPosition, pObjectToRoot);
         pStatic->fRangeOffset = pLight->fRangeOffset;
         pStatic->fRangeScale = pLight->fRangeScale;
-        if (pLight->lType == LIGHT_CONE) {
+        if (LightsPcEnvironment()) {
+            StaticPc(pStatic, pLight, pObjectToRoot);
+        } else if (pLight->lType == LIGHT_CONE) {
             StaticCone(pStatic, pLight, pObjectToRoot);
         } else if (pLight->lType == LIGHT_SQUARE) {
             StaticSquare(pStatic, pLight, pObjectToRoot);
@@ -456,12 +514,22 @@ static float LightFactor(const SStaticLightSDL *pLight, const float *pPosition, 
             return 0.0f;
         float fSide = SDL_fabsf(RenderDot3(pLight->vSide, pToLight) / fDepth) / pLight->fTanSide;
         float fUp = SDL_fabsf(RenderDot3(pLight->vUp, pToLight) / fDepth) / pLight->fTanUp;
-        fFactor *= Smoothstep(Clamp01((1.0f - fSide) * pLight->fHotScale)) * Smoothstep(Clamp01((1.0f - fUp) * pLight->fHotScale));
+        fSide = Clamp01((1.0f - fSide) * pLight->fHotScale);
+        fUp = Clamp01((1.0f - fUp) * pLight->fHotScale);
+        // The PC rounds off the product of the two edges (0x47fdbd), so the
+        // beam's corners are darker than the PS2's.
+        fFactor *= LightsPcEnvironment() ? Smoothstep(fSide * fUp) : Smoothstep(fSide) * Smoothstep(fUp);
     }
     return fFactor;
 }
 
-void LightsStaticVertex(const SStaticLightingSDL *pLighting, const float *pPosition, const float *pNormal, uint8 *pColor)
+uint8 LightsStreamByte(float fLight, uint8 lPcColor, bool bMerged)
+{
+    const float fByte = fLight * static_cast<float>(lPcColor) * (1.0f / 256.0f);
+    return bMerged ? static_cast<uint8>(SDL_clamp(fByte, 0.0f, 255.0f)) : RenderColorByte(fByte);
+}
+
+void LightsStaticVertexColor(const SStaticLightingSDL *pLighting, const float *pPosition, const float *pNormal, float *pColor)
 {
     float fFacing = RenderDot3(pLighting->vEnvDirection, pNormal);
     float Color[3];
@@ -473,7 +541,7 @@ void LightsStaticVertex(const SStaticLightingSDL *pLighting, const float *pPosit
         else
             Color[c] = (fDirect + fAmbient) * 0.5f + (fAmbient - fDirect) * 0.5f * fFacing;
     }
-    if (!pLighting->bDirectional && LightsPcEnvironment()) {
+    if (!pLighting->bDirectional && !pLighting->bEnvAmbient && LightsPcEnvironment()) {
         // The PC streams a hemisphere environment (light type 3) as a light
         // along V = normalize(N + (-A - N) s), s = max(N.-A, 0), whose colour
         // it weights by V.N (FUN_0047ef40, the type-3 case at PC 0x47f69b: the colour stream
@@ -509,6 +577,14 @@ void LightsStaticVertex(const SStaticLightingSDL *pLighting, const float *pPosit
         for (uint32 c = 0; c != 3; c++)
             Color[c] += pLight->vColor[c] * fFactor;
     }
+    for (uint32 c = 0; c != 3; c++)
+        pColor[c] = Color[c];
+}
+
+void LightsStaticVertex(const SStaticLightingSDL *pLighting, const float *pPosition, const float *pNormal, uint8 *pColor)
+{
+    float Color[3];
+    LightsStaticVertexColor(pLighting, pPosition, pNormal, Color);
     for (uint32 c = 0; c != 3; c++) {
         float fValue = Color[c] < LIGHT_BYTE_MAX ? Color[c] : LIGHT_BYTE_MAX;
         pColor[c] = static_cast<uint8>(fValue > 0.0f ? static_cast<int32>(fValue) : 0);
@@ -529,7 +605,15 @@ void LightsStaticVertexSplit(const SStaticLightingSDL *pLighting, const float *p
     float Sun[3];
     for (uint32 c = 0; c != 3; c++)
         pDirection[c] = 0.0f;
-    if (pLighting->bDirectional) {
+    if (pLighting->bEnvAmbient) {
+        for (uint32 c = 0; c != 3; c++) {
+            float fDirect = pLighting->vEnvDirectionColor[c];
+            float fAmbient = pLighting->vEnvAmbientColor[c];
+            pAmbient[c] = pLighting->bDirectional ? fAmbient + (fDirect - fAmbient) * fSun
+                                                  : (fDirect + fAmbient) * 0.5f + (fAmbient - fDirect) * 0.5f * fFacing;
+            pColor[c] = 0.0f;
+        }
+    } else if (pLighting->bDirectional) {
         // A directional environment is the ambient plus a sun from
         // -vEnvDirection: the sun is a light, so the bump shades it. The
         // split keeps the lit strips' sum so that converted surfaces match
@@ -585,38 +669,32 @@ void LightsStaticVertexSplit(const SStaticLightingSDL *pLighting, const float *p
         float fFactor = LightFactor(pLight, pPosition, pNormal, ToLight);
         if (!(fFactor > 0.0f))
             continue;
-        float fWeight = PcLuminance(pLight->vColor) * fFactor;
-        if (fWeight < 0.0f) {
-            // PC dark light (negative multiplier, e.g. M09 Spot_Shadow):
-            // subtracts light without pulling the dominant light direction.
-            for (uint32 c = 0; c != 3; c++) {
-                float fDelta = pLight->vColor[c] * fFactor;
-                pColor[c] += fDelta;
-                if (pColor[c] < 0.0f) {
-                    pAmbient[c] += pColor[c];
-                    pColor[c] = 0.0f;
-                }
-            }
+        if (pLight->bAmbient) {
+            for (uint32 c = 0; c != 3; c++)
+                pAmbient[c] += pLight->vColor[c] * fFactor;
             continue;
         }
+        float fWeight = PcLuminance(pLight->vColor) * fFactor;
         for (uint32 c = 0; c != 3; c++) {
             pColor[c] += pLight->vColor[c] * fFactor;
             pDirection[c] += ToLight[c] * fWeight;
         }
     }
     float fLength = SDL_sqrtf(RenderDot3(pDirection, pDirection));
+    // No light: a zero direction, as the PC writes. The colour is 0 here, but
+    // not between this vertex and a lit one, where both are blended.
     if (!(fLength > 0.0f)) {
-        // No light: the PC writes a zero direction; the normal keeps N.L
-        // defined and the colour is 0 anyway.
-        v3copy(pDirection, pNormal);
-        RenderNormalize3(pDirection);
+        for (uint32 c = 0; c != 3; c++)
+            pDirection[c] = 0.0f;
         return;
     }
     for (uint32 c = 0; c != 3; c++)
         pDirection[c] /= fLength;
     float fNormalLength = SDL_sqrtf(RenderDot3(pNormal, pNormal));
     float fCos = fNormalLength > 0.0f ? RenderDot3(pNormal, pDirection) / fNormalLength : 1.0f;
-    float fScale = fCos > 0.0f ? 1.0f / fCos : 0.0f;
+    // A light that takes light away can turn the direction behind the surface:
+    // the PC divides by that cosine too, and the byte's 0 catches the rest.
+    float fScale = fCos > 0.0f || (fCos < 0.0f && LightsPcEnvironment()) ? 1.0f / fCos : 0.0f;
     if (fScale > LIGHT_SPLIT_MAX_SCALE)
         fScale = LIGHT_SPLIT_MAX_SCALE;
     for (uint32 c = 0; c != 3; c++)

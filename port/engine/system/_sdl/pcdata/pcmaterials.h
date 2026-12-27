@@ -92,7 +92,8 @@ struct SPcMaterial {
     uint8 lClass;                   // EPcMaterialClass
     uint8 lObjectType;              // OTYP: 8 mesh, 2 sprites (the PRIMTYPE of what uses it)
     uint8 lSubType;                 // STYP: 0 standard, 1 tweened, 2 rigid, 3 weighted (sprites: SPRITETYPE)
-    uint32 lFlags;                  // instance word 3; not interpreted
+    uint8 lPriority;                // instance word 3: the layer it is drawn in (high nibble) and the blend's place there (mat.md "Draw priority")
+    uint16 lRank;                   // its place among the scene's materials, by priority, class and variant: what the PC sorts its draws by
     uint32 lMaterialDescription;    // instance word 6 (+0x18): collision/footstep surface material id (PC 0x4bba00)
     char szName[PCMATERIAL_NAME];   // INST NAME, e.g. "All_Level/GasFlask_Al_01" (truncated)
 

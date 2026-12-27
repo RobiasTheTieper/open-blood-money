@@ -533,6 +533,7 @@ void DrawListAddPass(SDrawListSDL *pList, void (*pRun)(void *pData, SDL_GPUComma
     pPass->bClearDepth = false;
     pPass->bSkipCalls = false;
     pPass->bReadsDepth = bReadsDepth;
+    pPass->bFirst = false;
     SDrawCallSDL *pCall = &pList->pCalls[pList->lNrCalls++];
     SDL_zerop(pCall);
     pCall->pPass = pPass;
@@ -548,6 +549,89 @@ void DrawListAddTargetPass(SDrawListSDL *pList, SDL_GPUTexture *pColorTarget, bo
     pList->aPasses[lPass].bClearDepth = bClearDepth;
 }
 
+void DrawListMarkCharacter(SDrawListSDL *pList, uint32 lFirstCall)
+{
+    for (uint32 i = lFirstCall; i < pList->lNrCalls; i++)
+        pList->pCalls[i].bCharacter = true;
+}
+
+void DrawListRunFirst(SDrawListSDL *pList)
+{
+    if (pList->lNrCalls && pList->pCalls[pList->lNrCalls - 1].pPass)
+        pList->pCalls[pList->lNrCalls - 1].pPass->bFirst = true;
+}
+
+SDrawCallSDL *DrawListCopyCall(SDrawListSDL *pList, uint32 lCall)
+{
+    if (lCall >= pList->lNrCalls)
+        return 0;
+    if (pList->lNrCalls == DRAWLIST_MAX_CALLS) {
+        pList->bOverflow = true;
+        return 0;
+    }
+    SDrawCallSDL *pCall = &pList->pCalls[pList->lNrCalls++];
+    *pCall = pList->pCalls[lCall];
+    pCall->bCharacter = false;
+    pCall->bAfterShadows = false;
+    return pCall;
+}
+
+// Room for lCount calls on their way to a new order; 0 without memory.
+static SDrawCallSDL *CallScratch(uint32 lCount)
+{
+    static SDrawCallSDL *s_pScratch;
+    static uint32 s_lScratch;
+    if (lCount > s_lScratch) {
+        SDrawCallSDL *pScratch = static_cast<SDrawCallSDL *>(SDL_realloc(s_pScratch, lCount * sizeof(SDrawCallSDL)));
+        if (!pScratch)
+            return 0;
+        s_pScratch = pScratch;
+        s_lScratch = lCount;
+    }
+    return s_pScratch;
+}
+
+void DrawListMoveCalls(SDrawListSDL *pList, uint32 lFrom, uint32 lCount, uint32 lTo)
+{
+    SDrawCallSDL *pScratch = !lCount || lTo >= lFrom ? 0 : CallScratch(lCount);
+    if (!pScratch)
+        return;
+    SDL_memcpy(pScratch, &pList->pCalls[lFrom], lCount * sizeof(SDrawCallSDL));
+    SDL_memmove(&pList->pCalls[lTo + lCount], &pList->pCalls[lTo], (lFrom - lTo) * sizeof(SDrawCallSDL));
+    SDL_memcpy(&pList->pCalls[lTo], pScratch, lCount * sizeof(SDrawCallSDL));
+}
+
+uint32 DrawListPlaceShadows(SDrawListSDL *pList, uint32 lBlended, uint32 lLate, uint32 lStage, uint32 lStageEnd)
+{
+    uint32 lTo = SDL_min(lBlended, lLate);
+    for (uint32 i = lLate; i != lStage; i++) {
+        const SDrawStateSDL &State = pList->pCalls[i].State;
+        if (State.bDepthWrite || DrawStateOnlyDarkens(&State))
+            DrawListMoveCalls(pList, i, 1, lTo++);
+    }
+    DrawListMoveCalls(pList, lStage, lStageEnd - lStage, lTo);
+    uint32 lMarks = 0;
+    for (uint32 i = 0; i != lTo; i++)
+        lMarks += pList->pCalls[i].bAfterShadows;
+    const uint32 lAfter = lTo + lStageEnd - lStage;
+    SDrawCallSDL *pScratch = lMarks ? CallScratch(lMarks) : 0;
+    if (!pScratch)
+        return lAfter;
+    uint32 lKept = 0;
+    lMarks = 0;
+    for (uint32 i = 0; i != lAfter; i++) {
+        const SDrawCallSDL &Call = pList->pCalls[i];
+        if (Call.bAfterShadows)
+            pScratch[lMarks++] = Call;
+        else if (i == lKept)
+            lKept++;
+        else
+            pList->pCalls[lKept++] = Call;
+    }
+    SDL_memcpy(&pList->pCalls[lKept], pScratch, lMarks * sizeof(SDrawCallSDL));
+    return lAfter;
+}
+
 static bool WritesFrameDepth(const SDrawCallSDL *pCall)
 {
     return !pCall->pPass && pCall->State.bDepthWrite && pCall->State.lDepthTest != DRAW_DEPTH_ALWAYS && pCall->pTarget == 0;
@@ -561,30 +645,24 @@ void DrawListHoistDepthWriters(SDrawListSDL *pList, uint32 lFirst, uint32 lSplit
     uint32 lLimit = lFirst;
     while (lLimit != lSplit && !pList->pCalls[lLimit].pPass)
         lLimit++;
-    static SDrawCallSDL *s_pScratch;
-    static uint32 s_lScratch;
     const uint32 lCount = lEnd - lFirst;
-    if (lCount > s_lScratch) {
-        SDrawCallSDL *pScratch = static_cast<SDrawCallSDL *>(SDL_realloc(s_pScratch, lCount * sizeof(SDrawCallSDL)));
-        if (!pScratch)
-            return;
-        s_pScratch = pScratch;
-        s_lScratch = lCount;
-    }
+    SDrawCallSDL *pScratch = CallScratch(lCount);
+    if (!pScratch)
+        return;
     uint32 n = 0;
     for (uint32 i = lFirst; i != lLimit; i++) {
         if (WritesFrameDepth(&pList->pCalls[i]))
-            s_pScratch[n++] = pList->pCalls[i];
+            pScratch[n++] = pList->pCalls[i];
     }
     for (uint32 i = lSplit; i != lEnd; i++)
-        s_pScratch[n++] = pList->pCalls[i];
+        pScratch[n++] = pList->pCalls[i];
     for (uint32 i = lFirst; i != lLimit; i++) {
         if (!WritesFrameDepth(&pList->pCalls[i]))
-            s_pScratch[n++] = pList->pCalls[i];
+            pScratch[n++] = pList->pCalls[i];
     }
     for (uint32 i = lLimit; i != lSplit; i++)
-        s_pScratch[n++] = pList->pCalls[i];
-    SDL_memcpy(&pList->pCalls[lFirst], s_pScratch, lCount * sizeof(SDrawCallSDL));
+        pScratch[n++] = pList->pCalls[i];
+    SDL_memcpy(&pList->pCalls[lFirst], pScratch, lCount * sizeof(SDrawCallSDL));
 }
 
 void DrawListCancelPasses(SDrawListSDL *pList, void *pData)
@@ -1545,9 +1623,18 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
         --lLastBatch;
     while (lLastBatch && !pList->pCalls[lLastBatch - 1].pPass && !pList->pCalls[lLastBatch - 1].pTarget && !pList->pCalls[lLastBatch - 1].bClearTarget)
         --lLastBatch;
+    for (uint32 i = 0; i != pList->lNrPasses; i++) {
+        if (!pList->aPasses[i].bFirst || !pList->aPasses[i].pRun)
+            continue;
+        const uint64 lRunStart = SDL_GetPerformanceCounter();
+        pList->aPasses[i].pRun(pList->aPasses[i].pData, pCommands);
+        g_DebugPresent.lPassRuns += SDL_GetPerformanceCounter() - lRunStart;
+    }
     bool bSkipping = false;
     for (uint32 i = 0; i != pList->lNrCalls; i++) {
         const SDrawCallSDL *pCall = &pList->pCalls[i];
+        if (pCall->pPass && pCall->pPass->bFirst)
+            continue;
         const bool bTile = i < Tile.lEnd;
         if (bTile && Tile.Skip(i))
             continue;

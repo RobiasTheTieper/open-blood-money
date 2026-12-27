@@ -33,6 +33,8 @@ public:
     float m_RootToClip[16];
     int32 m_lScissor[4];
     float m_fDrawDistanceScale;
+    // The camera's own far distance, 0 without perspective.
+    float m_fFar;
     // The sky pack's depth numerator (SkyPackDepth in zoldviewsdl.cpp), 0
     // for a camera without perspective.
     float m_fSkyDepth;
@@ -43,6 +45,13 @@ public:
     // frame it was taken in (ZOldViewSDL::Draw, DrawPostFilter).
     uint32 m_lBlendedFirstCall;
     uint32 m_lBlendedFrame;
+    // Whether that geometry has begun this frame.
+    bool BlendedBegun() const;
+    // The same for what the PC draws last (PCLAYER_BLENDED on), after the
+    // refracting glass and the water.
+    uint32 m_lBlendedLastCall;
+    uint32 m_lBlendedLastFrame;
+    bool BlendedLastBegun() const;
 };
 
 // The PS2's "plane align" (draw mode 0x10000000): VColClip's InitPODRegs
@@ -86,10 +95,21 @@ public:
     virtual ZTextureViewEntry *TextureCreate(ZTextureBase *pTexture);
 
     SDrawListSDL *DrawList() const;
+    ZOldDrawBase *DrawBase() const { return m_pDrawBase; }
     uint32 DrawEntry(const ZSortEntry *pEntry, uint32 lNrLeft, ZCameraViewEntrySDL *pCamera);
     void SetCameraScissor(ZCameraViewEntrySDL *pCamera);
     void CameraViewport(const ZCameraViewEntrySDL *pCamera, uint32 *pOut) const;
     void DrawPostFilter(ZCameraViewEntrySDL *pCamera);
+    // Whether a geom's draw goes into the view's own picture (not a mirror's,
+    // another camera's or the first-person view's), drawn by the PC's
+    // lighting rules: opaque geometry, shadows, blended geometry.
+    bool MainPicture(ZGeomViewEntry *pGeomViewEntry) const;
+    // Whether the frame's lamps are drawn in that picture as well: characters
+    // are lit without them there first (CharacterLights).
+    bool LampPicture(ZGeomViewEntry *pGeomViewEntry);
+    // The calls from lFirstCall on drew the geom: the shadows it receives this
+    // frame are drawn on them again (ShadowMapRecordReceiver).
+    void RecordReceiver(ZGeomViewEntry *pGeomViewEntry, const ZMatrix *pObjectToRoot, uint32 lFirstCall);
     void FillCameraViewBorder(ZCameraViewEntrySDL *pCamera);
     void DrawSprites(const ZSortEntry *pEntry);
     void DrawStrips(const ZSortEntry *pEntry);

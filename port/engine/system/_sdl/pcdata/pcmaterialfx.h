@@ -133,8 +133,32 @@ struct SPcMaterialExtension {
     // 16..19 slot 6 (illum/translucency/refractMask/mirrorMask),
     // 20..23 slot 7 (parallax/mirrorColor), 24..27 normal detail.
     uint32 lTexAddress;
+    uint32 lDrawOrder;                      // SPcDrawOrder::lOrder
 };
 
-typedef char check_pcmaterialextension_size[(sizeof(SPcMaterialExtension) == 0x140) ? 1 : -1];
+typedef char check_pcmaterialextension_size[(sizeof(SPcMaterialExtension) == 0x144) ? 1 : -1];
+
+// The material's place in the PC's draw order (mat.md "Draw priority"), which
+// the view sorts by (PcDrawOrder in pcmaterialsdl.h). A record with the terms
+// above holds it in them; the others have this where the terms would start. A
+// scatter header has the word alone, without its last byte, in its padding from
+// 0x9d.
+struct SPcDrawOrder {
+    uint32 lMagic;                          // PCORDER_MAGIC
+    uint32 lOrder;                          // priority | rank << PCORDER_RANK_SHIFT | PCORDER_PRESENT | PCORDER_MERGED
+};
+
+enum {
+    PCORDER_MAGIC = 0x44524f50,             // "PORD"
+    PCORDER_SCATTER_OFFSET = 0x9d,          // SScatterHeader::lPad
+    PCORDER_PRIORITY_MASK = 0xff,
+    PCORDER_RANK_SHIFT = 8,
+    PCORDER_RANK_MASK = 0x7ff,              // PCMATERIAL_MAX ids
+    PCORDER_PRESENT = 0x800000,
+    // Not part of the order: a mesh the PC merges with others into one vertex
+    // buffer, whose light bytes it cuts off instead of rounding them
+    // (LightsStreamByte, lightssdl.h).
+    PCORDER_MERGED = 0x1000000
+};
 
 #endif

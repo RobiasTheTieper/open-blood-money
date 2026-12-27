@@ -121,7 +121,7 @@ void Set(uint32 lMaterial, uint32 lTexture, uint32 lTexturePriority, uint32 lUse
 | 24–27 | sub list | the mirror id list, with 0xf the main list |
 | 28–30 | camera priority | the camera view entry's `m_lPriority` |
 
-The list is drawn in ascending key order, so camera priority decides first, then the sub list, the user priority and the texture priority. Sky prims (pack type 4) on the main list store sub list 0, which sorts them ahead of everything else under the same camera priority, and `SubListId()` still reads that as 0xf. The texture priorities are:
+The list is drawn in ascending key order, so camera priority decides first, then the sub list, the user priority and the texture priority. Sky prims (pack type 4) on the main list store sub list 0, which sorts them ahead of everything else under the same camera priority, and `SubListId()` still reads that as 0xf. The texture priorities are, on the PS2 (with PC data the port sorts by the PC's order instead, [PC rendering: Draw order](../development/port/pc-rendering.md#draw-order)):
 
 | Priority | Prims |
 |---|---|

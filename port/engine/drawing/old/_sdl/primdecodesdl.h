@@ -15,7 +15,18 @@ enum EPrimDecodeFlags {
     PRIMDECODE_KEYS = 0x40,
     PRIMDECODE_VARIANT = 0x80,
     PRIMDECODE_UVS = 0x100,
-    PRIMDECODE_HIDDEN = 0x200
+    PRIMDECODE_HIDDEN = 0x200,
+    PRIMDECODE_PC_COLORS = 0x400,
+    PRIMDECODE_SOURCE_ALPHA = 0x800
+};
+
+// Bits a converted PC record sets on lColors (PC-data mode, pcprims.cpp): the
+// stream holds the PC's own colour bytes, 255 for 1.0, which aPcColor keeps and
+// aColor halves into the PS2's units. With the second the alpha blends the
+// surface, and aColor has a quarter of it, as the disc's records do.
+enum EPrimColorBits {
+    PRIMCOLORS_PC_BIT = 0x40000000,
+    PRIMCOLORS_SOURCE_ALPHA_BIT = 0x20000000
 };
 
 struct SPrimDecodeVertex {
@@ -23,6 +34,7 @@ struct SPrimDecodeVertex {
     float vNormal[3];
     float vUV[2];
     uint8 aColor[4];
+    uint8 aPcColor[4];                      // with PRIMDECODE_PC_COLORS; white without a colour stream
     uint8 aBoneIndex[4];
     uint8 aBoneWeight[4];
     float vTangent[3];

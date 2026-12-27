@@ -27,7 +27,12 @@ public:
     using ZOldDrawBase::CreateDefaultBones;
     virtual void CreateDefaultBones(ZGeomDrawEntry *pGeomDrawEntry, bool bFirstTime, uint32 lFirstBoneNum);
     virtual void DrawShadow(const ZBaseGeom *pLight, const ZBaseGeom *pCaster, const ZBaseGeom **pReceivers, uint32 lNrReceivers);
-    void QueueShadow(const ZBaseGeom *pLight, const ZBaseGeom *pCaster, float fAlpha);
+    void ChooseShadowPairs();
+    // The frame's pairs whose shadows pGeom receives, a bit for each
+    // (ShadowMapRecordReceiver); 0 when shadows fall on what is behind.
+    uint32 ReceivedPairs(const ZBaseGeom *pGeom) const;
+    void QueueShadow(const ZBaseGeom *pLight, const ZBaseGeom *pCaster, float fAlpha, uint32 lReceivers = 0);
+    virtual bool ValidateCaster(const ZBaseGeom *pCaster) const;
 
     void UpdateBoneModifiersIK(ZGeomDrawEntry *pRenderEntryBones);
     void UpdateBoneModifiersIKH0(ZGeomDrawEntry *pRenderEntryBones);

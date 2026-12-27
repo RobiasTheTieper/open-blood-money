@@ -888,32 +888,57 @@ void ZOldViewBase::CalcCameraExit(float *pFarCorners, SRenderExit *pExit, const 
     }
 }
 
+// Port copy of ZOldViewBase::GetEnterEntry (src/engine/drawing/old/zoldviewbase.cpp, 0x0027ba64).
+void ZOldViewBase::GetEnterEntry(ZSortEntry *pEnterEntry, ZPrimInstViewEntry *pPrimInstViewEntry, uint8 lSubListId) const
+{
+    if (!pPrimInstViewEntry->IsActive()) {
+        ZDebugBreak();
+    }
+    uint32 lSubListIdMask = 1 << lSubListId;
+    ZPrimDrawEntry *pPrimDrawEntry = pPrimInstViewEntry->DrawEntry()->m_pPrimDrawEntry;
+    const SPrims *pPrim = pPrimDrawEntry->m_pPrim;
+    pEnterEntry->m_pPrimInstViewEntry = pPrimInstViewEntry;
+    uint32 lTextureId = 0;
+    if (pPrimDrawEntry->m_pTextureDrawEntry) {
+        lTextureId = pPrimDrawEntry->m_pTextureDrawEntry->m_pTexture->GetTextureId();
+    }
+    // Port: the PC sorts by its material's rank, the sky with the rest. The
+    // marks the game makes in play have none, and go over the level's own.
+    uint32 lPriority, lRank;
+    const bool bRanked = PcDrawOrder(pPrim, &lPriority, &lRank);
+    if (bRanked)
+        lTextureId = lRank;
+    else if (PcDataActive() && pPrim->lType == PRIMTYPE_STRIPS)
+        lTextureId = ZSortEntry::TEXTURE_MASK;
+    pPrimInstViewEntry->m_lActiveIdLists |= lSubListIdMask;
+    if (pPrim->lPackType == PRIMPACK_SKY_BACKGROUND && lSubListId == ZSortEntry::SUBLIST_NONE && !bRanked) {
+        lSubListId = 0;
+    }
+    pEnterEntry->Set(pPrim->lType, lTextureId & ZSortEntry::TEXTURE_MASK, CalcTexturePrioity(pPrim, pPrimInstViewEntry), pPrimInstViewEntry->m_lSortPriority, lSubListId, pPrimInstViewEntry->GetCameraPriority());
+}
+
 // Port copy of ZOldViewBase::CalcTexturePrioity (src/engine/drawing/old/zoldviewbase.cpp, 0x00281bb8).
-// Port: in PC-data mode with pc_shading a dot3 record can carry a blended
-// (TRANS) Standard material (pcprims.cpp, MakeDrawSetup). It sorts with the
-// alpha-blended strips (19), after the characters (9 to 14), as the PC draws
-// its Blend layer after the opaque one; at the dot3 records' 4 such a window
-// wrote its depth before the people behind it were drawn and hid them (M03's
-// glass entrance doors; pc-data.md "Blended windows").
-// Port: in PC-data mode the sky's blended layers that write depth come after
-// the ones that do not, as the scenery's do (5 before 19 below), and the
-// additive ones after both. In one priority the order was the texture ids',
-// and M05's hills (LosAngelesView_01c, TRANS: depth written over the whole
-// card) came before the clouds (M05_Clouds_01, TRANS_ON_OPAQUE: depth tested),
-// which they cut along the cards' straight edges (pc-rendering.md "Sky layers").
+// Port: what carries a PC material goes into the layers of the PC's draw order
+// (pc-rendering.md "Draw order").
 uint32 ZOldViewBase::CalcTexturePrioity(const SPrims *pPrim, ZPrimInstViewEntry *pPrimInstViewEntry) const
 {
     uint32 lTexturePriority;
+    // Port: the PC's order.
+    if (PcDataActive()) {
+        uint32 lPriority, lRank;
+        if (pPrim->lType == PRIMTYPE_WATER_PATCH)
+            return PCLAYER_WATER;
+        if (PcDrawOrder(pPrim, &lPriority, &lRank))
+            return PcDrawLayer(pPrim, lPriority);
+    }
     if (pPrim->lPackType == PRIMPACK_SKY_BACKGROUND) {
         lTexturePriority = 0;
         if (pPrim->lType == PRIMTYPE_STRIPS) {
             uint32 lDrawMode = static_cast<const SPrimDrawSetup *>(pPrim)->lDrawMode;
             if (lDrawMode & 0x8400201) {
                 lTexturePriority = 1;
-                if (PcDataActive() && !(lDrawMode & (PRIMDRAWMODE_NO_ZWRITE | PRIMDRAWMODE_FORCE_NO_ZWRITE)))
-                    lTexturePriority = 2;
             } else if (lDrawMode & PRIMDRAWMODE_ADDITIVE) {
-                lTexturePriority = PcDataActive() ? 3 : 2;
+                lTexturePriority = 2;
             }
         }
     } else {
@@ -921,14 +946,9 @@ uint32 ZOldViewBase::CalcTexturePrioity(const SPrims *pPrim, ZPrimInstViewEntry 
         case PRIMTYPE_SHADOW_MESH:
             lTexturePriority = 6;
             break;
-        case PRIMTYPE_STRIPS_DOT3: {
+        case PRIMTYPE_STRIPS_DOT3:
             lTexturePriority = 4;
-            // Port: a blended PC material sorts with the blended strips.
-            const SPcMaterialExtension *pExt = PcMaterialExtension(pPrim);
-            if (pExt && (pExt->lFlags & PCMATFX_BLEND))
-                lTexturePriority = 19;
             break;
-        }
         case PRIMTYPE_STRIPS: {
             uint32 lDrawMode = static_cast<const SPrimDrawSetup *>(pPrim)->lDrawMode;
             if (lDrawMode & PRIMDRAWMODE_SUBTRACTIVE) {

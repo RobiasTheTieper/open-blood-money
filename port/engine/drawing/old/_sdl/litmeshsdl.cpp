@@ -1,8 +1,10 @@
 #include "engine/drawing/old/_sdl/litmeshsdl.h"
 #include "engine/drawing/old/_sdl/lightssdl.h"
 #include "engine/drawing/old/_sdl/meshsdl.h"
+#include "engine/drawing/old/_sdl/pcmaterialsdl.h"
 #include "engine/drawing/old/_sdl/primdecodesdl.h"
 #include "engine/drawing/old/_sdl/ptrtablesdl.h"
+#include "engine/drawing/old/_sdl/rendermathsdl.h"
 #include "engine/drawing/old/_sdl/rendersdl.h"
 #include "engine/drawing/_ps2/zprimcontrolps2.h"
 #include "engine/drawing/old/zolddrawbase.h"
@@ -29,11 +31,14 @@ struct SLitPrimSDL {
     uint32 lRevision;
     SPrimDecodeVertex *pVertices;
     uint32 lNrVertices;
+    uint8 lColors;                          // EMeshColorsSDL
 };
 
 struct SLitInstanceSDL {
     const ZPrimInstDrawEntry *pInstance;
     const SPrims *pPrim;
+    // Per vertex: the light, or with PC colours the PC's light stream, which
+    // has the vertex colour in it.
     uint8 *pLight;
     uint32 lNrVertices;
     SMeshBufferSDL vertices;
@@ -95,6 +100,7 @@ static bool DecodeLitPrim(SLitPrimSDL *pLitPrim)
     SPrimDecodeMesh Decoded;
     if (!PrimDecodeStripsAlloc(pStrips, &Sizes, &Decoded))
         return false;
+    pLitPrim->lColors = MeshColorsOf(&Decoded.pSubMeshes[0]);
     SDL_free(Decoded.pSubMeshes);
     SDL_free(Decoded.pIndices);
     pLitPrim->pVertices = Decoded.pVertices;
@@ -182,12 +188,21 @@ void LitMeshUpdate(const ZPrimInstDrawEntry *pInstance, const SPrims *pPrim, con
         return;
     SStaticLightingSDL Lighting;
     LightsStaticSetup(pSet, &pGeomDraw->m_RootMatrix, &Lighting);
+    const bool bMerged = PcMergedMesh(pPrim);
     for (uint32 v = 0; v != pLit->lNrVertices; v++) {
         const SPrimDecodeVertex *pVertex = &pLitPrim->pVertices[v];
         float Normal[3];
         for (uint32 c = 0; c != 3; c++)
             Normal[c] = pVertex->vNormal[c] * LITMESH_NORMAL_TO_VU;
-        LightsStaticVertex(&Lighting, pVertex->vPosition, Normal, &pLit->pLight[v * 4]);
+        if (pLitPrim->lColors == MESH_COLORS_PS2) {
+            LightsStaticVertex(&Lighting, pVertex->vPosition, Normal, &pLit->pLight[v * 4]);
+            continue;
+        }
+        float Light[3];
+        RenderNormalize3(Normal);
+        LightsStaticVertexColor(&Lighting, pVertex->vPosition, Normal, Light);
+        for (uint32 c = 0; c != 3; c++)
+            pLit->pLight[v * 4 + c] = LightsStreamByte(Light[c], pVertex->aPcColor[c], bMerged);
     }
     pLit->bDirty = true;
 }
@@ -243,9 +258,11 @@ const SMeshBufferSDL *LitMeshVertexBuffer(SDrawListSDL *pList, const ZPrimInstDr
         pOut->Position[3] = 1.0f;
         pOut->UV[0] = pIn->vUV[0];
         pOut->UV[1] = pIn->vUV[1];
-        for (uint32 c = 0; c != 3; c++)
-            pOut->Color[c] = LitChannel(pLit->pLight[v * 4 + c], pIn->aColor[c]);
-        pOut->Color[3] = pIn->aColor[3];
+        for (uint32 c = 0; c != 3; c++) {
+            const uint8 lLight = pLit->pLight[v * 4 + c];
+            pOut->Color[c] = pLitPrim->lColors == MESH_COLORS_PS2 ? LitChannel(lLight, pIn->aColor[c]) : lLight;
+        }
+        pOut->Color[3] = pLitPrim->lColors == MESH_COLORS_PC_SOURCE_ALPHA ? pIn->aPcColor[3] : pIn->aColor[3];
     }
     const uint32 lBytes = pLit->lNrVertices * sizeof(SDrawVertexSDL);
     pLit->bDirty = !s_litVertices.upload(pList, pLit->vertices, pVertices, lBytes, bDrawnThisFrame);

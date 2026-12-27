@@ -53,6 +53,7 @@ struct SCameraSaveSDL {
     float RootToScreen[16];
     float RootToClip[16];
     float fDrawDistanceScale;
+    float fFar;
     float fSkyDepth;
     float fFogScale;
     float fFogAdd;
@@ -68,6 +69,7 @@ static void CameraSave(SCameraSaveSDL *pSave, const ZCameraViewEntrySDL *pCamera
     SDL_memcpy(pSave->RootToScreen, pCamera->m_RootToScreen, sizeof(pSave->RootToScreen));
     SDL_memcpy(pSave->RootToClip, pCamera->m_RootToClip, sizeof(pSave->RootToClip));
     pSave->fDrawDistanceScale = pCamera->m_fDrawDistanceScale;
+    pSave->fFar = pCamera->m_fFar;
     pSave->fSkyDepth = pCamera->m_fSkyDepth;
     pSave->fFogScale = pCamera->m_fFogScale;
     pSave->fFogAdd = pCamera->m_fFogAdd;
@@ -83,6 +85,7 @@ static void CameraRestore(ZCameraViewEntrySDL *pCamera, const SCameraSaveSDL *pS
     SDL_memcpy(pCamera->m_RootToScreen, pSave->RootToScreen, sizeof(pSave->RootToScreen));
     SDL_memcpy(pCamera->m_RootToClip, pSave->RootToClip, sizeof(pSave->RootToClip));
     pCamera->m_fDrawDistanceScale = pSave->fDrawDistanceScale;
+    pCamera->m_fFar = pSave->fFar;
     pCamera->m_fSkyDepth = pSave->fSkyDepth;
     pCamera->m_fFogScale = pSave->fFogScale;
     pCamera->m_fFogAdd = pSave->fFogAdd;

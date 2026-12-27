@@ -43,7 +43,8 @@ cbuffer HighlightUniforms : register(b0, space3)
     // The character's highlight colour.
     float4 Color;
     // Mask: x 1 to show the character through walls, 2 for 47 (who clears
-    // the mask where he is in front); y the depth tolerance.
+    // the mask where he is in front); y the depth tolerance; z 1 with a
+    // multisampled scene.
     // Apply and tint: x how far the scene darkens, y the vignette, z the pulse
     // (0 to 1), w how strongly filled characters show (0 to 1).
     float4 Params;
@@ -60,11 +61,14 @@ MeshOutput VSMesh(MeshInput Input)
     return Output;
 }
 
-// Source is the scene's depth here (reversed: nearer is larger, 0 is empty).
+// Source is the scene's depth here (reversed: nearer is larger, 0 is empty). A
+// multisampled depth is taken beside the pixel's centre, so a surface seen at
+// a slant may be behind it by its slope across the pixel.
 float4 PSMask(MeshOutput Input) : SV_Target0
 {
+    float Slope = (abs(ddx(Input.Position.z)) + abs(ddy(Input.Position.z))) * Params.z;
     float Scene = Source.Load(int3(int2(Input.Position.xy), 0)).r;
-    bool Visible = Input.Position.z >= Scene * (1.0 - Params.y);
+    bool Visible = Input.Position.z + Slope >= Scene * (1.0 - Params.y);
     if (Params.x > 1.5) {
         // 47: the pipeline writes zero where he is the nearest surface.
         if (!Visible)

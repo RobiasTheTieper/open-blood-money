@@ -70,6 +70,8 @@ struct STextureBlocks {
 };
 
 bool TextureDxtBlocks(const STextureRecordPS2 *pRecord, const char *pBuffer, STextureBlocks *pOut);
+// Whether the texture comes from the PC version's data (PcConvertTextures).
+bool TextureIsPc(const STextureRecordPS2 *pRecord);
 // Whether the texture's filters ask for linear magnification (the decoded
 // image's bLinear).
 bool TextureMagnifiesLinear(const STextureRecordPS2 *pRecord);

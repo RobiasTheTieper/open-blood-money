@@ -21,7 +21,7 @@ The third table ends the file. A class or instance record is 0x30 bytes:
 |---|---|
 | 0x00 | offset of a type name: "Standard", "StaticShadow", "Old", "Sprites", "WaterSurface", "ScatterMaterial" |
 | 0x04 | instance: class index (into the class table) |
-| 0x0c | instance: flags (0, 0x10, 0x16, 0x29, 0x2f, 0x34, 0x36, 0x40, 0x6c, 0x77, ...); not interpreted |
+| 0x0c | instance: draw priority (0, 0x10, 0x16, 0x29, 0x2f, 0x34, 0x36, 0x40, 0x6c, 0x77, ...; [below](#draw-priority)) |
 | 0x10 | instance: object type, the OTYP code: 8 mesh (`PRIMTYPE_OBJECT`), 2 sprites (`PRIMTYPE_SPRITES_ARRAY`) |
 | 0x14 | instance: sub type, the STYP code: 0 standard, 1 tweened, 2 rigid, 3 weighted; for sprites the `SPRITETYPE` (1 array, 3 box, 4 box scale, 5 UV, 6 raw, 7 particle) |
 | 0x18 | Surface material description for footsteps and collision. Zero selects description 1. |
@@ -56,6 +56,26 @@ A class (`CLAS`) holds its `NAME` ("Glow", "Standard", "SkinCloth", "Glass", "Mi
 `BMOD` values: `TRANS`, `TRANS_ON_OPAQUE`, `ADD`, `ADD_ON_OPAQUE`, `ADD_BEFORE_TRANS`, `TRANSADD_ON_OPAQUE`, `SHADOW`, `STATICSHADOW`.
 
 Texture ids are the PC `.TEX` ids (the slot in its 2,048-entry table; tex.md "PC version"). The converted TEX keeps them, so the prim converter writes them into `lTextureId` unchanged.
+
+## Draw priority
+
+The byte at 0x0c of an instance says when the PC draws the material, whatever its distance from the camera. The low nibble follows the blend mode, the high nibble the kind of thing:
+
+| Low nibble | Blend mode | High nibble | What it is |
+|---:|---|---:|---|
+| 0 | opaque | 0 | opaque surfaces |
+| 1 | `TRANS_ON_OPAQUE`, `TRANSADD_ON_OPAQUE` | 1, 2 | sky and backdrops |
+| 3 | `ADD_ON_OPAQUE` | 3 | scenery (decals, cut-outs, shadows) |
+| 4 | `SHADOW`, `STATICSHADOW` | 4 | characters; 0x46 is hair |
+| 6 | alpha-tested | 5, 6 | blended surfaces |
+| 7 | sprites | 7 | sprites (0x77) |
+| 9 | `ADD_BEFORE_TRANS` | | |
+| 0xc | `TRANS` | | |
+| 0xf | `ADD` | | |
+
+Three ranges matter to a frame's passes (0x494277, 0x476b70): up to 0x0f, 0x10 to 0x5f, and 0x60 up. What is below 0x60 is drawn before the shadows, the rest after them ([PC rendering: Draw order](../../development/port/pc-rendering.md#draw-order)).
+
+When a scene is loaded, the PC sorts its materials once (0x494277, comparison 0x490e40) by this priority, then by class index, then by the number of the class's variant, and the material's place in that list is its rank. Each frame's draws are sorted by the rank (0x4b1800). A variant is one compiled version of the class's effects. The materials are gone through from id 1 to the first unused id, and each takes the first variant already made that has its object and sub type and holds all its enabled `BOOL` values and its `BlendEnabled`, or makes the next one. Materials of one variant have equal keys, and the C library's `qsort` (Visual C++ 7.1, not stable) decides their order. The port's `RankMaterials` (`pcmaterials.cpp`) repeats all of it, `qsort` included, and the converter stores priority and rank in one word of each record (`SPcDrawOrder`, `pcmaterialfx.h`), with a bit for meshes the PC merges ([Light bytes](../../development/port/pc-rendering.md#light-bytes)).
 
 ## Layers and techniques
 

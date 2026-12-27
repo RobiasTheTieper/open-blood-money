@@ -592,6 +592,21 @@
      ZBonesDecal *m_pBonesFirst; // 0x000
      ZBonesDecal *m_pBonesLast; // 0x004
      ZBonesDecal *m_BoneDecalsLookup[256]; // 0x008
+--- a/engine/drawing/shadowlist.cpp
++++ b/engine/drawing/shadowlist.cpp
+@@ -199,8 +199,10 @@
+     return PlaneBoxOverlap(normal, d, pSize) != 0;
+ }
+ 
+-static const uint32 SHADOW_LIST_RECEIVERS_OFFSET = 0x1000;
+-static const uint32 SHADOW_LIST_CASTERS_OFFSET = 0x1200;
++// Room for 64-bit pointers: twice the list, and twice each 0x80-entry array,
++// which overlapped at the PS2's offsets.
++static const uint32 SHADOW_LIST_RECEIVERS_OFFSET = 0x2000;
++static const uint32 SHADOW_LIST_CASTERS_OFFSET = 0x2400;
+ 
+ // 0x00138a38: ZShadowListBuild::Init (44 bytes)
+ void ZShadowListBuild::Init(void *pxCompiled, int lBufferSize) {
 --- a/engine/drawing/watermanager.cpp
 +++ b/engine/drawing/watermanager.cpp
 @@ -172,23 +172,6 @@
@@ -706,7 +721,7 @@
  
  // 0x00139dac: ZPrimControlBase::FreePrimData (88 bytes)
  void ZPrimControlBase::FreePrimData(uint32 lPrimHandle) {
-+    lPrimHandle &= 0x7fffffff;
++    lPrimHandle &= 0x1fffffff;
      if (lPrimHandle != 0) {
          if (g_pPrimHandleTable != 0)
              g_pPrimHandleTable[lPrimHandle].lRefCount--;

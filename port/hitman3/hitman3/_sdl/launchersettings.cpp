@@ -412,9 +412,9 @@ static void DrawGraphicsTab()
 #endif
     ToggleRow("Hide cutscene bars", "Show the full camera view in real-time cutscenes.", &S.bHideCutsceneBars);
     ToggleRow("Fill screen in movies", "Zoom pre-rendered movies to fill the screen. The sides or top and bottom may be cropped.", &S.bFillMovies);
-    // On is one strength (the config file still takes 0 to 100).
+    // On is one strength (the config file takes 0 to AMBIENT_OCCLUSION_MAX).
     bool bAmbientOcclusion = S.lAmbientOcclusion > 0;
-    if (ToggleRow("Ambient occlusion", "Darken corners and contact points, subtly, as the levels have shading baked in.",
+    if (ToggleRow("Ambient occlusion", "Softly darken corners and the places where things meet. Characters keep their own shading.",
             &bAmbientOcclusion))
         S.lAmbientOcclusion = bAmbientOcclusion ? AMBIENT_OCCLUSION_ON : 0;
     int32 lAnisotropy = 0;
@@ -425,7 +425,7 @@ static void DrawGraphicsTab()
     if (ChoiceRow("Texture filtering", RestartHelp("Anisotropic filtering keeps floors and walls sharp at an angle."), &lAnisotropy,
             SDL_arraysize(s_Anisotropies), s_apszAnisotropy))
         S.lAnisotropy = s_Anisotropies[lAnisotropy];
-    ToggleRow("Mipmaps", RestartHelp("Stop distant textures shimmering, most visible at high render resolutions."), &S.bMipmaps);
+    ToggleRow("Mipmaps", RestartHelp("Blend smoothly between a texture's sizes in the distance, as the PC version does."), &S.bMipmaps);
     ToggleRow("Texture streaming",
         "Prepare textures seen for the first time in the background, showing a blurry version for a frame or two, instead of "
         "pausing the game. Off avoids the blur but can stutter on a slow phone or PC.",

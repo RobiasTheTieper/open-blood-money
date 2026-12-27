@@ -24,7 +24,7 @@
       "ZOldDrawBase::HandleShadows": {
         "port": "port/engine/drawing/old/_sdl/drawoverridesdl.cpp",
         "source_hash": "1ad68bfd4fd0946e",
-        "port_hash": "fb515f0d572c479b"
+        "port_hash": "bec424ff2bc3ff77"
       }
     },
     "src/engine/drawing/old/zoldviewbase.cpp": {
@@ -58,10 +58,16 @@
         "source_hash": "b1ee3a535ffa6b65",
         "port_hash": "be9829b2f2f0b7f5"
       },
+      "ZOldViewBase::GetEnterEntry": {
+        "port": "port/engine/drawing/old/_sdl/viewoverridesdl.cpp",
+        "signature": "ZSortEntry *pEnterEntry",
+        "source_hash": "8a00dc10e0f6dae4",
+        "port_hash": "2281d34a8801d954"
+      },
       "ZOldViewBase::CalcTexturePrioity": {
         "port": "port/engine/drawing/old/_sdl/viewoverridesdl.cpp",
         "source_hash": "78d5e0c808802150",
-        "port_hash": "e781e1af4ffdb293"
+        "port_hash": "185302702f252947"
       }
     },
     "src/engine/enginedata/gamedata.cpp": {

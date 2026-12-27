@@ -4,6 +4,7 @@
 #include "engine/drawing/old/_sdl/gsstatesdl.h"
 #include "engine/drawing/old/_sdl/texturesdl.h"
 #include "engine/drawing/old/_sdl/meshsdl.h"
+#include "engine/drawing/old/_sdl/pcmaterialsdl.h"
 #include "engine/mods/_sdl/modglb.h"
 #include "engine/mods/_sdl/modlua.h"
 #include "engine/mods/_sdl/modworld.h"
@@ -12,6 +13,9 @@
 #include "engine/drawing/old/_sdl/postfiltersdl.h"
 #include "engine/drawing/old/_sdl/ptrtablesdl.h"
 #include "engine/drawing/old/_sdl/enhancesdl.h"
+#include "engine/drawing/old/_sdl/layerpassessdl.h"
+#include "engine/drawing/old/_sdl/lightssdl.h"
+#include "engine/drawing/old/_sdl/zolddrawsdl.h"
 #include "engine/drawing/old/_sdl/blobshadowsdl.h"
 #include "engine/drawing/old/_sdl/highlightsdl.h"
 #include "engine/drawing/old/_sdl/shadowmapsdl.h"
@@ -50,8 +54,6 @@ enum {
     MATERIAL_NORMAL_MAP = 0x6,
     MATERIAL_SCATTER = 0x9,
     MATERIAL_WATER = 0xb,
-    VIEW_DEFERRED_WATER_MAX = 16,
-    VIEW_WATER_SHEETS_MAX = 32,
     LAYER_STATIC_SHADOWS = 0x6,
     MATERIAL_POST_EFFECT = 0xd,
     PRIM_TYPE_STRIPS = 0,
@@ -143,12 +145,15 @@ ZCameraViewEntrySDL::ZCameraViewEntrySDL()
     SDL_zero(m_RootToClip);
     SDL_zero(m_lScissor);
     m_fDrawDistanceScale = 1.0f;
+    m_fFar = 0.0f;
     m_fSkyDepth = 0.0f;
     m_fFogScale = 0.0f;
     m_fFogAdd = 0.0f;
     m_lFogColor = 0;
     m_lBlendedFirstCall = 0;
     m_lBlendedFrame = 0xffffffff;
+    m_lBlendedLastCall = 0;
+    m_lBlendedLastFrame = 0xffffffff;
 }
 
 void ZCameraViewEntrySDL::Update(ZOldViewBase *pViewBase)
@@ -159,6 +164,10 @@ void ZCameraViewEntrySDL::Update(ZOldViewBase *pViewBase)
     UpdateMatrices(pViewBase, &CameraSpace);
 }
 
+// The far plane of a projection without one, in near distances: past it only
+// rounding differs from infinity.
+static const float NO_FAR_PLANE = 1.0e9f;
+
 void ZCameraViewEntrySDL::UpdateMatrices(ZOldViewBase *pViewBase, const ZCameraSpace *pCameraSpace, bool bModCamera)
 {
     float CameraToView[16];
@@ -168,6 +177,13 @@ void ZCameraViewEntrySDL::UpdateMatrices(ZOldViewBase *pViewBase, const ZCameraS
     m_fDrawDistanceScale = PortDrawDistanceScale(pCameraSpace);
     ZCameraSpace projection = *pCameraSpace;
     projection.m_fFar *= m_fDrawDistanceScale;
+    // The PC's projection has no far plane (0x488d10, as its frame code calls
+    // it): depth is 1 - near / w for the scenery and the sky alike, so the
+    // sky's layers hide each other by their distance.
+    const bool bNoFarPlane = PcDataActive() && !projection.m_bIsOrthogonal && projection.m_fNear > 0.0f && projection.m_fFar > projection.m_fNear;
+    if (bNoFarPlane)
+        projection.m_fFar = projection.m_fNear * NO_FAR_PLANE;
+    m_fFar = projection.m_bIsOrthogonal ? 0.0f : pCameraSpace->m_fFar;
     ZCAMERA *pCam = DrawEntry() ? DrawEntry()->m_pCamera : 0;
     const bool bMainPersp = bModCamera && pCam && !(pCam->CameraCon & CAMERA_2D_OVERLAY) && pCam->CameraType == CAMERA_TYPE_PERSPECTIVE;
     if (bMainPersp) {
@@ -233,7 +249,7 @@ void ZCameraViewEntrySDL::UpdateMatrices(ZOldViewBase *pViewBase, const ZCameraS
     mmmul44(m_RootToScreen, m_RootToCamera44, m_CameraToScreen);
     mmmul44(m_RootToClip, m_RootToScreen, ScreenToClip);
     m_fSkyDepth = 0.0f;
-    if (!projection.m_bIsOrthogonal && projection.m_fFar > projection.m_fNear && projection.m_fNear > 0.0f) {
+    if (!bNoFarPlane && !projection.m_bIsOrthogonal && projection.m_fFar > projection.m_fNear && projection.m_fNear > 0.0f) {
         // The depth a camera-space point (0, 0, z) gets, and the clip w of
         // the near plane: the sky pack's depth c / w stays below the scenery's
         // depth at 99.9 % of the far plane for everything past the near plane.
@@ -512,6 +528,14 @@ static const char *EntryGeomName(const ZSortEntry *pEntry)
     return pGeomDraw && pGeomDraw->m_pBaseGeom ? pGeomDraw->m_pBaseGeom->Name() : 0;
 }
 
+static bool IsSkyEntry(const ZSortEntry *pEntry)
+{
+    ZPrimInstViewEntry *pPrimInst = pEntry->m_pPrimInstViewEntry;
+    ZPrimInstDrawEntry *pPrimInstDraw = pPrimInst ? pPrimInst->DrawEntry() : 0;
+    const SPrims *pPrim = pPrimInstDraw && pPrimInstDraw->m_pPrimDrawEntry ? static_cast<const SPrims *>(pPrimInstDraw->m_pPrimDrawEntry->m_pPrim) : 0;
+    return pPrim && pPrim->lPackType == PRIMPACK_SKY_BACKGROUND;
+}
+
 static void DrawTraceEntries(const ZSortEntry *pEntries, uint32 lNrEntries, bool bDrawn)
 {
     for (uint32 i = 0; i != lNrEntries; i++)
@@ -567,39 +591,8 @@ bool ZOldViewSDL::Draw()
     bool bTrace = DrawTraceEnabled();
     if (bTrace)
         DrawTraceFrame(g_pSysInterface->m_lFrameCount);
-    // PC-data mode: the PC draws its water in the Refraction pass, after the
-    // Ambient pass of every other object (the blended ones included), the
-    // shadows and the lights, from a copy of that frame (mat.md "Water surface
-    // materials"). The PS2 sorts a water patch with the blended strips
-    // (texture priority 19), so the blended objects after it were missing from
-    // the refraction and the ones under the water hidden by its depth. PC
-    // water runs are kept here and drawn at the end of their camera's list,
-    // before its post filter (OPENBLOOD_PC_WATER_IN_SORT=1 draws them in the
-    // PS2's place, for comparisons).
-    static int s_iWaterInSort = -1;
-    if (s_iWaterInSort < 0)
-        s_iWaterInSort = SDL_getenv("OPENBLOOD_PC_WATER_IN_SORT") && SDL_atoi(SDL_getenv("OPENBLOOD_PC_WATER_IN_SORT")) ? 1 : 0;
-    const ZSortEntry *apDeferredWater[VIEW_DEFERRED_WATER_MAX];
-    uint32 alDeferredWater[VIEW_DEFERRED_WATER_MAX];
-    uint32 lNrDeferredWater = 0;
-    // See-through sheets lying just above that water write depth, which would
-    // hide it: they follow it, in their own order.
-    const ZSortEntry *apWaterSheets[VIEW_WATER_SHEETS_MAX];
-    uint32 lNrWaterSheets = 0;
-    auto DrawDeferredWater = [&] {
-        for (uint32 i = 0; i != lNrDeferredWater; i++)
-            DrawWater(apDeferredWater[i], alDeferredWater[i]);
-        for (uint32 i = 0; i != lNrWaterSheets; i++)
-            DrawEntry(apWaterSheets[i], 1, EntryCamera(apWaterSheets[i]));
-        lNrDeferredWater = 0;
-        lNrWaterSheets = 0;
-    };
     for (ZSortEntry *pEntry = pEntries; pEntry != pEnd; pEntry++) {
         uint32 lMaterial = pEntry->MaterialType();
-        if ((lNrDeferredWater || lNrWaterSheets) &&
-            (lMaterial == MATERIAL_BREAK || lMaterial == MATERIAL_POST_EFFECT || lMaterial == MATERIAL_SPRITES ||
-                ((m_lLastSortValue >> 28) & 7) != pEntry->CameraPriority()))
-            DrawDeferredWater();
         if (lMaterial == MATERIAL_BREAK) {
             m_pCurrentDrawEntry = pEntry + 1;
             m_lLastSortValue = 0xffffffff;
@@ -619,10 +612,15 @@ bool ZOldViewSDL::Draw()
         // The main camera's first blended, additive or sprite entry (its
         // water included) ends its opaque geometry (DrawPostFilter).
         if (pCamera == m_DefaultGeomViewEntry.m_pCameraViewEntry && pEntry->SubListId() == SORT_SUBLIST_LAST &&
-            pEntry->Layer() >= LAYER_FIRST_BLENDED && lMaterial != MATERIAL_POST_EFFECT &&
-            pCamera->m_lBlendedFrame != g_pSysInterface->m_lFrameCount) {
-            pCamera->m_lBlendedFrame = g_pSysInterface->m_lFrameCount;
-            pCamera->m_lBlendedFirstCall = DrawList()->lNrCalls;
+            pEntry->Layer() >= LAYER_FIRST_BLENDED && lMaterial != MATERIAL_POST_EFFECT) {
+            if (!pCamera->BlendedBegun()) {
+                pCamera->m_lBlendedFrame = g_pSysInterface->m_lFrameCount;
+                pCamera->m_lBlendedFirstCall = DrawList()->lNrCalls;
+            }
+            if (pEntry->Layer() >= PCLAYER_BLENDED && !pCamera->BlendedLastBegun()) {
+                pCamera->m_lBlendedLastFrame = g_pSysInterface->m_lFrameCount;
+                pCamera->m_lBlendedLastCall = DrawList()->lNrCalls;
+            }
         }
         // OPENBLOOD_HIDE_ENTRY=TEXT leaves out every draw entry of the geoms
         // whose name contains TEXT, from every list (the frame, the bloom).
@@ -632,28 +630,17 @@ bool ZOldViewSDL::Draw()
             if (pszName && SDL_strstr(pszName, s_pszHideEntry))
                 continue;
         }
-        if (!s_iWaterInSort && lMaterial == MATERIAL_WATER && pEntry->SubListId() == SORT_SUBLIST_LAST &&
-            lNrDeferredWater != VIEW_DEFERRED_WATER_MAX) {
-            uint32 lNrWater = WaterPcRunLength(pEntry, static_cast<uint32>(pEnd - pEntry));
-            if (lNrWater) {
-                apDeferredWater[lNrDeferredWater] = pEntry;
-                alDeferredWater[lNrDeferredWater++] = lNrWater;
-                pEntry += lNrWater - 1;
-                continue;
-            }
-        }
-        if (!s_iWaterInSort && (lMaterial == MATERIAL_STRIPS || lMaterial == MATERIAL_NORMAL_MAP) && pEntry->SubListId() == SORT_SUBLIST_LAST && pEntry->Layer() >= LAYER_FIRST_BLENDED &&
-            lNrWaterSheets != VIEW_WATER_SHEETS_MAX && WaterPcSheetAbove(pEntry)) {
-            apWaterSheets[lNrWaterSheets++] = pEntry;
-            continue;
-        }
         uint32 lBefore = DrawTraceCount(DrawList());
+        const uint32 lCalls = DrawList()->lNrCalls;
         uint32 lNrDrawn = DrawEntry(pEntry, static_cast<uint32>(pEnd - pEntry), pCamera);
+        // Without a far plane the sky has a depth of its own: like a character
+        // it takes no ambient occlusion.
+        if (PcDataActive() && IsSkyEntry(pEntry))
+            DrawListMarkCharacter(DrawList(), lCalls);
         if (bTrace)
             DrawTraceEntries(pEntry, lNrDrawn, DrawTraceCount(DrawList()) != lBefore);
         pEntry += lNrDrawn - 1;
     }
-    DrawDeferredWater();
     m_pCurrentDrawEntry = pEnd;
     m_lLastSortValue = 0xffffffff;
     return false;
@@ -817,6 +804,48 @@ void ZOldViewSDL::CameraViewport(const ZCameraViewEntrySDL *pCamera, uint32 *pOu
     }
 }
 
+bool ZCameraViewEntrySDL::BlendedBegun() const
+{
+    return m_lBlendedFrame == g_pSysInterface->m_lFrameCount;
+}
+
+bool ZCameraViewEntrySDL::BlendedLastBegun() const
+{
+    return m_lBlendedLastFrame == g_pSysInterface->m_lFrameCount;
+}
+
+bool ZOldViewSDL::MainPicture(ZGeomViewEntry *pGeomViewEntry) const
+{
+    return LightsPcEnvironment() && !pGeomViewEntry->IsLocal() && pGeomViewEntry->m_pCameraViewEntry &&
+        pGeomViewEntry->m_pCameraViewEntry == m_DefaultGeomViewEntry.m_pCameraViewEntry && m_pCurrentDrawSortList == &m_DrawSortList &&
+        !ShadowMapRecordingSuspended();
+}
+
+bool ZOldViewSDL::LampPicture(ZGeomViewEntry *pGeomViewEntry)
+{
+    if (!MainPicture(pGeomViewEntry))
+        return false;
+    ZCameraViewEntrySDL *pCamera = static_cast<ZCameraViewEntrySDL *>(pGeomViewEntry->m_pCameraViewEntry);
+    uint32 aViewport[4];
+    CameraViewport(pCamera, aViewport);
+    if (!ShadowMapClaimCamera(DrawList(), pCamera->m_RootToClip, pCamera->m_CameraToRoot.p0, aViewport))
+        return false;
+    static_cast<ZOldDrawSDL *>(m_pDrawBase)->ChooseShadowPairs();
+    return true;
+}
+
+void ZOldViewSDL::RecordReceiver(ZGeomViewEntry *pGeomViewEntry, const ZMatrix *pObjectToRoot, uint32 lFirstCall)
+{
+    if (lFirstCall == DrawList()->lNrCalls || !LampPicture(pGeomViewEntry))
+        return;
+    const uint32 lPairs = static_cast<ZOldDrawSDL *>(m_pDrawBase)->ReceivedPairs(pGeomViewEntry->DrawEntry()->m_pBaseGeom);
+    if (!lPairs)
+        return;
+    float ObjectToRoot[16];
+    mload44(ObjectToRoot, pObjectToRoot);
+    ShadowMapRecordReceiver(DrawList(), lFirstCall, ObjectToRoot, lPairs);
+}
+
 void ZOldViewSDL::DrawPostFilter(ZCameraViewEntrySDL *pCamera)
 {
     // Scope shadows, post-filter passes and enhancements to the active camera's
@@ -834,26 +863,53 @@ void ZOldViewSDL::DrawPostFilter(ZCameraViewEntrySDL *pCamera)
     float RootToClip[16];
     mmmul44(RootToClip, pCamera->m_RootToScreen, ScreenToClip);
     SDrawListSDL *pList = DrawList();
+    const uint32 lLate = pList->lNrCalls;
     BlobShadowDraw(pList, g_pSysInterface->m_lFrameCount, pCamera, RootToClip, pCamera->m_fFogScale, pCamera->m_fFogAdd);
     ModPropsDraw3D(pList, RootToClip, pCamera->m_fFogScale, pCamera->m_fFogAdd);
-    ShadowMapFlush(pList, pCamera->m_RootToClip, aViewport);
-    // The ambient occlusion is taken from the depth of everything that writes
-    // it, and multiplied into the picture before the blended geometry that
-    // does not (haze, glows, glass, particles), so what is behind those does
-    // not darken them: the calls since the camera's first blended entry
-    // (ZOldViewSDL::Draw) that write depth, such as wicker chairs and the
-    // mods' props, move ahead of the occlusion, the rest after it. Without
-    // the occlusion the calls keep their order.
-    const uint32 lFirst = pCamera->m_lBlendedFrame == g_pSysInterface->m_lFrameCount ? pCamera->m_lBlendedFirstCall : pList->lNrCalls;
-    const uint32 lSplit = pList->lNrCalls;
-    EnhanceBeforePostFilter(pList, CameraToClip, pCamera->m_fFogScale, pCamera->m_fFogAdd, aViewport);
-    DrawListHoistDepthWriters(pList, lFirst, lSplit);
+    const uint32 lShadows = pList->lNrCalls;
+    ZPostFilterSDL *pPostFilter = static_cast<ZPostFilterSDL *>(m_pPostFilter);
+    const bool bShadowKey = pPostFilter && pPostFilter->WantsShadowKey();
+    ShadowMapFlush(pList, pCamera->m_RootToClip, aViewport, bShadowKey);
+    if (pPostFilter) {
+        SDL_GPUTexture *pStatic = 0;
+        SDL_GPUTexture *pMask = 0;
+        if (bShadowKey)
+            ShadowMapKeySources(pList, pCamera->m_RootToClip, &pStatic, &pMask);
+        pPostFilter->SetShadowKey(pStatic, pMask);
+    }
+    if (LightsPcEnvironment()) {
+        // The PC multiplies the shadows into the picture, draws the glass and
+        // the water over a copy of it, adds the reflections and illumination
+        // of all that, and then draws the blended surfaces, theirs after them.
+        const uint32 lBlended = pCamera->BlendedBegun() ? pCamera->m_lBlendedFirstCall : lLate;
+        const uint32 lLast = pCamera->BlendedLastBegun() ? pCamera->m_lBlendedLastCall : lLate;
+        // The occlusion darkens what the shadows do, from the same depth.
+        EnhanceBeforePostFilter(pList, CameraToClip, pCamera->m_fFogScale, pCamera->m_fFogAdd, aViewport);
+        const uint32 lAdded = pList->lNrCalls;
+        LayerDrawAdded(pList, pCamera, LAYER_ADDED_OPAQUE);
+        const uint32 lNrAdded = pList->lNrCalls - lAdded;
+        LayerDrawAdded(pList, pCamera, LAYER_ADDED_BLENDED);
+        const uint32 lAfter = DrawListPlaceShadows(pList, lBlended, lLate, lShadows, lAdded);
+        DrawListMoveCalls(pList, lAdded, lNrAdded, lAfter + (lLast - lBlended));
+    } else {
+        // The ambient occlusion is taken from the depth of everything that
+        // writes it, and multiplied into the picture before the blended
+        // geometry that does not (haze, glows, glass, particles), so what is
+        // behind those does not darken them: the calls since the camera's
+        // first blended entry (ZOldViewSDL::Draw) that write depth, such as
+        // wicker chairs and the mods' props, move ahead of the occlusion, the
+        // rest after it. Without the occlusion the calls keep their order.
+        const uint32 lSplit = pList->lNrCalls;
+        EnhanceBeforePostFilter(pList, CameraToClip, pCamera->m_fFogScale, pCamera->m_fFogAdd, aViewport);
+        DrawListHoistDepthWriters(pList, pCamera->BlendedBegun() ? pCamera->m_lBlendedFirstCall : lSplit, lSplit);
+    }
     if (!m_pPostFilter) {
         HighlightFlush(DrawList(), pCamera->m_RootToClip, aViewport);
         EnhanceAfterPostFilter(DrawList(), aViewport);
         return;
     }
     m_pPostFilter->SetViewport(aViewport[0], aViewport[1], aViewport[2] - aViewport[0], aViewport[3] - aViewport[1]);
+    pPostFilter->SetDepthKeyCamera(CameraToClip, pCamera->m_fFar);
     m_pPostFilter->Update(this);
     // Instinct's highlights after the post filter, so its grey picture leaves
     // them their colours; the scene's depth is still as the characters left it.
@@ -1210,11 +1266,26 @@ void ApplyDepthBias(float *pToScreen, const float *pSource, float fScale, float 
     pToScreen[14] = fDepthConstant + fScale * (pSource[14] - fDepthConstant);
 }
 
+// What the vertex colours are multiplied by; the shader multiplies them by
+// 255/128 and the alpha by that twice. The PS2 works in 32768ths, where white is
+// a little below 1.0 (lLight 128).
 static void MaterialColorScale(float *pScale, uint32 lDiffuse, uint32 lLight)
 {
     for (uint32 c = 0; c != 3; c++)
         pScale[c] = static_cast<float>(lLight * ((lDiffuse >> (c * 8)) & 0xff)) / 32768.0f;
     pScale[3] = static_cast<float>(LIGHT_ALPHA * (lDiffuse >> 24)) / 32768.0f;
+}
+
+// The same for the PC's colours (EMeshColorsSDL): the PC's shader takes twice the
+// light stream, or an unlit surface's vertex colour as it is, times
+// v4DiffuseColor, and the texel's alpha times the vertex's and the opacity.
+static void PcColorScale(float *pScale, uint32 lDiffuse, bool bLightStream, bool bSourceAlpha)
+{
+    const float fUnit = 128.0f / 255.0f;
+    for (uint32 c = 0; c != 3; c++)
+        pScale[c] = static_cast<float>((lDiffuse >> (c * 8)) & 0xff) * (bLightStream ? 2.0f : 1.0f) * fUnit / 255.0f;
+    if (bSourceAlpha)
+        pScale[3] = static_cast<float>(lDiffuse >> 24) * fUnit * fUnit / 255.0f;
 }
 
 // VColClip (0x49c to 0x4a6) builds the object rows Z, Y and X (TOPS+3..5)
@@ -1296,10 +1367,22 @@ static void StripsAngleBlendFade(const SPrimDrawSetup *pPrim, ZGeomViewEntry *pG
 // Depth c / w is an infinite far plane: the layers keep their order and are
 // never clipped, and m_fSkyDepth keeps c / w below the depth of any scenery
 // inside the far plane, so the scenery stays in front of them.
+// With PC data no camera has a far plane (UpdateMatrices), and the sky keeps
+// its real depth, as on the PC. c / w is too small for that: every layer's
+// depth is 0 in 24 bits, and M12's horizon glow showed through the trees in
+// front of it. Only a draw distance above 1X moves the sky away, by as much,
+// so that the scenery it adds stays in front.
 static void SkyPackDepth(float *pObjectToClip, ZGeomViewEntry *pGeomViewEntry, const ZCameraViewEntrySDL *pCamera, const SPrimDrawSetup *pPrim)
 {
-    if (pPrim->lPackType != PRIMPACK_SKY_BACKGROUND || pGeomViewEntry->IsLocal() || pCamera->m_fSkyDepth <= 0.0f)
+    if (pPrim->lPackType != PRIMPACK_SKY_BACKGROUND || pGeomViewEntry->IsLocal())
         return;
+    if (pCamera->m_fSkyDepth <= 0.0f) {
+        if (PcDataActive() && pCamera->m_fDrawDistanceScale > 1.0f) {
+            for (uint32 r = 0; r != 4; r++)
+                pObjectToClip[r * 4 + 2] /= pCamera->m_fDrawDistanceScale;
+        }
+        return;
+    }
     pObjectToClip[2] = 0.0f;
     pObjectToClip[6] = 0.0f;
     pObjectToClip[10] = 0.0f;
@@ -1388,6 +1471,8 @@ void ZOldViewSDL::DrawStrips(const ZSortEntry *pEntry)
     StripsUniforms(pGeomViewEntry, pCamera, pPrim, pPrimInstDraw->TextureDrawEntry(), &Vertex);
     StripsAngleBlendFade(pPrim, pGeomViewEntry, pCamera, &Vertex);
     MaterialColorScale(Vertex.ColorScale, pPrim->lDiffuseColor, pLitBuffer ? LIGHT_WHITE : LitMeshStaticLight(pPrim, pGeomDraw));
+    if (pMesh->lColors != MESH_COLORS_PS2)
+        PcColorScale(Vertex.ColorScale, pPrim->lDiffuseColor, pLitBuffer != 0, pMesh->lColors == MESH_COLORS_PC_SOURCE_ALPHA);
     float afLightTint[3];
     const bool bUnlit = ModWorldUnlit(pPrim->lTextureId);
     if (!bUnlit && PortModLightTint(afLightTint)) {
@@ -1413,14 +1498,17 @@ void ZOldViewSDL::DrawStrips(const ZSortEntry *pEntry)
     uint32 lFixAlpha;
     GsToDrawState(&Gs, &State, &Fragment, &lFixAlpha);
     if (WorldSurfaceBound(pStrips->lTempHeader)) {
+        const uint32 lCalls = DrawList()->lNrCalls;
         mload44(Vertex.ObjectToWorld, pLightMat);
         DrawWorldSurface(DrawList(), pStrips->lTempHeader, State, Vertex, Fragment, pCamera->m_CameraToRoot.p0, lFixAlpha);
+        RecordReceiver(pGeomViewEntry, pLightMat, lCalls);
         return;
     }
     if (bSurface)
         State.lShader = DrawSurfaceLightShader();
     uint32 lUniforms = DrawListAddUniforms(DrawList(), &Vertex, &Fragment);
     const SMeshBufferSDL &vertices = pLitBuffer ? *pLitBuffer : pMesh->vertices;
+    const uint32 lCalls = DrawList()->lNrCalls;
     for (uint32 i = 0; i != pMesh->lNrSubMeshes; i++) {
         const SPrimDecodeSubMesh *pSubMesh = &pMesh->pSubMeshes[i];
         if (pSubMesh->lFlags & PRIMDECODE_HIDDEN || !pSubMesh->lNrIndices)
@@ -1431,6 +1519,10 @@ void ZOldViewSDL::DrawStrips(const ZSortEntry *pEntry)
             HighlightRecordMesh(DrawList(), pGeomDraw->m_pBaseGeom, Vertex.ObjectToClip, pMesh->indices.first + pSubMesh->lFirstIndex, pSubMesh->lNrIndices,
                 vertices.first + pSubMesh->lFirstVertex, pCamera->m_RootToClip, vertices.buffer, pMesh->indices.buffer, false, pPrim);
     }
+    RecordReceiver(pGeomViewEntry, pLightMat, lCalls);
+    // What a character holds or wears, and what 47 holds in first person.
+    if (pGeomDraw->Owner() || pGeomViewEntry->IsLocal())
+        DrawListMarkCharacter(DrawList(), lCalls);
 }
 
 bool ZOldViewSDL::ExitVsExitChck(SRenderExit *pView, const float *pCorners, const SRenderExit &exit) const

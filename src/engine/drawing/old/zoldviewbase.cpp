@@ -765,7 +765,7 @@ void ZOldViewBase::GetEnterEntry(ZSortEntryControler *pEnterControler, ZPrimInst
 }
 
 // 0x0027ba64: ZOldViewBase::GetEnterEntry (252 bytes)
-void ZOldViewBase::GetEnterEntry(ZSortEntry *pEnterEntry, ZPrimInstViewEntry *pPrimInstViewEntry, uint8 lSubListId) const {
+OBM_FN void ZOldViewBase::GetEnterEntry(ZSortEntry *pEnterEntry, ZPrimInstViewEntry *pPrimInstViewEntry, uint8 lSubListId) const {
     if (!pPrimInstViewEntry->IsActive()) {
         ZDebugBreak();
     }

@@ -1,5 +1,6 @@
 #include "engine/drawing/old/_sdl/zolddrawsdl.h"
 #include "engine/drawing/old/_sdl/watersdl.h"
+#include "engine/drawing/old/_sdl/characterlightssdl.h"
 #include "engine/drawing/old/_sdl/lightssdl.h"
 #include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/drawing/old/_ps2/zolddrawps2.h"
@@ -37,7 +38,6 @@ enum {
 };
 
 static const float BONE_FAR_DISTANCE = 300.0f;
-static const float BONE_LIGHT_EASE = 0.2f;
 
 static void *Scratchpad(uint32 lOffset)
 {
@@ -368,37 +368,6 @@ void ZOldDrawSDL::CreateDefaultBones(ZGeomDrawEntry *pGeomDrawEntry, bool bFirst
     pLights->aLights[0].lUpdateMarker = BONE_LIGHTS_NEED_UPDATE;
 }
 
-// The environment light's share of a character's bone lights, the PC's way
-// (LightsPcEnvironment). CalcBoneLightSources (PS2 0x275c70) gives the third
-// bone light the environment's front colour times the multiplier and the
-// static shadow multiplier, less the back colour (at least 0), with the back
-// colour as the ambient. The PC's (CalcBoneLightSources, PC 0x4af470) keeps
-// the front colour whole: the back colour is not subtracted. The PS2 code
-// eases the stored light towards the new one by fEase; this redoes that step
-// from the stored light before the call with the PC's colour.
-static void PcBoneEnvironmentLight(ZOldDrawBase *pDraw, ZGeomDrawEntry *pGeomDrawEntry, const float *pPreviousColor, float fEase)
-{
-    float *pColor3 = pGeomDrawEntry->DirectLights()->aLights[2].vColor;
-    ZBaseGeom *pLightBase = pDraw->CalcBoneEnvironment(pGeomDrawEntry->m_pBaseGeom);
-    if (!pLightBase || static_cast<int32>(pLightBase->GetPrimHandle()) <= 0)
-        return;
-    const SPrimLightEnvironment *pPrimLight = static_cast<const SPrimLightEnvironment *>(ResolvePrim(pLightBase->GetPrimHandle()));
-    if (!pPrimLight)
-        return;
-    const float fMultiplier = pPrimLight->fMultiplier;
-    // The PS2 code tests the multiplier times the flag: the plain multiplier
-    // when both are set, else the shadowed one (also 0 for a 0 multiplier).
-    const bool bIgnoreShadow = fMultiplier != 0.0f && (pPrimLight->lLightControl & PRIMLIGHT_IGNORE_SHADOW_MULT) != 0;
-    const float fShadowed = bIgnoreShadow ? fMultiplier : fMultiplier * pGeomDrawEntry->GetStaticShadowMultiplier();
-    const uint32 lFront = pPrimLight->lDiffuseColor;
-    float vColor[3];
-    vColor[0] = fShadowed * static_cast<float>((lFront >> 17) & 0x7f);
-    vColor[1] = fShadowed * static_cast<float>((lFront >> 9) & 0x7f);
-    vColor[2] = fShadowed * static_cast<float>((lFront >> 1) & 0x7f);
-    for (uint32 c = 0; c != 3; c++)
-        pColor3[c] = pPreviousColor[c] + (vColor[c] - pPreviousColor[c]) * fEase;
-}
-
 // OPENBLOOD_TRACE_LIGHTS=N: at the Nth dynamic update, every light the draw
 // knows: geom name, type, control, colour, multiplier, ranges, cone, root
 // position and axis (row 0, the PS2 lighting's direction).
@@ -453,19 +422,10 @@ void ZOldDrawSDL::UpdateDynamic()
         float *pBoundingBox = pGeomDrawEntry->BoundingBox();
         v3copy(pBoundingBox, pBoneModify->m_vCenter);
         v3copy(pBoundingBox + 4, pBoneModify->m_vSize);
-        if (!LightsPcEnvironment()) {
-            CalcBoneLightSources(pGeomDrawEntry);
-            continue;
-        }
-        // CalcBoneLightSources eases towards the new lights by 0.2 unless the
-        // entry is new or in a cut sequence.
-        const SLightInfo *pDirectLights = pGeomDrawEntry->DirectLights();
-        float vPreviousColor[3];
-        v3copy(vPreviousColor, pDirectLights->aLights[2].vColor);
-        int32 lUpdateMarker = pDirectLights->aLights[0].lUpdateMarker;
-        const ZLNKOBJ *pLnkObj = static_cast<const ZLNKOBJ *>(pGeomDrawEntry->m_pBaseGeom->m_pExtraGeom);
-        const float fEase = (!pLnkObj->IsInCutSequence() && lUpdateMarker != BONE_LIGHTS_NEED_UPDATE) ? BONE_LIGHT_EASE : 1.0f;
         CalcBoneLightSources(pGeomDrawEntry);
-        PcBoneEnvironmentLight(this, pGeomDrawEntry, vPreviousColor, fEase);
+        // The PC's sum of the lights in place of the PS2's two brightest, which
+        // also ease from frame to frame (characterlightssdl.cpp).
+        if (LightsPcEnvironment())
+            CharacterLightsCompute(this, pGeomDrawEntry, false, pGeomDrawEntry->DirectLights(), 0);
     }
 }

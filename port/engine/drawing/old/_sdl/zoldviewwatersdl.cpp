@@ -43,8 +43,6 @@ static const float WATER_TWO_PI = 6.2831855f;
 static const float WATER_GS_ONE = 128.0f;
 static const float WATER_HALF = 0.5f;
 static const float WATER_TEMP_SIZE = 512.0f;
-// How far above the water a sheet over it may start.
-static const float WATER_SHEET_MAX_GAP = 50.0f;
 
 struct SWaterWaveDescSDL {
     float vDirection[2];
@@ -1002,7 +1000,10 @@ uint32 ZOldViewSDL::DrawWaterPc(const ZSortEntry *pDrawEntries, uint32 lNrWater)
     return lNrWater;
 }
 
-uint32 WaterPcRunLength(const ZSortEntry *pEntries, uint32 lNrEntries)
+// PC-data mode: the number of water entries from pEntries on that DrawWater
+// draws as PC water (the run of water entries when one of them carries the PC
+// extension), else 0.
+static uint32 WaterPcRunLength(const ZSortEntry *pEntries, uint32 lNrEntries)
 {
     if (!PcDataActive())
         return 0;
@@ -1015,33 +1016,6 @@ uint32 WaterPcRunLength(const ZSortEntry *pEntries, uint32 lNrEntries)
             return lNrWater;
     }
     return 0;
-}
-
-bool WaterPcSheetAbove(const ZSortEntry *pEntry)
-{
-    if (!PcDataActive())
-        return false;
-    WaterLinksValidate();
-    ZGeomViewEntry *pGeomViewEntry = pEntry->m_pPrimInstViewEntry ? pEntry->m_pPrimInstViewEntry->m_pGeomViewEntry : 0;
-    ZGeomDrawEntry *pGeomDraw = pGeomViewEntry ? pGeomViewEntry->DrawEntry() : 0;
-    if (!s_lNrWaterLinks || !pGeomDraw || !pGeomDraw->m_pBaseGeom)
-        return false;
-    float vCentre[3], vHalf[3];
-    pGeomDraw->m_pBaseGeom->GetRootBox(vCentre, vHalf);
-    for (uint32 i = 0; i != s_lNrWaterLinks; i++) {
-        const SWaterPatchInst *pPatch = s_aWaterLinks[i].pPatch;
-        if (!s_aWaterLinks[i].pPc)
-            continue;
-        const SWaterSurface Water = { pPatch->fXPos, pPatch->fYPos, pPatch->fZPos, static_cast<float>(pPatch->iXsegs) * pPatch->fSegSizeX,
-            static_cast<float>(pPatch->iZsegs) * pPatch->fSegSizeZ };
-        if (!IsSheetOverWater(Water, vCentre, vHalf, WATER_SHEET_MAX_GAP))
-            continue;
-        if (WaterTrace() && WaterFrame() % 100 == 0)
-            SDL_Log("water: sheet %s, %.0f above the water, half size %.0f x %.0f", pGeomDraw->m_pBaseGeom->Name(), vCentre[1] - vHalf[1] - Water.y,
-                vHalf[0], vHalf[2]);
-        return true;
-    }
-    return false;
 }
 
 uint32 ZOldViewSDL::DrawWater(const ZSortEntry *pDrawEntries, uint32 lNrEntries)

@@ -1,8 +1,10 @@
 #include "engine/drawing/old/_sdl/postfiltersdl.h"
 #include "engine/drawing/old/_sdl/highlightsdl.h"
+#include "engine/drawing/old/_sdl/shadowmapsdl.h"
 #include "engine/drawing/old/_sdl/zoldviewsdl.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
 #include "engine/drawing/old/zolddrawbase.h"
+#include "engine/drawing/_sdl/pclightingsdl.h"
 #include "engine/drawing/zprimcontrolbase.h"
 #include "engine/zstdlib/zbasegeom.h"
 #include "engine/mods/_sdl/modlua.h"
@@ -49,6 +51,9 @@ static const float BLUR_MIN_SIGMA = 0.1f;
 static const float GS_ONE = 128.0f;
 static const float LAST_ALPHA_SCALE = 128.5f;
 static const float Z24_PALETTE_DEPTH = 65535.0f / 16777215.0f;
+// The end of the PC's depth key as a share of the camera's far distance
+// (DAT_007f71f0, read at PC 0x4baba3).
+static const float PC_DEPTH_KEY_FAR = 0.5f;
 static const float SHIMMER_V_SCALE = 1.01f;
 static const float SHIMMER_PERIOD_ROWS = 32.0f;
 static const float SHIMMER_MILLISECONDS = 1000.0f;
@@ -741,7 +746,7 @@ static SDL_GPUTexture *PostBlurAny(const SPostGpuSDL *pPost, SDL_GPUCommandBuffe
     float fAmount, float fGain, int32 lBloom)
 {
     if (pFrame->bPcBlur)
-        return PostBlurPc(pPost, pCommands, pTexture, fAmount, lBloom, pFrame->fPcBlurScale);
+        return PostBlurPc(pPost, pCommands, pTexture, fAmount, lBloom, pFrame->fPcPixelScale);
     PostBlur(pPost, pCommands, pTexture, fAmount, fGain);
     return pTexture;
 }
@@ -827,6 +832,42 @@ static bool DirectGrade(const SPostGpuSDL *pPost, const SPostFrameSDL *pFrame)
     return pFrame->bCurves[0] && !pFrame->bZBufBlend && !pFrame->bLast && CoversPicture(pPost, PostScissor(pPost));
 }
 
+// The key of the second curves in the picture's alpha, from the scene's depth.
+// bNearOnly: the first-person layer alone, whose depth lies in front of the
+// quad that Update draws before it.
+void ZPostFilterSDL::RunDepthKey(SDL_GPUCommandBuffer *pCommands, bool bNearOnly)
+{
+    SPostPassSDL Pass;
+    PostPassInit(&Pass, &m_Gpu, m_Gpu.pGpu->pColorTarget, POST_BLEND_REPLACE_ALPHA, POST_MODE_DEPTH_KEY, m_Gpu.pGpu->pDepthTarget);
+    Pass.Uniforms.Pass[1] = POST_LUT_DEPTH;
+    if (m_Frame.bPcDepthKey) {
+        const float *pM = m_KeyCameraToClip;
+        Pass.Uniforms.Pass[2] = 1.0f / (PC_DEPTH_KEY_FAR * m_fKeyFar);
+        Pass.Uniforms.Pass[3] = bNearOnly ? Z24_PALETTE_DEPTH * 1.001f : 0.0f;
+        // The view ray of a pixel at clip w 1, and w from the depth a + b / w.
+        Pass.Uniforms.Step[0] = 1.0f / pM[0];
+        Pass.Uniforms.Step[1] = 1.0f / pM[5];
+        Pass.Uniforms.Step[2] = pM[8];
+        Pass.Uniforms.Step[3] = pM[9];
+        Pass.Uniforms.Tint[0] = pM[10];
+        Pass.Uniforms.Tint[1] = pM[14];
+    }
+    PostRun(&m_Gpu, pCommands, &Pass);
+}
+
+// The scene's key before the first-person layer's quad flattens its depth.
+static void RunSceneDepthKey(void *pData, SDL_GPUCommandBuffer *pCommands)
+{
+    ZPostFilterSDL *pFilter = static_cast<ZPostFilterSDL *>(pData);
+    UploadFrame(&pFilter->m_Gpu, pCommands, &pFilter->m_Frame);
+    pFilter->RunDepthKey(pCommands, false);
+}
+
+bool ZPostFilterSDL::FirstPersonOverDepth()
+{
+    return m_1stPersonEndLayer.Count() && !m_bFirstPersonOnlyInBuffer1;
+}
+
 static void RunMain(void *pData, SDL_GPUCommandBuffer *pCommands)
 {
     ZPostFilterSDL *pFilter = static_cast<ZPostFilterSDL *>(pData);
@@ -836,9 +877,14 @@ static void RunMain(void *pData, SDL_GPUCommandBuffer *pCommands)
     SDL_GPUTexture *pMain = pPost->pGpu->pColorTarget;
     UploadFrame(pPost, pCommands, pFrame);
     SPostPassSDL Pass;
-    if (pFrame->bDepthKey) {
-        PostPassInit(&Pass, pPost, pMain, POST_BLEND_REPLACE_ALPHA, POST_MODE_DEPTH_KEY, pPost->pGpu->pDepthTarget);
-        Pass.Uniforms.Pass[1] = POST_LUT_DEPTH;
+    if (pFrame->bDepthKey)
+        pFilter->RunDepthKey(pCommands, pFrame->bPcDepthKey && pFilter->FirstPersonOverDepth());
+    if (pFrame->bShadowKey) {
+        const bool bMask = pFilter->m_pShadowKeyMask && ShadowMapMaskDrawn();
+        PostPassInit(&Pass, pPost, pMain, POST_BLEND_REPLACE_ALPHA, POST_MODE_SHADOW_KEY, pFilter->m_pShadowKeyStatic);
+        Pass.apSources[1] = pFilter->m_pShadowKeyMask;
+        Pass.Uniforms.Pass[1] = pFilter->m_pShadowKeyStatic ? 1.0f : 0.0f;
+        Pass.Uniforms.Pass[2] = bMask ? 1.0f : 0.0f;
         PostRun(pPost, pCommands, &Pass);
     }
     bool bHalfMatchesMain = false;
@@ -854,6 +900,7 @@ static void RunMain(void *pData, SDL_GPUCommandBuffer *pCommands)
         Noise.bRepeat = true;
         Noise.pVertices = pPost->pVertexBuffer;
         Noise.Range = pFrame->Noise;
+        Noise.Uniforms.Pass[2] = pFrame->bPcFinish ? 1.0f : 0.0f;
     }
     // A full-view grade can write the finish input directly. Secondary
     // views still need to preserve the pixels outside their rectangles.
@@ -921,7 +968,7 @@ static void RunMain(void *pData, SDL_GPUCommandBuffer *pCommands)
             Pass.Uniforms.Pass[2] = pFrame->bPcFinish ? 1.0f : 0.0f;
             Pass.Uniforms.Pass[3] = POST_LUT_BLUR;
             PostRun(pPost, pCommands, &Pass);
-            pKey = PostBlurPc(pPost, pCommands, ppTextures[POST_TEXTURE_KEY], pFrame->fFinishBlur, 0, pFrame->fPcBlurScale, pCurved);
+            pKey = PostBlurPc(pPost, pCommands, ppTextures[POST_TEXTURE_KEY], pFrame->fFinishBlur, 0, pFrame->fPcPixelScale, pCurved);
         } else {
             if (!bHalfMatchesMain)
                 PostCopy(pPost, pCommands, ppTextures[POST_TEXTURE_HALF], bDirectGrade ? ppTextures[POST_TEXTURE_FRAME] : pMain, POST_BLEND_REPLACE);
@@ -1128,6 +1175,10 @@ ZPostFilterSDL::ZPostFilterSDL()
     m_lNoiseRand = NOISE_RAND_SEED;
     m_bLastFrameOk = false;
     m_bZBufBlendEnabled = false;
+    m_pShadowKeyStatic = 0;
+    m_pShadowKeyMask = 0;
+    SDL_zero(m_KeyCameraToClip);
+    m_fKeyFar = 0.0f;
     m_pList = 0;
     SDL_zero(m_Gpu);
     SDL_zero(m_Frame);
@@ -1191,6 +1242,32 @@ void ZPostFilterSDL::UpdateCurvePalettes()
             m_bZBufBlendEnabled = true;
         m_BlendAlphaRemap[POST_PALETTE_SIZE - 1 - i] = static_cast<uint32>(m_ZPalette[i] >> 1) << 24;
     }
+}
+
+bool ZPostFilterSDL::WantsShadowKey()
+{
+    if (!PcDataActive() || !PcLightingActive() || m_ZBlurSortList.Count() || m_fHeatShimmerSpeed != 0.0f || m_bCurveMenuOverride)
+        return false;
+    for (uint32 i = 0; i != POST_PALETTE_SIZE; i++) {
+        if (m_ZPalette[i])
+            return false;
+    }
+    if ((g_pGameData && g_pGameData->IsFrontEnd()) || !ReprisalGraphicsOption("colour_correction"))
+        return false;
+    return SDL_memcmp(m_RPalette[0], m_RPalette[1], sizeof(m_RPalette[0])) != 0 ||
+        SDL_memcmp(m_GPalette[0], m_GPalette[1], sizeof(m_GPalette[0])) != 0 || SDL_memcmp(m_BPalette[0], m_BPalette[1], sizeof(m_BPalette[0])) != 0;
+}
+
+void ZPostFilterSDL::SetShadowKey(SDL_GPUTexture *pStatic, SDL_GPUTexture *pMask)
+{
+    m_pShadowKeyStatic = pStatic;
+    m_pShadowKeyMask = pMask;
+}
+
+void ZPostFilterSDL::SetDepthKeyCamera(const float *pCameraToClip, float fFar)
+{
+    SDL_memcpy(m_KeyCameraToClip, pCameraToClip, sizeof(m_KeyCameraToClip));
+    m_fKeyFar = fFar;
 }
 
 bool ZPostFilterSDL::IsDefaultCurvesPalette(uint32 lPaletteIndex)
@@ -1340,10 +1417,43 @@ void ZPostFilterSDL::AddShimmerGeometry(SPostFrameSDL *pFrame)
     }
 }
 
+// The cells the grain is drawn in, each with its own piece of the noise
+// texture. The PS2's are 64 pixels of its 512 x 448 picture, so a grain is one
+// of its pixels. The PC's (PC 0x4a8710) are 64 pixels of the window, so a grain
+// is a window pixel at any resolution: from the PC installation the port's are
+// too, and never finer than a pixel of the target. Where the vertices would
+// not hold them all (an 8K window), a cell covers more pixels and repeats the
+// texture.
+static void NoiseCells(const SPostFrameSDL *pFrame, uint32 *plColumns, uint32 *plRows, float *pfWidth, float *pfHeight, float *pfRepeat)
+{
+    *plColumns = GPU_TARGET_WIDTH / NOISE_CELL;
+    *plRows = (GPU_TARGET_HEIGHT + NOISE_CELL - 1) / NOISE_CELL;
+    *pfWidth = static_cast<float>(NOISE_CELL) / GPU_TARGET_WIDTH;
+    *pfHeight = static_cast<float>(NOISE_CELL) / GPU_TARGET_HEIGHT;
+    *pfRepeat = 1.0f;
+    if (!pFrame->bPcFinish)
+        return;
+    const float fPixels = static_cast<float>(NOISE_CELL) * SDL_max(pFrame->fPcPixelScale, 1.0f);
+    const uint32 lMaxCells = (POST_MAX_VERTICES - pFrame->lNrVertices) / POST_QUAD_VERTICES;
+    for (float fRepeat = 1.0f; fRepeat <= 64.0f; fRepeat *= 2.0f) {
+        *pfRepeat = fRepeat;
+        *pfWidth = fPixels * fRepeat / static_cast<float>(GpuView().lWidth);
+        *pfHeight = fPixels * fRepeat / static_cast<float>(GpuView().lHeight);
+        *plColumns = static_cast<uint32>(SDL_ceilf(1.0f / *pfWidth));
+        *plRows = static_cast<uint32>(SDL_ceilf(1.0f / *pfHeight));
+        if (*plColumns * *plRows <= lMaxCells)
+            break;
+    }
+}
+
 void ZPostFilterSDL::AddNoiseGeometry(SPostFrameSDL *pFrame)
 {
-    uint32 lColumns = GPU_TARGET_WIDTH / NOISE_CELL;
-    uint32 lRows = (GPU_TARGET_HEIGHT + NOISE_CELL - 1) / NOISE_CELL;
+    uint32 lColumns;
+    uint32 lRows;
+    float fWidth;
+    float fHeight;
+    float fRepeat;
+    NoiseCells(pFrame, &lColumns, &lRows, &fWidth, &fHeight, &fRepeat);
     SPostVertexSDL *pVertices = AddPostVertices(&m_Gpu, pFrame, &pFrame->Noise, lColumns * lRows * POST_QUAD_VERTICES);
     if (!pVertices)
         return;
@@ -1351,8 +1461,9 @@ void ZPostFilterSDL::AddNoiseGeometry(SPostFrameSDL *pFrame)
     uint32 lRandom = VuRandomInit(GetNoiseRand());
     for (uint32 i = 0; i != 4; i++)
         Rotation[i] = GetNoiseRand();
-    float Offsets[(GPU_TARGET_WIDTH / NOISE_CELL + 1) * (GPU_TARGET_HEIGHT / NOISE_CELL + 2)][2];
-    uint8 Alphas[(GPU_TARGET_WIDTH / NOISE_CELL + 1) * (GPU_TARGET_HEIGHT / NOISE_CELL + 2)];
+    // The corners of n cells are at most 2n + 2, in a single row.
+    static float Offsets[2 * (POST_MAX_VERTICES / POST_QUAD_VERTICES) + 2][2];
+    static uint8 Alphas[2 * (POST_MAX_VERTICES / POST_QUAD_VERTICES) + 2];
     uint32 lNrPoints = (lColumns + 1) * (lRows + 1);
     for (uint32 i = 0; i != lNrPoints; i++) {
         lRandom = VuRandomNext(lRandom);
@@ -1369,7 +1480,7 @@ void ZPostFilterSDL::AddNoiseGeometry(SPostFrameSDL *pFrame)
     uint8 Color[4];
     for (uint32 c = 0; c != 3; c++)
         Color[c] = ClampByte(static_cast<int32>(m_fNoiseColor[c] * GS_ONE));
-    float fSpan = m_fNoiseScale * (1.0f - NOISE_EDGE);
+    float fSpan = m_fNoiseScale * fRepeat * (1.0f - NOISE_EDGE);
     const uint32 Quad[POST_QUAD_VERTICES][2] = { { 0, 0 }, { 0, 1 }, { 1, 0 }, { 0, 1 }, { 1, 1 }, { 1, 0 } };
     for (uint32 r = 0; r != lRows; r++) {
         for (uint32 c = 0; c != lColumns; c++) {
@@ -1378,9 +1489,8 @@ void ZPostFilterSDL::AddNoiseGeometry(SPostFrameSDL *pFrame)
                 uint32 lColumn = c + Quad[v][0];
                 uint32 lRow = r + Quad[v][1];
                 Color[3] = Alphas[lRow * (lColumns + 1) + lColumn];
-                SetPostVertex(pVertices++, static_cast<float>(lColumn * NOISE_CELL) / GPU_TARGET_WIDTH,
-                    static_cast<float>(lRow * NOISE_CELL) / GPU_TARGET_HEIGHT, NOISE_EDGE + pOffset[0] + Quad[v][0] * fSpan,
-                    NOISE_EDGE + pOffset[1] + Quad[v][1] * fSpan, Color);
+                SetPostVertex(pVertices++, static_cast<float>(lColumn) * fWidth, static_cast<float>(lRow) * fHeight,
+                    NOISE_EDGE + pOffset[0] + Quad[v][0] * fSpan, NOISE_EDGE + pOffset[1] + Quad[v][1] * fSpan, Color);
             }
         }
     }
@@ -1441,6 +1551,18 @@ void ZPostFilterSDL::PrepareFrame(SPostFrameSDL *pFrame)
     bool bZBlurList = m_ZBlurSortList.Count() != 0;
     pFrame->bZBufBlend = (m_bZBufBlendEnabled && m_Gpu.pGpu->bDepthSampler) || bZBlurList;
     pFrame->bDepthKey = pFrame->bZBufBlend && !bZBlurList;
+    pFrame->bPcDepthKey = pFrame->bDepthKey && PcDataActive() && m_fKeyFar > 0.0f && m_KeyCameraToClip[0] != 0.0f && m_KeyCameraToClip[5] != 0.0f;
+    // A mod's look changes the first curves alone, which the second would
+    // bring back in the shadows.
+    SModAtmosphere KeyAtmo;
+    SModShaderConfig KeyPreset;
+    SDL_zero(KeyAtmo);
+    pFrame->bShadowKey = (m_pShadowKeyStatic || m_pShadowKeyMask) && WantsShadowKey() && !(PortModGetAtmosphere(&KeyAtmo) && KeyAtmo.bActive) &&
+        !(PortModGetShader(&KeyPreset) && KeyPreset.ePreset != MOD_SHADER_NONE);
+    if (pFrame->bShadowKey) {
+        pFrame->bZBufBlend = true;
+        pFrame->bDepthKey = false;
+    }
     for (uint32 p = 0; p != POST_PALETTE_COUNT; p++)
         pFrame->bCurves[p] = !IsDefaultCurvesPalette(p);
     pFrame->bFinish = m_fFinishBlendAmount != 0.0f && pFrame->bCurves[3];
@@ -1451,10 +1573,7 @@ void ZPostFilterSDL::PrepareFrame(SPostFrameSDL *pFrame)
     // (pc-data.md "Post filters").
     static const bool s_bPs2Blur = SDL_getenv("OPENBLOOD_PS2_BLUR") != 0;
     pFrame->bPcBlur = PcDataActive() && !s_bPs2Blur;
-    float fLeft, fWidth, fPixelsW, fPixelsH;
-    pFrame->fPcBlurScale = 1.0f;
-    if (GpuHudArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH) && fPixelsH > 0.0f)
-        pFrame->fPcBlurScale = static_cast<float>(GpuView().lHeight) / fPixelsH;
+    pFrame->fPcPixelScale = GpuPixelsPerWindowPixel();
     static const bool s_bNoFinish = SDL_getenv("OPENBLOOD_NO_FINISH") != 0;
     if (s_bNoFinish)
         pFrame->bFinish = false;
@@ -1481,6 +1600,10 @@ void ZPostFilterSDL::PrepareFrame(SPostFrameSDL *pFrame)
         SDL_memcpy(pFrame->Lut[p * POST_CHANNELS + 2], m_BPalette[p], sizeof(m_BPalette[p]));
     }
     SDL_memcpy(pFrame->Lut[POST_LUT_DEPTH], m_BlendAlphaRemap, sizeof(m_BlendAlphaRemap));
+    if (pFrame->bPcDepthKey) {
+        for (uint32 i = 0; i != POST_PALETTE_SIZE; i++)
+            pFrame->Lut[POST_LUT_DEPTH][i] = static_cast<uint32>(m_ZPalette[i]) << 24;
+    }
     SDL_memcpy(pFrame->Lut[POST_LUT_BLUR], m_BlurPalette, sizeof(m_BlurPalette));
     // COLOUR CORRECTION off (openblood.reprisal_graphics): the level's grading
     // goes and its curves become the identity. The scripted looks keep their
@@ -1665,14 +1788,14 @@ void ZPostFilterSDL::PrepareFrame(SPostFrameSDL *pFrame)
                 m_BPalette[p][255]);
     }
     if (PostTrace() && m_Gpu.pGpu->lFrame % 50 == 0)
-        SDL_Log("post filter frame %u: bloom %d (%u entries, amount %.3f, blur %.3f), depth %d (blur %.3f, zblur %u), curves %d%d%d%d, "
+        SDL_Log("post filter frame %u: bloom %d (%u entries, amount %.3f, blur %.3f), depth %d (blur %.3f, zblur %u, shadow key %d), curves %d%d%d%d, "
                 "last %d (last %.3f, frame %.3f, blur %.3f, angle %.2f %.2f, zoom %.3f %.3f), finish %d (amount %.3f, select %.3f, blur %.3f), "
-                "noise %d (%.3f..%.3f, scale %.3f), shimmer %.3f, first person %u",
+                "noise %d (%.3f..%.3f, scale %.3f, colour %.3f %.3f %.3f), shimmer %.3f, first person %u",
             m_Gpu.pGpu->lFrame, pFrame->bBloom, m_BloomSortList.Count(), m_fBloomAmount, m_fBloomBlurriness, pFrame->bZBufBlend, m_fDepthBlur,
-            m_ZBlurSortList.Count(), pFrame->bCurves[0], pFrame->bCurves[1], pFrame->bCurves[2], pFrame->bCurves[3], pFrame->bLast,
+            m_ZBlurSortList.Count(), pFrame->bShadowKey, pFrame->bCurves[0], pFrame->bCurves[1], pFrame->bCurves[2], pFrame->bCurves[3], pFrame->bLast,
             m_fLastBlendAmountLastBuffer, m_fLastBlendAmountFrameBuffer, m_fLastBlur, m_fLastBlendAngleX, m_fLastBlendAngleY,
             m_fLastBlendZoomX, m_fLastBlendZoomY, pFrame->bFinish, m_fFinishBlendAmount, m_fFinishSelectAmount, m_fFinishBlur,
-            pFrame->bNoise, m_fNoiseMin, m_fNoiseMax, m_fNoiseScale, m_fHeatShimmerSpeed, m_1stPersonEndLayer.Count());
+            pFrame->bNoise, m_fNoiseMin, m_fNoiseMax, m_fNoiseScale, m_fNoiseColor[0], m_fNoiseColor[1], m_fNoiseColor[2], m_fHeatShimmerSpeed, m_1stPersonEndLayer.Count());
 }
 
 void ZPostFilterSDL::Update(ZRenderViewBase *pViewBase)
@@ -1723,11 +1846,13 @@ void ZPostFilterSDL::Update(ZRenderViewBase *pViewBase)
             DrawListAddPass(pList, RunBloom, this, 0, false);
     }
     if (m_1stPersonEndLayer.Count()) {
+        if (!bOff && pFrame->bPcDepthKey && FirstPersonOverDepth())
+            DrawListAddPass(pList, RunSceneDepthKey, this, 0, false, true);
         if (!m_bFirstPersonOnlyInBuffer1)
             AddScreenQuad(pList, m_Gpu.Viewport, DRAW_DEPTH_LESS, true, 0, Z24_PALETTE_DEPTH, 0);
         DrawSortList(pView, &m_1stPersonEndLayer);
     }
-    if (pFrame->bZBufBlend && !pFrame->bDepthKey) {
+    if (pFrame->bZBufBlend && !pFrame->bDepthKey && !pFrame->bShadowKey) {
         AddScreenQuad(pList, m_Gpu.Viewport, DRAW_DEPTH_ALWAYS, false, COLOR_MASK_ALPHA, 0.0f,
             static_cast<uint8>(m_BlendAlphaRemap[POST_PALETTE_SIZE - 1] >> 24));
         DrawListSetColorMaskOverride(pList, COLOR_MASK_ALPHA);

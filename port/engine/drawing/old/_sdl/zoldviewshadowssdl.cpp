@@ -357,7 +357,8 @@ int32 ZOldViewSDL::DrawPcStaticShadows(SShadowEntrySDL *pEntries, int32 iNrShado
         int32 Scissor[DRAW_SCISSOR_WORDS];
         SDL_memcpy(Scissor, pList->Scissor, sizeof(Scissor));
         ZCameraViewEntrySDL *pCamera = EntryCamera(s_aPcShadowEntries[0].pEntry);
-        SDL_GPUTexture *pShadow = ShadowMapStaticTarget(pList, pCamera ? pCamera->m_RootToClip : 0);
+        const bool bKeep = m_pPostFilter && static_cast<ZPostFilterSDL *>(m_pPostFilter)->WantsShadowKey();
+        SDL_GPUTexture *pShadow = ShadowMapStaticTarget(pList, pCamera ? pCamera->m_RootToClip : 0, bKeep);
         DrawListSetShadowTarget(pList, pShadow);
         for (int32 a = 0; a < iNrPc; a++) {
             const SPcStaticShadowExtension *pPc = EntryPcShadow(s_aPcShadowEntries[a].pEntry);

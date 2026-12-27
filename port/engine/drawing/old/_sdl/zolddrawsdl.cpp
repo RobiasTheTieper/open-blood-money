@@ -8,11 +8,17 @@
 #include "engine/mods/_sdl/modlua.h"
 #include "engine/zstdlib/zbasegeom.h"
 #include "engine/drawing/old/_sdl/watersdl.h"
+#include "engine/drawing/_sdl/pclightingsdl.h"
+#include "engine/drawing/zbonemodifybase.h"
 #include "engine/drawing/zprimcontrolbase.h"
+#include "engine/geomsextend/zlnkobj.h"
 #include "engine/geomsbase/zcamera.h"
 #include "engine/drawing/old/ztexturebase.h"
 #include "engine/system/sysinterface.h"
 #include "engine/zstdlib/zmath.h"
+
+// PC 0x7619c0.
+static const float PC_CASTER_DISTANCE = 2000.0f;
 
 bool g_CancelMaterialBreak = false;
 float g_mirrorbiaslimit = 0.1f;
@@ -271,7 +277,21 @@ void ZOldDrawSDL::DrawShadow(const ZBaseGeom *pLight, const ZBaseGeom *pCaster, 
     QueueShadow(pLight, pCaster, 1.0f);
 }
 
-void ZOldDrawSDL::QueueShadow(const ZBaseGeom *pLight, const ZBaseGeom *pCaster, float fAlpha)
+// The PS2 leaves out a caster more than 1,000 units from the camera. The PC
+// (0x474db0) takes characters only, up to 2,000, where HandleShadows' own fade
+// ends; without this nobody past 1,000 cast a shadow, whatever that fade gave.
+bool ZOldDrawSDL::ValidateCaster(const ZBaseGeom *pCaster) const
+{
+    if (!PcLightingActive())
+        return ZOldDrawBase::ValidateCaster(pCaster);
+    if (!pCaster->m_lDrawId || (pCaster->m_lControl & BASEGEOM_NoDraw) || !(pCaster->m_lControl & BASEGEOM_CastShadow) ||
+        !IsGeomType<ZLNKOBJ>(pCaster))
+        return false;
+    ZBoneModifyBase *pBoneModify = static_cast<ZLNKOBJ *>(pCaster->GetGeom())->GetBoneModifier();
+    return pBoneModify && pBoneModify->GetDistanceFromCamera() <= PC_CASTER_DISTANCE;
+}
+
+void ZOldDrawSDL::QueueShadow(const ZBaseGeom *pLight, const ZBaseGeom *pCaster, float fAlpha, uint32 lReceivers)
 {
     if (!m_Views.Count() || !pCaster || !pCaster->m_lDrawId)
         return;
@@ -279,5 +299,5 @@ void ZOldDrawSDL::QueueShadow(const ZBaseGeom *pLight, const ZBaseGeom *pCaster,
     // No GPU (a headless run): no draw list to draw into.
     if (!pView->DrawList()->pGpu)
         return;
-    ShadowMapDraw(pView->DrawList(), pLight, pCaster, GetDrawEntry(pCaster->m_lDrawId), fAlpha);
+    ShadowMapDraw(pView->DrawList(), pLight, pCaster, GetDrawEntry(pCaster->m_lDrawId), fAlpha, lReceivers);
 }

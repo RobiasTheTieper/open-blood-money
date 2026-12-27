@@ -182,7 +182,7 @@ void StaticProjectionRecordMesh(SDrawListSDL *pList, const ZGeomDrawEntry *pEntr
     pMesh->Mesh.FogDepth[1] = fFogAdd;
     // staticprojection.hlsl: the normal is a float vector, not an encoded colour.
     pMesh->Mesh.FogDepth[2] = pDrawn->lVertices == STATIC_PROJECTION_PC_MATERIAL ? 1.0f : 0.0f;
-    pMesh->Mesh.FogDepth[3] = 0.0f;
+    pMesh->Mesh.FogDepth[3] = pList->pGpu->pMsaaDepth ? 1.0f : 0.0f;
     pMesh->lVertices = pDrawn->lVertices;
     pMesh->pVertexBuffer = pDrawn->pVertexBuffer;
     pMesh->pIndexBuffer = pDrawn->pIndexBuffer;

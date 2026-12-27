@@ -25,6 +25,8 @@ enum ELightTypeSDL {
 
 struct SLightSDL {
     uint8 lType;
+    // The PC's light control 0x4 (LightsPcEnvironment): see SStaticLightSDL.
+    bool bAmbient;
     float vPosition[3];
     float vAxis[3];
     float vSide[3];
@@ -44,6 +46,7 @@ struct SLightSDL {
 struct SLightSetSDL {
     bool bEnvironment;
     bool bDirectional;
+    bool bEnvAmbient;
     float vEnvDirection[3];
     float vEnvDirectionColor[3];
     float vEnvAmbientColor[3];
@@ -58,6 +61,9 @@ struct SLightSetSDL {
 
 struct SStaticLightSDL {
     uint8 lType;
+    // The light goes to the ambient stream: a soft fill without a direction,
+    // so no bump and no highlight of it.
+    bool bAmbient;
     float vPosition[3];
     float vAxis[3];
     float vSide[3];
@@ -74,6 +80,7 @@ struct SStaticLightSDL {
 
 struct SStaticLightingSDL {
     bool bDirectional;
+    bool bEnvAmbient;
     float vEnvDirection[3];
     float vEnvDirectionColor[3];
     float vEnvAmbientColor[3];
@@ -92,6 +99,9 @@ struct SDot3LightingSDL {
     uint32 lNrLights;
 };
 
+// Whether a light follows one of the same list (its master), which stands for
+// both.
+bool LightsMasterListed(ZBaseGeom *pLight, ZBaseGeom *const *ppLights, uint32 lNrLights);
 void LightsGather(ZOldDrawBase *pDraw, ZGeomDrawEntry *pGeomDraw, SLightSetSDL *pSet);
 void LightsEnvironment(ZGeomDrawEntry *pGeomDraw, SLightSetSDL *pSet);
 // The PC lights a rigid mesh as it lights a skinned one, with v4BonesLights
@@ -100,7 +110,11 @@ void LightsEnvironment(ZGeomDrawEntry *pGeomDraw, SLightSetSDL *pSet);
 // PC-data mode a geom with bones (or drawn by an owner with bones) gets that
 // set here, from the entry's DirectLights, for the PC material draw's
 // per-vertex streams. False when it has none or they are not computed yet.
-bool LightsBoneSet(ZGeomDrawEntry *pGeomDraw, SLightSetSDL *pSet);
+// bLamps as CharacterLights' (characterlightssdl.h).
+bool LightsBoneSet(ZOldDrawBase *pDraw, ZGeomDrawEntry *pGeomDraw, bool bLamps, SLightSetSDL *pSet);
+// The character whose bone lights a geom takes: its owner, or itself; 0 when
+// neither has bones.
+ZGeomDrawEntry *LightsBoneOwner(ZGeomDrawEntry *pGeomDraw);
 // Whether a directional environment lights as the PC's does: playing from a
 // PC installation with pc_lighting. The PC's static vertex streams (PC
 // 0x0047ff10 stores the back colour and front - back; 0x0047ef40 adds the
@@ -115,7 +129,18 @@ SLightSetSDL *LightsStoreForGeom(const ZGeomDrawEntry *pGeomDraw);
 void LightsForgetGeom(const ZGeomDrawEntry *pGeomDraw);
 void LightsCacheClear();
 void LightsStaticSetup(const SLightSetSDL *pSet, const ZMatrix *pObjectToRoot, SStaticLightingSDL *pOut);
+// The light at a vertex, 128 for 1.0: LightsStaticVertex cuts it to a byte as
+// the PS2 does, LightsStaticVertexColor leaves it whole.
 void LightsStaticVertex(const SStaticLightingSDL *pLighting, const float *pPosition, const float *pNormal, uint8 *pColor);
+void LightsStaticVertexColor(const SStaticLightingSDL *pLighting, const float *pPosition, const float *pNormal, float *pColor);
+// One byte of the PC's light streams: the light (128 for 1.0) times half the
+// vertex colour's byte, which the PC's shader doubles. The PC rounds it to the
+// nearest byte (PC 0x4a2120), but cuts it off for a mesh it merges with others
+// (PcMergedMesh; cvttps2pi at PC 0x49c276). In a dim room a byte is several
+// percent of the light: rounded, M08's walls were 5 % too blue and M10's road
+// 4 % too bright against pictures of the PC game; cut off, M12's coach was too
+// dark.
+uint8 LightsStreamByte(float fLight, uint8 lPcColor, bool bMerged);
 // LightsStaticVertex's light split as the PC's static vertex streams (the
 // PC material draw, zoldviewpcmaterialsdl.cpp; the PC fills them in
 // FUN_0049eb00 with the lighting at 0x0047ef40): a hemisphere environment as a

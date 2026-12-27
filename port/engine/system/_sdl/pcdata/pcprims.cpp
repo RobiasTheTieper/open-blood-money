@@ -9,6 +9,7 @@
 #include "engine/system/_sdl/pcdata/pcwater.h"
 #include "engine/system/_sdl/pcdata/pcstaticshadow.h"
 #include "engine/system/_sdl/pcdata/pcmaterialfx.h"
+#include "engine/drawing/old/_sdl/primdecodesdl.h"
 #include <SDL3/SDL.h>
 #include <math.h>
 #include <stdio.h>
@@ -64,6 +65,7 @@ enum {
     DRAWMODE_CLAMP_V = 0x8000,
     DRAWMODE_MIRROR_MASK = 0x10000,     // a mirror surface: ZOldDrawBase::GeomCreate gives the geom a mirror id list
     DRAWMODE_FORCE_NO_ZWRITE = 0x40000,
+    DRAWMODE_NO_ZTEST = 0x20000,
     DRAWMODE_NO_FOG = 0x100000,         // PRIMDRAWMODE_NO_FOG; the PC's effects test the same bit
     DRAWMODE_PC_BLEND = 0x400000,       // PC object flag; CalcGSRegs reads it as "alpha blend", so it is dropped
     DRAWMODE_HIDDEN = 0x800000,
@@ -507,7 +509,19 @@ struct SDrawSetup {
     // pc_shading: a Mirror-class surface drawn with the PS2 engine's planar
     // mirror (DRAWMODE_MIRROR_MASK and an SPrimHeaderStripMirror).
     bool bMirror;
+    uint32 lDrawOrder;          // SPcDrawOrder::lOrder
 };
+
+uint32 DrawOrder(const SPcMaterial *pMat)
+{
+    return pMat ? PCORDER_PRESENT | (static_cast<uint32>(pMat->lRank) << PCORDER_RANK_SHIFT) | pMat->lPriority : 0;
+}
+
+void WriteDrawOrder(uint8 *p, uint32 lOrder)
+{
+    Write32(p, PCORDER_MAGIC);
+    Write32(p + 4, lOrder);
+}
 
 // A colour channel, 1.0 = 255, truncated as the PS2 exporter did.
 uint8 ColorByte(float f)
@@ -576,6 +590,7 @@ void MakePcMaterialFx(const SPcMaterial *pMat, bool bBlend, SPcMaterialExtension
 {
     memset(pOut, 0, sizeof(*pOut));
     pOut->lMagic = PCMATFX_MAGIC;
+    pOut->lDrawOrder = DrawOrder(pMat);
     pOut->lTechnique = PcFxTechnique(pMat);
     pOut->lBlend = PcFxBlend(pMat);
     uint32 lFlags = 0;
@@ -698,9 +713,9 @@ void MakePcMaterialFx(const SPcMaterial *pMat, bool bBlend, SPcMaterialExtension
 // (zoldviewpcmaterialsdl.cpp):
 //   - Glow (Glow20.fx) with its alpha fade, cube-map reflection or scrolling;
 //   - Glass and GlassSurface (Glass.fx, GlassSurface.fx), which draw over the
-//     refracted frame: DRAWMODE_ALPHA_BLEND sorts them after the opaque strips
-//     (ZOldViewBase::CalcTexturePrioity), as the PC draws its Refraction layer
-//     after the Ambient one;
+//     refracted frame in the PC's Refraction pass, after the opaque strips and
+//     before the blended ones (ZOldViewBase::CalcTexturePrioity,
+//     viewoverridesdl.cpp);
 //   - Mirror (Mirror.fx): DRAWMODE_MIRROR_MASK makes the geom a PS2 planar
 //     mirror (ZOldDrawBase::GeomCreate), so the engine gathers and the port
 //     draws the reflected view where the surface is (the PC's
@@ -760,7 +775,9 @@ void MakePcStripFx(const SPcMaterial *pMat, bool bBlend, SDrawSetup *pOut, uint3
 //     would read as alpha blending, SUBTRACTIVE, and FORCE_NO_ZWRITE (PC
 //     mesh rendering in ZRenderMaterialBinderRenderStateD3DFX 0x00495670
 //     sets ZWriteEnable solely from RSTA BMOD: on for opaque/TRANS, off
-//     for decals, additive, and shadows; only sprites read bit 0x40000);
+//     for decals, additive, and shadows; only sprites read bit 0x40000) and
+//     NO_ZTEST (its effect files always test depth: the sky, which has it,
+//     is drawn among the rest);
 //   - a PC destination without DD_MIRROR becomes SKIP_MIRROR_VIEW (the PS2
 //     never sets DD_MIRROR);
 //   - the material's blend mode adds the PS2 blend bits and drops
@@ -769,7 +786,7 @@ void MakePcStripFx(const SPcMaterial *pMat, bool bBlend, SDrawSetup *pOut, uint3
 //     material; 0x10, which no PS2 code reads, is set like the PS2 data does.
 void MakeDrawSetup(const SPcMaterial *pMat, uint8 lPcDrawDestination, uint32 lPcDrawMode, SDrawSetup *pOut)
 {
-    uint32 lMode = lPcDrawMode & ~(DRAWMODE_PC_BLEND | DRAWMODE_SUBTRACTIVE | DRAWMODE_FORCE_NO_ZWRITE);
+    uint32 lMode = lPcDrawMode & ~(DRAWMODE_PC_BLEND | DRAWMODE_SUBTRACTIVE | DRAWMODE_FORCE_NO_ZWRITE | DRAWMODE_NO_ZTEST);
     pOut->bHidden = (lPcDrawMode & DRAWMODE_HIDDEN) != 0;
     pOut->lDrawDestination = static_cast<uint8>(lPcDrawDestination & ~DD_MIRROR);
     if ((lPcDrawDestination & DD_RGB) && !(lPcDrawDestination & DD_MIRROR))
@@ -786,6 +803,7 @@ void MakeDrawSetup(const SPcMaterial *pMat, uint8 lPcDrawDestination, uint32 lPc
     pOut->bPcFx = false;
     pOut->bStripFx = false;
     pOut->bMirror = false;
+    pOut->lDrawOrder = DrawOrder(pMat);
     memset(&pOut->PcFx, 0, sizeof(pOut->PcFx));
     bool bBlend = pMat && pMat->lBlend != PCBLEND_NONE;
     if (pOut->bHidden) {
@@ -883,11 +901,8 @@ void MakeDrawSetup(const SPcMaterial *pMat, uint8 lPcDrawDestination, uint32 lPc
         // Static and rigid SkinCloth meshes also use Cloth20.fx (bump, specular,
         // and rim lighting), so let them emit dot3 + PcFx records just like Standard.
         // A blended material's terms stay on a dot3 record, whose tangent
-        // and binormal streams the PC material program reads; the port's
-        // ZOldViewBase::CalcTexturePrioity (viewoverridesdl.cpp) sorts a dot3
-        // record whose PC material blends with the blended strips (19), after
-        // the opaque ground a decal lies on (M11's puddle and tyre marks) and
-        // the characters behind a window (M03's glass doors). As plain strips
+        // and binormal streams the PC material program reads; its draw order
+        // (WriteDrawOrder) puts it where the PC draws it. As plain strips
         // records (round 9) they lost the tangent streams, and the frame the
         // program rebuilds from the derivatives striped M06's tablecloths and
         // left black and white pixels on them (pc-data.md "Blended surfaces").
@@ -949,7 +964,7 @@ struct SVertex {
     float b[3];
     float uv[2];
     uint8 c[4];                 // RGBA, PS2 units (0x80 = 1.0)
-    uint8 cRaw[3];              // RGB, PC 0..255 for untextured plain strips (general.hlsl:88)
+    uint8 cRaw[4];              // RGBA, the PC's own bytes (0xff = 1.0)
     uint8 lNrBones;
     uint8 aSlot[4];             // copy-bone slots, most weight first
     uint8 aWeight[4];           // 0..255, summing to 255
@@ -978,6 +993,7 @@ struct SObject {
     TPcArray<uint32> CopyBones;   // (rows, offset) pairs for lCopyBones
     uint32 lNrSlots;
     bool bHasNormals;
+    bool bSourceAlpha;          // blended by texel alpha times vertex alpha
     // Static shadow objects (0x80 bytes, 16-byte vertices: position, colour
     // whose alpha is the shadow intensity).
     bool bShadow;
@@ -1274,8 +1290,9 @@ bool ReadObject(const SPcBuffer &Pc, const SPcMaterials &Materials, uint32 h, SO
     // as UnpackColor gives, drew these surfaces twice as opaque as either
     // version does. SHADOW (ZERO, INVSRCCOLOR) and TRANSADD_ON_OPAQUE (ONE,
     // INVSRCALPHA) do not blend by source alpha, and opaque materials keep
-    // 0x80 for 255, as the disc's records have it, for their alpha test.
-    bool bSourceAlpha = false;
+    // 0x80 for 255, as the disc's records have it, for their alpha test. The
+    // stream holds the PC's byte and the decoder divides it.
+    pObj->bSourceAlpha = false;
     if (pMat && pMat->lDiffuseMap && !pObj->bShadow && !(pObj->lPcDrawMode & DRAWMODE_HIDDEN)) {
         switch (pMat->lBlend) {
         case PCBLEND_TRANS:
@@ -1283,7 +1300,7 @@ bool ReadObject(const SPcBuffer &Pc, const SPcMaterials &Materials, uint32 h, SO
         case PCBLEND_ADD:
         case PCBLEND_ADD_ON_OPAQUE:
         case PCBLEND_ADD_BEFORE_TRANS:
-            bSourceAlpha = true;
+            pObj->bSourceAlpha = true;
             break;
         default:
             break;
@@ -1335,8 +1352,9 @@ bool ReadObject(const SPcBuffer &Pc, const SPcMaterials &Materials, uint32 h, SO
         V.cRaw[0] = static_cast<uint8>((lColor >> 16) & 0xff);
         V.cRaw[1] = static_cast<uint8>((lColor >> 8) & 0xff);
         V.cRaw[2] = static_cast<uint8>(lColor & 0xff);
+        V.cRaw[3] = static_cast<uint8>(lColor >> 24);
         UnpackColor(lColor, V.c);
-        if (bSourceAlpha)
+        if (pObj->bSourceAlpha)
             V.c[3] = static_cast<uint8>(((lColor >> 24) + 2) >> 2);
         if (V.n[0] != 0.0f || V.n[1] != 0.0f || V.n[2] != 0.0f)
             pObj->bHasNormals = true;
@@ -2115,7 +2133,7 @@ bool EncodeSubPrim(SBuilder &Out, const SObject &Obj, const SPieces &Pieces, uin
                 }
             } else {
                 for (uint32 i = 0; i != C.lElems; i++)
-                    ColorStream.Put(Obj.Vertices[pIndices[i]].c, 4);
+                    ColorStream.Put(Obj.Vertices[pIndices[i]].cRaw, 4);
             }
         }
         if (bDot3) {
@@ -2154,6 +2172,14 @@ bool EncodeSubPrim(SBuilder &Out, const SObject &Obj, const SPieces &Pieces, uin
     }
     uint32 lVertices = 0, lUVs = 0, lColors = 0, lChunks = 0, lWeights = 0, lKeys = 0, lTangents = 0, lBiNormals = 0;
     if (bOk) {
+        // The tangents, then the binormals, follow the vertex packets in their
+        // block (primdecodesdl.cpp, PRIMDECODE_TANGENTS_AFTER_VERTICES), so
+        // that a bump-mapped sub-prim takes no handle more than a plain one:
+        // the mission scenes are close to the handle table's size.
+        if (bDot3) {
+            aVertexStreams[0].Put(TangentStream.p, TangentStream.n);
+            aVertexStreams[0].Put(BiNormalStream.p, BiNormalStream.n);
+        }
         lVertices = Out.Add(aVertexStreams[0]);
         lChunks = Out.Add(ChunkTable);
         bOk = lVertices && lChunks;
@@ -2164,6 +2190,10 @@ bool EncodeSubPrim(SBuilder &Out, const SObject &Obj, const SPieces &Pieces, uin
         if (bOk && bColors) {
             lColors = Out.Add(ColorStream);
             bOk = lColors != 0;
+            // The PC's colours are kept whole (primdecodesdl.h): a glow's
+            // faint edge or a sheet of mist has an alpha of a few 255ths.
+            if (bOk && !bUntexturedPlain)
+                lColors |= PRIMCOLORS_PC_BIT | (Obj.bSourceAlpha ? PRIMCOLORS_SOURCE_ALPHA_BIT : 0);
             pReport->lColorStreams++;
         }
         if (bOk && bBones) {
@@ -2171,15 +2201,11 @@ bool EncodeSubPrim(SBuilder &Out, const SObject &Obj, const SPieces &Pieces, uin
             bOk = lWeights != 0;
         }
         if (bOk && bDot3) {
-            // One block, tangents then binormals; lBiNormals is its handle
-            // with bit 31 set (primdecodesdl.cpp), which spares a handle per
-            // sub-prim: the mission scenes are close to the handle table's size.
-            TangentStream.Put(BiNormalStream.p, BiNormalStream.n);
-            lTangents = Out.Add(TangentStream);
-            lBiNormals = lTangents | 0x80000000u;
-            bOk = lTangents != 0;
-            if (bOk)
-                Out.AddRef(lTangents);
+            // Both name the vertex block, with bit 31 set: a reference each,
+            // as FreePrimData frees them one by one.
+            lTangents = lBiNormals = lVertices | 0x80000000u;
+            Out.AddRef(lVertices);
+            Out.AddRef(lVertices);
         }
         if (bOk && lKeyCount > 1) {
             SPcBytes Keys;
@@ -2200,7 +2226,7 @@ bool EncodeSubPrim(SBuilder &Out, const SObject &Obj, const SPieces &Pieces, uin
                 Keys.U32(0);
                 Keys.U32(lColors);
                 if (lColors)
-                    Out.AddRef(lColors);
+                    Out.AddRef(lColors & ~(PRIMCOLORS_PC_BIT | PRIMCOLORS_SOURCE_ALPHA_BIT));
             }
             if (bOk) {
                 lKeys = Out.Add(Keys);
@@ -2246,6 +2272,8 @@ bool EncodeSubPrim(SBuilder &Out, const SObject &Obj, const SPieces &Pieces, uin
         pSub->lRecordSize = PCMATFX_STRIPS_OFFSET + sizeof(Setup.PcFx);
         pReport->lPcMaterialFx++;
         pReport->lPcStripFx++;
+    } else if (!bBones && !bDot3) {
+        WriteDrawOrder(r + PCMATFX_STRIPS_OFFSET, Setup.lDrawOrder);
     }
     if (bDot3) {
         Write32(r + 0x48, lTangents);
@@ -2260,6 +2288,9 @@ bool EncodeSubPrim(SBuilder &Out, const SObject &Obj, const SPieces &Pieces, uin
             memcpy(r + PCMATFX_OFFSET, &Setup.PcFx, sizeof(Setup.PcFx));
             pSub->lRecordSize = PCMATFX_OFFSET + sizeof(Setup.PcFx);
             pReport->lPcMaterialFx++;
+        } else {
+            WriteDrawOrder(r + PCMATFX_OFFSET, Setup.lDrawOrder);
+            pSub->lRecordSize = PCMATFX_OFFSET + sizeof(SPcDrawOrder);
         }
         pReport->lDot3SubPrims++;
     }
@@ -2273,6 +2304,9 @@ bool EncodeSubPrim(SBuilder &Out, const SObject &Obj, const SPieces &Pieces, uin
             memcpy(r + PCMATFX_BONE_OFFSET, &Setup.PcFx, sizeof(Setup.PcFx));
             pSub->lRecordSize = PCMATFX_BONE_OFFSET + sizeof(Setup.PcFx);
             pReport->lPcMaterialFx++;
+        } else {
+            WriteDrawOrder(r + PCMATFX_BONE_OFFSET, Setup.lDrawOrder);
+            pSub->lRecordSize = PCMATFX_BONE_OFFSET + sizeof(SPcDrawOrder);
         }
     }
     return true;
@@ -2910,6 +2944,9 @@ bool EncodeScatter(SBuilder &Out, const SPcBuffer &Pc, const SPcMaterials &Mater
     // fire's bloom behind them showed through). The grass draw then leaves
     // out the PS2's second pass for the failing texels in PC-data mode.
     r[0x9c] = pMat ? (pMat->bAlphaTest ? static_cast<uint8>(pMat->lAlphaRef >> 1) : 0) : 0x3f;
+    const uint32 lOrder = DrawOrder(pMat);
+    for (uint32 i = 0; i != 3; i++)
+        r[PCORDER_SCATTER_OFFSET + i] = static_cast<uint8>(lOrder >> (8 * i));
     // Master tiles and objects in one block, as PrimInstanceCreateScatter and
     // the port's grass draw read the objects right after the tiles.
     SPcBytes Master;
@@ -3019,7 +3056,7 @@ bool MirrorChain(TPcArray<SSubPrim> &Subs, const TPcArray<uint32> &Chain, const 
 // Converts one object into one or more sub-prims (more when it needs over
 // MAX_CHUNKS chunks).
 bool ConvertObject(SBuilder &Out, const SPcMaterials &Materials, const SObject &Obj, uint32 lObjectIndex, TPcArray<SSubPrim> &Subs,
-    uint32 lDot3MinTriangles, SPcPrimsReport *pReport)
+    SPcPrimsReport *pReport)
 {
     const SPcMaterial *pMat = PcFindMaterial(&Materials, Obj.lMaterialId);
     if (!pMat)
@@ -3040,8 +3077,13 @@ bool ConvertObject(SBuilder &Out, const SPcMaterials &Materials, const SObject &
     }
     SDrawSetup Setup;
     MakeDrawSetup(pMat, Obj.lPcDrawDestination, Obj.lPcDrawMode, &Setup);
-    if (Obj.Triangles.n / 3 < lDot3MinTriangles)
-        Setup.bDot3 = false;
+    // The meshes the PC merges into one vertex buffer (PC 0x49ce20): a
+    // Standard material's, not tweened, not a billboard, of 256 vertices at
+    // most.
+    if (pMat && pMat->lClass == PCMATCLASS_STANDARD && Obj.lSubType == PC_SUBTYPE_STANDARD && Obj.pRecord[0x0d] == 0 && Obj.lNrVertices <= 256) {
+        Setup.lDrawOrder |= PCORDER_MERGED;
+        Setup.PcFx.lDrawOrder |= PCORDER_MERGED;
+    }
     bool bBones = Obj.lSubType == PC_SUBTYPE_WEIGHTED;
     SStrips Strips;
     if (!MakeStrips(Obj.Triangles, &Strips) || !SortStrips(&Strips))
@@ -3122,8 +3164,6 @@ bool ConvertLight(SBuilder &Out, const SPcBuffer &Pc, uint32 h)
         return false;
     memcpy(a, p, lCopy);
     uint32 lColor = Read32(a + 0x10);
-    if (lLightType <= 2 && ReadF(a + 0x14) < 0.0f)
-        WriteF(a + 0x14, 0.0f);
     float fNear = ReadF(a + 0x20), fFar = ReadF(a + 0x24);
     if (lLightType == 1) {
         WriteF(a + 0x2c, fFar * ReadF(a + 0x28));
@@ -3345,10 +3385,8 @@ static void SetPrimPcObject(uint32 lHandle, uint32 lSlot)
         s_alPrimPcObject[lHandle] = static_cast<uint16>(lSlot + 1);
 }
 
-// One conversion; bump-mapped objects of fewer than lDot3MinTriangles
-// triangles stay plain strips.
-static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pMat, size_t lMatSize, const uint8 *pPrp, size_t lPrpSize,
-    uint8 **ppOut, size_t *plOut, SPcPrimsReport *pReport, SPcPrimsObjectMap *pMap, uint32 lDot3MinTriangles)
+bool PcConvertPrimsMapped(const uint8 *pPrm, size_t lPrmSize, const uint8 *pMat, size_t lMatSize, const uint8 *pPrp, size_t lPrpSize,
+    uint8 **ppOut, size_t *plOut, SPcPrimsReport *pReport, SPcPrimsObjectMap *pMap)
 {
     memset(s_alPrimMaterialDesc, 0, sizeof(s_alPrimMaterialDesc));
     memset(s_alPrimPcObject, 0, sizeof(s_alPrimPcObject));
@@ -3522,7 +3560,7 @@ static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pM
     for (uint32 i = 0; i != Objects.n && !bFailed; i++) {
         FirstSub[i] = Subs.n;
         NrSubs[i] = 0;
-        if (!ConvertObject(Out, Materials, *Objects[i], i, Subs, lDot3MinTriangles, pReport)) {
+        if (!ConvertObject(Out, Materials, *Objects[i], i, Subs, pReport)) {
             if (Out.bFailed)
                 bFailed = true;
             pReport->lObjectsFailed++;
@@ -3880,29 +3918,6 @@ static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pM
     }
     pReport->lBytesOut = static_cast<uint32>(*plOut);
     return true;
-}
-
-// Dot3 sub-prims take a handle each for their tangent frames, and the larger
-// mission scenes are close to the handle table's size (M06 does not fit with
-// every bump-mapped object as dot3). A scene that does not fit is converted
-// again with dot3 kept for the larger objects only, then without dot3. The
-// prim and collision converters both call this, so they reach the same buffer.
-bool PcConvertPrimsMapped(const uint8 *pPrm, size_t lPrmSize, const uint8 *pMat, size_t lMatSize, const uint8 *pPrp, size_t lPrpSize,
-    uint8 **ppOut, size_t *plOut, SPcPrimsReport *pReport, SPcPrimsObjectMap *pMap)
-{
-    SPcPrimsReport LocalReport;
-    if (!pReport)
-        pReport = &LocalReport;
-    static const uint32 s_aDot3MinTriangles[] = { 0, 32, 128, 512, 0xffffffff };
-    for (uint32 i = 0; i != sizeof(s_aDot3MinTriangles) / sizeof(s_aDot3MinTriangles[0]); i++) {
-        if (ConvertPrimsOnce(pPrm, lPrmSize, pMat, lMatSize, pPrp, lPrpSize, ppOut, plOut, pReport, pMap, s_aDot3MinTriangles[i]))
-            return true;
-        if (pMap)
-            PcFreePrimsObjectMap(pMap);
-        if (!pReport->lDot3SubPrims)
-            return false;               // no dot3 to drop: the failure has another cause
-    }
-    return false;
 }
 
 bool PcConvertPrims(const uint8 *pPrm, size_t lPrmSize, const uint8 *pMat, size_t lMatSize, const uint8 *pOct, size_t lOctSize,
@@ -4841,7 +4856,7 @@ bool ApplyCharacter(SMerge &M, SBuilder &Out, const TPcArray<uint32> &Chain, con
         for (uint32 i = 0; i != Pairs.n; i++)
             pObj->CopyBones.Push(Pairs[i]);
         TPcArray<SSubPrim> Subs;
-        bool bOk = ConvertObject(Out, M.Materials, *pObj, 0, Subs, 0xffffffffu, &PrimsReport) && Subs.n;
+        bool bOk = ConvertObject(Out, M.Materials, *pObj, 0, Subs, &PrimsReport) && Subs.n;
         DeleteObject(pObj);
         if (!bOk)
             return false;

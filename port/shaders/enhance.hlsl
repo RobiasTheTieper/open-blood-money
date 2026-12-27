@@ -1,7 +1,7 @@
 // Optional picture enhancements (docs/guide/enhancements.md): screen-space
-// ambient occlusion, FXAA-style anti-aliasing and the brightness setting. Every pass draws one
-// full-screen triangle; each fragment entry reads Source (slot 0) and the
-// scene's depth (slot 1).
+// ambient occlusion, FXAA-style anti-aliasing and the brightness setting. Every
+// pass but the characters' mask (PSCharacter) draws one full-screen triangle;
+// each fragment entry reads Source (slot 0) and the scene's depth (slot 1).
 
 struct VSOutput
 {
@@ -17,6 +17,11 @@ SamplerState SourceSampler : register(s0, space2);
 Texture2D<float4> Depth : register(t1, space2);
 [[vk::combinedImageSampler]] [[vk::binding(1, 2)]]
 SamplerState DepthSampler : register(s1, space2);
+// PSApply: the characters' mask. The launcher's depth of field: its tiles.
+[[vk::combinedImageSampler]] [[vk::binding(2, 2)]]
+Texture2D<float4> Tiles : register(t2, space2);
+[[vk::combinedImageSampler]] [[vk::binding(2, 2)]]
+SamplerState TilesSampler : register(s2, space2);
 
 [[vk::binding(0, 3)]]
 cbuffer EnhanceUniforms : register(b0, space3)
@@ -216,13 +221,62 @@ float4 PSBlur(VSOutput Input) : SV_Target0
     return float4(Sum / max(Weights, 1e-4), Center.y, 0.0, 1.0);
 }
 
+struct CharacterInput
+{
+    [[vk::location(0)]] float4 Position : TEXCOORD0;
+    [[vk::location(1)]] float2 UV : TEXCOORD1;
+    [[vk::location(2)]] float4 Color : TEXCOORD2;
+};
+
+struct CharacterOutput
+{
+    float4 Position : SV_Position;
+    [[vk::location(0)]] nointerpolation float3 Tolerance : TEXCOORD0;
+};
+
+[[vk::binding(0, 1)]]
+cbuffer CharacterUniforms : register(b0, space1)
+{
+    // Object space to the view's clip space, as the mesh was drawn.
+    row_major float4x4 ObjectToClip;
+    // How much nearer and how much farther than the scene the character may be
+    // (shares of the depth: the two draws may round differently), and the
+    // weight of its slope across the pixel. Unused w.
+    float4 CharacterTolerance;
+};
+
+CharacterOutput VSCharacter(CharacterInput Input)
+{
+    CharacterOutput Output;
+    Output.Position = mul(Input.Position, ObjectToClip);
+    Output.Tolerance = CharacterTolerance.xyz;
+    return Output;
+}
+
+// Source is the scene's depth here. Only an equal depth is the character's: a
+// nearer one is a cut-out part of it (hair), with the scene showing through.
+// With MSAA the scene's depth is the nearest sample's, and the pipeline's depth
+// test removes the samples behind the scene.
+float4 PSCharacter(CharacterOutput Input) : SV_Target0
+{
+    float Scene = Source.Load(int3(int2(Input.Position.xy), 0)).r;
+    float Nearer = Input.Position.z - Scene;
+    float Slope = (abs(ddx(Input.Position.z)) + abs(ddy(Input.Position.z))) * Input.Tolerance.z;
+    if (Nearer > Scene * Input.Tolerance.x + Slope || -Nearer > Scene * Input.Tolerance.y)
+        discard;
+    return float4(1.0, 1.0, 1.0, 1.0);
+}
+
 // The occlusion brought up to the target's size from the four nearest
 // half-size texels, weighted by position and by how close their distance is
 // to this pixel's; multiplied into the picture by the pipeline's blend
-// (destination times source colour).
+// (destination times source colour). The characters (Tiles holds their mask)
+// keep their own shading.
 float4 PSApply(VSOutput Input) : SV_Target0
 {
     int2 Pixel = int2(Input.Position.xy);
+    if (Tiles.Load(int3(Pixel, 0)).r > 0.0)
+        return float4(1.0, 1.0, 1.0, 1.0);
     float D = SceneDepth(Pixel);
     if (D <= FAR_DEPTH)
         return float4(1.0, 1.0, 1.0, 1.0);
@@ -398,11 +452,6 @@ float DofSignedCoC(float d, out float zLinear, out bool bBg)
 // negative circle of confusion there (the nearest blur), so PSLauncherDof can
 // skip the 64 taps where they could only return the pixel unchanged.
 static const int LAUNCHER_DOF_TILE = 8;
-
-[[vk::combinedImageSampler]] [[vk::binding(2, 2)]]
-Texture2D<float4> Tiles : register(t2, space2);
-[[vk::combinedImageSampler]] [[vk::binding(2, 2)]]
-SamplerState TilesSampler : register(s2, space2);
 
 // Pass 1, one fragment a tile: (geometry in it, its smallest signed CoC).
 float4 PSLauncherDofTile(VSOutput Input) : SV_Target0

@@ -47,6 +47,7 @@ static const float MODE_FINISH = 5.0;
 static const float MODE_BLUR_PC = 7.0;
 static const float MODE_BLOOM_CURVES = 8.0;
 static const float MODE_FINISH_INPUT = 9.0;
+static const float MODE_SHADOW_KEY = 10.0;
 static const float Z24_MAX = 16777215.0;
 static const float Z24_PALETTE_RANGE = 65535.0;
 
@@ -110,6 +111,19 @@ float DepthKey(float Depth)
     return LutEntry((uint)Index, Pass.y).a * GS_COLOR_SCALE;
 }
 
+// The PC's key (the pass PostFilterZPass, its fog from 0 to half the camera's
+// far distance; pixel shader PC 0x4a6134): the depth palette looked up by the
+// distance to the eye, filtered. Nothing drawn is as far as can be.
+float DepthKeyPc(float2 UV, float Depth)
+{
+    float2 Ndc = float2(UV.x * 2.0 - 1.0, 1.0 - UV.y * 2.0);
+    float W = Tint.y / max(Depth - Tint.x, 1e-9);
+    float Distance = W * length(float3((Ndc - Step.zw) * Step.xy, 1.0));
+    float Index = clamp(saturate(Distance * Pass.z) * 256.0 - 0.5, 0.0, 255.0);
+    float First = floor(Index);
+    return lerp(LutEntry((uint)First, Pass.y).a, LutEntry(min((uint)First + 1u, 255u), Pass.y).a, Index - First);
+}
+
 // Pass.z 1: the PC's key (ZPostFilterWintelD3D, PC 0x4a94c0): the luminance
 // is the pixel shader's dp3 of the colour with itself, saturated.
 float4 LumaKey(float4 Color, float Row)
@@ -152,8 +166,20 @@ float4 PSMain(VSOutput Input) : SV_Target0
         Frame.rgb += Second.SampleLevel(SecondSampler, Input.UV, 0).rgb;
         return Curves(Frame);
     }
-    if (Options.x == MODE_DEPTH_KEY)
-        return float4(0.0, 0.0, 0.0, saturate(DepthKey(Source.Load(Pixel).r)));
+    if (Options.x == MODE_DEPTH_KEY) {
+        float Depth = Source.Load(Pixel).r;
+        // Options.w: only what lies nearer than this depth.
+        if (Depth < Options.w)
+            discard;
+        return float4(0.0, 0.0, 0.0, Options.z != 0.0 ? DepthKeyPc(Input.UV, Depth) : saturate(DepthKey(Depth)));
+    }
+    if (Options.x == MODE_SHADOW_KEY) {
+        // The blue of the PC's shadow buffer, from the port's two halves of it:
+        // the scenery's shadows, and what the characters' add over them.
+        float Static = Options.y != 0.0 ? Source.Load(Pixel).b : 0.0;
+        float Added = Options.z != 0.0 ? Second.Load(Pixel).b : 0.0;
+        return float4(0.0, 0.0, 0.0, 1.0 - (1.0 - Static) * (1.0 - Added));
+    }
     if (Options.x == MODE_LUMA_KEY)
         return LumaKey(Source.Load(Pixel), Options.y);
     if (Options.x == MODE_FINISH_INPUT) {
@@ -175,7 +201,10 @@ float4 PSMain(VSOutput Input) : SV_Target0
             // The input vertices are the grain mesh. Slot 3 is free here
             // because this pass never samples a colour palette.
             float4 Grain = Lut.SampleLevel(LutSampler, Input.UV, 0);
-            float3 RGB = saturate(Grain.rgb * Color.rgb * GS_COLOR_SCALE);
+            // The PC blends towards the plain colour by the grain (mul_sat
+            // r0.a, t0.a, v0.a; lrp r0, r0.a, v0, t1), the PS2 towards the
+            // colour times the grain.
+            float3 RGB = saturate((Options.z > 0.5 ? float3(1.0, 1.0, 1.0) : Grain.rgb) * Color.rgb * GS_COLOR_SCALE);
             float A = saturate(Grain.a * Color.a * GS_COLOR_SCALE * GS_COLOR_SCALE);
             Result = lerp(round(Result * 255.0) / 255.0, RGB, A);
         }
@@ -184,5 +213,7 @@ float4 PSMain(VSOutput Input) : SV_Target0
     float4 Texel = Source.SampleLevel(SourceSampler, Input.UV, 0);
     if (Options.x == MODE_COPY)
         return saturate(Texel * Color * GS_COLOR_SCALE);
+    if (Options.z > 0.5)
+        Texel.rgb = float3(1.0, 1.0, 1.0);
     return saturate(float4(Texel.rgb * Color.rgb * GS_COLOR_SCALE, Texel.a * Color.a * GS_COLOR_SCALE * GS_COLOR_SCALE));
 }

@@ -81,9 +81,24 @@ private:
     bool reportedFull = false;
 };
 
+// How a mesh's vertex colours are kept: the PS2's bytes (0x80 for 1.0), or for
+// the records converted from the PC's data the PC's (0xff), the alpha only
+// where it blends the surface (PRIMDECODE_SOURCE_ALPHA). A lit mesh
+// (LitMeshVertexBuffer) has the PC's light stream instead, which the draw
+// doubles. The draw's colour scale follows it (MaterialColorScale).
+enum EMeshColorsSDL {
+    MESH_COLORS_PS2,
+    MESH_COLORS_PC,
+    MESH_COLORS_PC_SOURCE_ALPHA
+};
+
+// The kind of a decoded strips record's colours.
+uint8 MeshColorsOf(const SPrimDecodeSubMesh *pSubMesh);
+
 struct SMeshSDL {
     const SPrims *pPrim;
     uint8 lState;
+    uint8 lColors;                          // EMeshColorsSDL
     uint32 lLastDrawFrame;
     SMeshBufferSDL vertices;
     SMeshBufferSDL indices;

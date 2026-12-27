@@ -19,6 +19,9 @@
 #include "engine/drawing/old/_sdl/pcmaterialsdl.h"
 #include "engine/drawing/old/_sdl/drawtracesdl.h"
 #include "engine/drawing/old/_sdl/gsstatesdl.h"
+#include "engine/drawing/old/_sdl/characterlightssdl.h"
+#include "engine/drawing/old/_sdl/layerpassessdl.h"
+#include "engine/drawing/old/_sdl/shadowmapsdl.h"
 #include "engine/drawing/old/_sdl/lightssdl.h"
 #include "engine/drawing/old/_sdl/meshsdl.h"
 #include "engine/drawing/old/_sdl/primdecodesdl.h"
@@ -57,38 +60,6 @@ enum {
     PCMAT_COLOR_MASK_ALPHA = 0x8,
     PCMAT_CACHE_INITIAL = 256,
     PCMAT_WHITE = 0x80
-};
-
-// Vertex uniform rows (SDrawUniformsSDL::Material; pcmaterial.hlsl).
-enum EPcMaterialVertexUniform {
-    PCMAT_V_OBJECT_TO_ROOT = 0,     // four rows (mload44)
-    PCMAT_V_EYE_ROOT = 4,
-    PCMAT_V_EYE_OBJECT = 5,
-    PCMAT_V_WOBBLE = 6,
-    PCMAT_V_WOBBLE2 = 7,
-    PCMAT_V_FADE_DIST = 8,
-    PCMAT_V_FADE_ANGLE = 9,
-    PCMAT_V_TECHNIQUE = 10
-};
-
-// Fragment uniform rows (SFragmentUniformsSDL::Material; pcmaterial.hlsl).
-enum EPcMaterialUniform {
-    PCMAT_U_SPECULAR = 0,
-    PCMAT_U_REFLECTION = 1,
-    PCMAT_U_ILLUMINATION = 2,
-    PCMAT_U_BUMP_SCALE = 3,
-    PCMAT_U_PARALLAX = 4,
-    PCMAT_U_SWITCHES = 5,
-    PCMAT_U_SWITCHES2 = 6,
-    PCMAT_U_TERMS = 7,
-    PCMAT_U_RIM_LIGHT = 8,
-    PCMAT_U_SUB_SURFACE = 9,
-    PCMAT_U_TECHNIQUE = 10,
-    PCMAT_U_REFRACTION = 11,
-    PCMAT_U_FRESNEL = 12,
-    PCMAT_U_MIRROR = 13,
-    PCMAT_U_ANISO = 14,
-    PCMAT_U_SKIN = 15
 };
 
 // pcmaterial.hlsl's Technique for the refraction mask pass: alpha 1 only.
@@ -165,10 +136,11 @@ EDrawAlphaFailSDL PcMaterialOpaqueVariant(const SFragmentUniformsSDL &Fragment)
     // detail, blended and cloth materials. See FIXED_BUMP_SPECULAR in pcmaterial.hlsl.
     const float *pFeatures = Fragment.Material[PCMAT_U_SWITCHES];
     const float *pExtras = Fragment.Material[PCMAT_U_SWITCHES2];
-    if (Fragment.Modulate[0] == 0.0f || pFeatures[0] == 0.0f || pFeatures[1] == 0.0f || pFeatures[3] != 0.0f ||
+    // What is added after the shadows (LAYER_ADDED_LATER) is not drawn here.
+    if (Fragment.Modulate[0] == 0.0f || pFeatures[0] == 0.0f || pFeatures[1] == 0.0f || pFeatures[3] == 1.0f ||
         pExtras[0] != 0.0f || pExtras[1] != 0.0f || pExtras[2] != 0.0f || Fragment.Material[PCMAT_U_TERMS][3] != 0.0f)
         return DRAW_ALPHA_NO_TEST;
-    return pFeatures[2] != 0.0f ? DRAW_BUMP_SPECULAR_REFLECTION : DRAW_BUMP_SPECULAR;
+    return pFeatures[2] == 1.0f ? DRAW_BUMP_SPECULAR_REFLECTION : DRAW_BUMP_SPECULAR;
 }
 
 static uint8 PcMaterialShader()
@@ -232,25 +204,83 @@ static void CheckGeneration()
 // ---------------------------------------------------------------------------
 // The extension
 
-// The terms after a dot3 record (0x60 bytes) or a bone strips record (0x90),
-// or from 0x48 of a plain strips record (the converter writes those 0x50
-// bytes long, so the magic is read inside the record). Only the PC-data
-// converter writes them; disc records end at those sizes.
-static const SPcMaterialExtension *Extension(const SPrims *pPrim)
+// What the PC-data converter wrote after a dot3 record (0x60 bytes) or a bone
+// strips record (0x90), or from 0x48 of a plain strips record (0x50 bytes
+// long, so the magic is read inside the record); 0 for the other types. Disc
+// records end at those sizes.
+static const uint8 *RecordEnd(const SPrims *pPrim)
 {
     if (!pPrim || !PcDataActive())
         return 0;
-    uint32 lOffset = 0;
+    const uint8 *pRecord = reinterpret_cast<const uint8 *>(pPrim);
     if (pPrim->lType == PCMAT_PRIM_TYPE_DOT3)
-        lOffset = PCMATFX_OFFSET;
-    else if (pPrim->lType == PCMAT_PRIM_TYPE_BONE_STRIPS)
-        lOffset = PCMATFX_BONE_OFFSET;
-    else if (pPrim->lType == PCMAT_PRIM_TYPE_STRIPS)
-        lOffset = PCMATFX_STRIPS_OFFSET;
-    if (!lOffset)
-        return 0;
-    const SPcMaterialExtension *pExt = reinterpret_cast<const SPcMaterialExtension *>(reinterpret_cast<const uint8 *>(pPrim) + lOffset);
-    return pExt->lMagic == PCMATFX_MAGIC ? pExt : 0;
+        return pRecord + PCMATFX_OFFSET;
+    if (pPrim->lType == PCMAT_PRIM_TYPE_BONE_STRIPS)
+        return pRecord + PCMATFX_BONE_OFFSET;
+    if (pPrim->lType == PCMAT_PRIM_TYPE_STRIPS)
+        return pRecord + PCMATFX_STRIPS_OFFSET;
+    return 0;
+}
+
+static const SPcMaterialExtension *Extension(const SPrims *pPrim)
+{
+    const SPcMaterialExtension *pExt = reinterpret_cast<const SPcMaterialExtension *>(RecordEnd(pPrim));
+    return pExt && pExt->lMagic == PCMATFX_MAGIC ? pExt : 0;
+}
+
+// SPcDrawOrder::lOrder of a converted record, 0 for any other.
+static uint32 DrawOrderWord(const SPrims *pPrim)
+{
+    if (pPrim && pPrim->lType == PRIMTYPE_BONE_VARIANT)
+        pPrim = static_cast<const SPrims *>(ResolvePrim(static_cast<const SPrimBoneStripVariant *>(pPrim)->lPrim));
+    if (const SPcMaterialExtension *pExt = Extension(pPrim))
+        return pExt->lDrawOrder;
+    if (const uint8 *pEnd = RecordEnd(pPrim)) {
+        const SPcDrawOrder *pOrder = reinterpret_cast<const SPcDrawOrder *>(pEnd);
+        return pOrder->lMagic == PCORDER_MAGIC ? pOrder->lOrder : 0;
+    }
+    if (pPrim && pPrim->lType == PRIMTYPE_SCATTER && PcDataActive()) {
+        const uint8 *pPad = reinterpret_cast<const uint8 *>(pPrim) + PCORDER_SCATTER_OFFSET;
+        return pPad[0] | (static_cast<uint32>(pPad[1]) << 8) | (static_cast<uint32>(pPad[2]) << 16);
+    }
+    return 0;
+}
+
+bool PcMergedMesh(const SPrims *pPrim)
+{
+    return (DrawOrderWord(pPrim) & PCORDER_MERGED) != 0;
+}
+
+bool PcDrawOrder(const SPrims *pPrim, uint32 *plPriority, uint32 *plRank)
+{
+    const uint32 lOrder = DrawOrderWord(pPrim);
+    *plPriority = lOrder & PCORDER_PRIORITY_MASK;
+    *plRank = (lOrder >> PCORDER_RANK_SHIFT) & PCORDER_RANK_MASK;
+    return (lOrder & PCORDER_PRESENT) != 0;
+}
+
+uint32 PcDrawLayer(const SPrims *pPrim, uint32 lPriority)
+{
+    enum {
+        PRIORITY_BACKDROP = 0x10,
+        PRIORITY_SCENERY = 0x30,
+        PRIORITY_CUTOUTS = 0x35,
+        PRIORITY_CHARACTERS = 0x40,
+        PRIORITY_BLENDED = 0x60
+    };
+    const bool bBones = pPrim->lType == PRIMTYPE_BONE_STRIPS || pPrim->lType == PRIMTYPE_BONE_VARIANT;
+    const SPcMaterialExtension *pExt = Extension(pPrim);
+    if (pExt && (pExt->lTechnique == PCMATFX_TECH_GLASS || pExt->lTechnique == PCMATFX_TECH_GLASS_SURFACE) && (pExt->lFlags & PCMATFX_REFRACTION2D))
+        return bBones ? PCLAYER_WATER : PCLAYER_GLASS;
+    if (lPriority >= PRIORITY_BLENDED)
+        return PCLAYER_BLENDED;
+    if (bBones || lPriority >= PRIORITY_CHARACTERS)
+        return PCLAYER_CHARACTERS;
+    if (lPriority >= PRIORITY_CUTOUTS)
+        return PCLAYER_CUTOUTS;
+    if (lPriority >= PRIORITY_SCENERY)
+        return PCLAYER_DECALS;
+    return lPriority >= PRIORITY_BACKDROP ? PCLAYER_BACKDROP : PCLAYER_OPAQUE;
 }
 
 // ---------------------------------------------------------------------------
@@ -383,6 +413,18 @@ static bool TraceInstances()
     return TraceLevelSDL(TRACE_PCMATERIAL) >= 2;
 }
 
+// One component of the PC's light direction stream (PC 0x49cd70): a byte, cut
+// off and not rounded, which the shader reads back without normalising. A
+// surface facing its light is up to a hundredth darker for it. The PC
+// normalises with rsqrtps, which gives 1 - 2^-12 for 1: a direction straight
+// along an axis is 254 there and not 255.
+static float DirectionByte(float fDirection)
+{
+    const float fShort = 1.0f - 1.0f / 4096.0f;
+    const float fByte = SDL_clamp((fDirection * fShort + 1.0f) * 127.5f, 0.0f, 255.0f);
+    return SDL_truncf(fByte) * (1.0f / 127.5f) - 1.0f;
+}
+
 static const SMeshBufferSDL *InstanceBuffer(SDrawListSDL *pList, const ZPrimInstDrawEntry *pInstance, const SPcMatPrimSDL *pPrim,
     const SLightSetSDL *pSet, const ZMatrix *pObjectToRoot, const char *pszGeom, uint32 lFlags)
 {
@@ -412,6 +454,9 @@ static const SMeshBufferSDL *InstanceBuffer(SDrawListSDL *pList, const ZPrimInst
         static_cast<SDrawPcMaterialVertexSDL *>(SDL_malloc(pPrim->lNrVertices * sizeof(SDrawPcMaterialVertexSDL)));
     if (!pVertices)
         return nullptr;
+    const uint8 lColors = MeshColorsOf(&pPrim->pSubMeshes[0]);
+    const bool bPcBytes = LightsPcEnvironment();
+    const bool bMerged = PcMergedMesh(pPrim->pPrim);
     for (uint32 v = 0; v != pPrim->lNrVertices; v++) {
         const SPrimDecodeVertex *pIn = &pPrim->pVertices[v];
         SDrawPcMaterialVertexSDL *pOut = &pVertices[v];
@@ -428,7 +473,8 @@ static const SMeshBufferSDL *InstanceBuffer(SDrawListSDL *pList, const ZPrimInst
             FollowNormal(pOut->Normal, pOut->Tangent, pOut->Binormal);
         pOut->UV[0] = pIn->vUV[0];
         pOut->UV[1] = pIn->vUV[1];
-        SDL_memcpy(pOut->Color, pIn->aColor, 4);
+        SDL_memcpy(pOut->Color, pIn->aPcColor, 3);
+        pOut->Color[3] = lColors == MESH_COLORS_PC_SOURCE_ALPHA ? pIn->aPcColor[3] : pIn->aColor[3];
         float Ambient[3];
         float Color[3];
         if (bUnlit) {
@@ -439,10 +485,14 @@ static const SMeshBufferSDL *InstanceBuffer(SDrawListSDL *pList, const ZPrimInst
             }
         } else {
             LightsStaticVertexSplit(&Lighting, pIn->vPosition, pOut->Normal, Ambient, pOut->LightDir, Color);
+            if (bPcBytes) {
+                for (uint32 c = 0; c != 3; c++)
+                    pOut->LightDir[c] = DirectionByte(pOut->LightDir[c]);
+            }
         }
         for (uint32 c = 0; c != 3; c++) {
-            pOut->Ambient[c] = RenderColorByte(Ambient[c]);
-            pOut->LightColor[c] = RenderColorByte(Color[c]);
+            pOut->Ambient[c] = LightsStreamByte(Ambient[c], pIn->aPcColor[c], bMerged);
+            pOut->LightColor[c] = LightsStreamByte(Color[c], pIn->aPcColor[c], bMerged);
         }
         pOut->Ambient[3] = 0xff;
         pOut->LightColor[3] = 0xff;
@@ -537,7 +587,7 @@ static SDL_GPUTexture *CreateCube(SDL_GPUDevice *pDevice, uint32 lSide, uint32 l
     return SDL_CreateGPUTexture(pDevice, &Info);
 }
 
-static SDL_GPUTexture *WhiteCube(SDL_GPUDevice *pDevice)
+SDL_GPUTexture *PcMaterialWhiteCube(SDL_GPUDevice *pDevice)
 {
     if (s_pWhiteCube)
         return s_pWhiteCube;
@@ -666,7 +716,7 @@ static bool MaterialTerms(SDrawListSDL *pList, const SPcMaterialExtension *pExt,
     apExtra[1] = MapTexture(pList, (pExt->lFlags & PCMATFX_SPECULAR) ? pExt->lSpecularMap : 0, (lAddr >> 8) & 0xf, &alSamplers[1]);
     SDL_GPUTexture *pCube = (pExt->lFlags & PCMATFX_REFLECTION) ? CubeForDraw(pList->pGpu->pDevice, pExt->lEnvironmentMap) : 0;
     bool bReflection = pCube != 0;
-    apExtra[2] = pCube ? pCube : WhiteCube(pList->pGpu->pDevice);
+    apExtra[2] = pCube ? pCube : PcMaterialWhiteCube(pList->pGpu->pDevice);
     alSamplers[2] = DRAW_SAMPLER_LINEAR_CLAMP;
     apExtra[3] = MapTexture(pList, bReflection ? pExt->lReflectionMask : 0, (lAddr >> 12) & 0xf, &alSamplers[3]);
     apExtra[4] = MapTexture(pList, bReflection ? pExt->lReflectionFallOff : 0, 0, &alSamplers[4]);
@@ -757,6 +807,7 @@ static void VertexRows(const SPcMaterialExtension *pExt, SDrawUniformsSDL *pVert
     SetRow(pVertex->Material[PCMAT_V_FADE_ANGLE], pExt->vAlphaFadeAngle[0], pExt->vAlphaFadeAngle[1], pExt->vAlphaFadeAngle[2],
         pExt->vAlphaFadeAngle[3]);
     SetRow(pVertex->Material[PCMAT_V_TECHNIQUE], static_cast<float>(pExt->lTechnique), bFade ? 1.0f : 0.0f, aScroll[0], aScroll[1]);
+    SetRow(pVertex->Material[PCMAT_V_REFLECTION], pExt->vReflectionColor[0], pExt->vReflectionColor[1], pExt->vReflectionColor[2], 0.0f);
     if (!(pExt->lFlags & PCMATFX_WOBBLE)) {
         SetRow(pVertex->Material[PCMAT_V_WOBBLE], 0.0f, 0.0f, 0.0f, 0.0f);
         SetRow(pVertex->Material[PCMAT_V_WOBBLE2], 0.0f, 0.0f, 0.0f, 0.0f);
@@ -779,8 +830,10 @@ bool PcSkinMaterialSetup(SDrawListSDL *pList, const SPrims *pMeshRecord, const Z
     const SPcMaterialExtension *pExt = Extension(pMeshRecord);
     // Bump-mapped Standard and SkinCloth, reflecting Standard (sunglasses,
     // chrome) and Glass (spectacles).
-    if (!pExt || !PcSkinShader() ||
-        !((pExt->lFlags & (PCMATFX_BUMP | PCMATFX_REFLECTION)) || pExt->lTechnique == PCMATFX_TECH_GLASS))
+    // By the PC's lighting rules also a plain one with a rim light, which its
+    // lamps give it (layerpassessdl.cpp).
+    const uint32 lPixelTerms = PCMATFX_BUMP | PCMATFX_REFLECTION | (LightsPcEnvironment() ? static_cast<uint32>(PCMATFX_RIM_LIGHT) : 0);
+    if (!pExt || !PcSkinShader() || !((pExt->lFlags & lPixelTerms) || pExt->lTechnique == PCMATFX_TECH_GLASS))
         return false;
     if (pExt->lTechnique != PCMATFX_TECH_STANDARD && pExt->lTechnique != PCMATFX_TECH_GLASS)
         return false;
@@ -827,6 +880,17 @@ enum {
     PCMAT_DRAW_REFRACTION_MASK = 1
 };
 
+static void SubMeshBounds(const SPcMatPrimSDL *pMesh, const SPrimDecodeSubMesh *pSubMesh, float *pLow, float *pHigh)
+{
+    const SPrimDecodeVertex *pVertex = pMesh->pVertices + pSubMesh->lFirstVertex;
+    for (uint32 v = 0; v != pSubMesh->lNrVertices; v++, pVertex++) {
+        for (uint32 c = 0; c != 3; c++) {
+            pLow[c] = v ? SDL_min(pLow[c], pVertex->vPosition[c]) : pVertex->vPosition[c];
+            pHigh[c] = v ? SDL_max(pHigh[c], pVertex->vPosition[c]) : pVertex->vPosition[c];
+        }
+    }
+}
+
 static bool DrawPcMaterialEntry(ZOldViewSDL *pView, const ZSortEntry *pEntry, uint32 lMode)
 {
     ZPrimInstViewEntry *pPrimInst = pEntry->m_pPrimInstViewEntry;
@@ -852,37 +916,6 @@ static bool DrawPcMaterialEntry(ZOldViewSDL *pView, const ZSortEntry *pEntry, ui
     }
     ZCameraViewEntrySDL *pCamera = static_cast<ZCameraViewEntrySDL *>(pGeomViewEntry->m_pCameraViewEntry);
     ZMatrix *pObjectToRoot = pGeomDraw->m_pOverrideMatrix ? pGeomDraw->m_pOverrideMatrix : &pGeomDraw->m_RootMatrix;
-    SLightSetSDL Environment;
-    SDL_zero(Environment);
-    const SLightSetSDL *pSet = LightsForGeom(pGeomDraw);
-    if (LightsBoneSet(pGeomDraw, &Environment)) {
-        pSet = &Environment;
-    } else if (!pSet) {
-        LightsEnvironment(pGeomDraw, &Environment);
-        pSet = &Environment;
-    }
-    // OPENBLOOD_HIDE_GEOM=TEXT leaves out the PC material draws of geoms whose
-    // name contains TEXT, to see what a surface contributes.
-    static const char *s_pszHideGeom = SDL_getenv("OPENBLOOD_HIDE_GEOM");
-    if (s_pszHideGeom && pGeomDraw->m_pBaseGeom && pGeomDraw->m_pBaseGeom->Name() && SDL_strstr(pGeomDraw->m_pBaseGeom->Name(), s_pszHideGeom))
-        return true;
-    const SMeshBufferSDL *vertices = InstanceBuffer(pList, pPrimInstDraw, pMesh, pSet, pObjectToRoot,
-        pGeomDraw->m_pBaseGeom ? pGeomDraw->m_pBaseGeom->Name() : 0, pExt->lFlags | (static_cast<uint32>(pExt->lTechnique) << 24));
-    if (!vertices || !vertices->buffer) {
-        DrawTraceReason("pc material: no vertex buffer");
-        return true;
-    }
-
-    SDrawUniformsSDL Vertex;
-    pView->StripsUniforms(pGeomViewEntry, pCamera, pPrim, pPrimInstDraw->TextureDrawEntry(), &Vertex, pPrim->lType == PCMAT_PRIM_TYPE_DOT3);
-    // A plane-aligned prim (glows, glow-system discs) faces the camera; the
-    // vertex lighting above keeps the object's own rotation (these materials
-    // are unlit), the shader's normal, eye and alpha fade take the aligned one.
-    ZMatrix Aligned;
-    mload44(Vertex.Material[PCMAT_V_OBJECT_TO_ROOT], PlaneAlignedMatrix(pObjectToRoot, pPrim->lDrawMode, pCamera, pGeomViewEntry->IsLocal(), &Aligned));
-    SetRow(Vertex.Material[PCMAT_V_EYE_ROOT], pCamera->m_CameraToRoot.p0[0], pCamera->m_CameraToRoot.p0[1], pCamera->m_CameraToRoot.p0[2], 1.0f);
-    SetRow(Vertex.Material[PCMAT_V_EYE_OBJECT], 0.0f, 0.0f, 0.0f, 0.0f);
-
     SGsStateSDL Gs;
     GsCalcMaterialState(&Gs, GsRoomFogColor(), pPrim->lDrawMode & ~PCMAT_DRAWMODE_MIRROR,
         pPrim->lType, pPrim->lTextureId, pPrim->lAlphaCutoff, true);
@@ -918,6 +951,47 @@ static bool DrawPcMaterialEntry(ZOldViewSDL *pView, const ZSortEntry *pEntry, ui
         break;
     }
 
+    SLightSetSDL Environment;
+    SDL_zero(Environment);
+    const SLightSetSDL *pSet = LightsForGeom(pGeomDraw);
+    const bool bMain = lMode == PCMAT_DRAW_NORMAL && pView->MainPicture(pGeomViewEntry);
+    ZGeomDrawEntry *pLightOwner = LightsBoneOwner(pGeomDraw);
+    // Only Standard.fx has the PC's Lighting layer.
+    const bool bLamps = bMain && pLightOwner && pExt->lTechnique == PCMATFX_TECH_STANDARD && LayerTakesLamps(State) && pView->LampPicture(pGeomViewEntry);
+    if (LightsBoneSet(pView->DrawBase(), pGeomDraw, bLamps, &Environment)) {
+        pSet = &Environment;
+    } else if (!pSet) {
+        LightsEnvironment(pGeomDraw, &Environment);
+        pSet = &Environment;
+    }
+    // OPENBLOOD_HIDE_GEOM=TEXT leaves out the PC material draws of geoms whose
+    // name contains TEXT, to see what a surface contributes.
+    static const char *s_pszHideGeom = SDL_getenv("OPENBLOOD_HIDE_GEOM");
+    if (s_pszHideGeom && pGeomDraw->m_pBaseGeom && pGeomDraw->m_pBaseGeom->Name() && SDL_strstr(pGeomDraw->m_pBaseGeom->Name(), s_pszHideGeom))
+        return true;
+    const SMeshBufferSDL *vertices = InstanceBuffer(pList, pPrimInstDraw, pMesh, pSet, pObjectToRoot,
+        pGeomDraw->m_pBaseGeom ? pGeomDraw->m_pBaseGeom->Name() : 0, pExt->lFlags | (static_cast<uint32>(pExt->lTechnique) << 24));
+    if (!vertices || !vertices->buffer) {
+        DrawTraceReason("pc material: no vertex buffer");
+        return true;
+    }
+
+    SDrawUniformsSDL Vertex;
+    pView->StripsUniforms(pGeomViewEntry, pCamera, pPrim, pPrimInstDraw->TextureDrawEntry(), &Vertex, pPrim->lType == PCMAT_PRIM_TYPE_DOT3);
+    // v4DiffuseColor and the opacity, exact (pcmaterial.hlsl reads the alpha as
+    // the PS2's, 128 for 1.0 with a texel's 255 for 2.0).
+    for (uint32 c = 0; c != 3; c++)
+        Vertex.ColorScale[c] = static_cast<float>((pPrim->lDiffuseColor >> (c * 8)) & 0xff) * (1.0f / 255.0f);
+    if (MeshColorsOf(&pMesh->pSubMeshes[0]) == MESH_COLORS_PC_SOURCE_ALPHA)
+        Vertex.ColorScale[3] = static_cast<float>(pPrim->lDiffuseColor >> 24) * (1.0f / 255.0f) * (128.0f / 255.0f) * (128.0f / 255.0f);
+    // A plane-aligned prim (glows, glow-system discs) faces the camera; the
+    // vertex lighting above keeps the object's own rotation (these materials
+    // are unlit), the shader's normal, eye and alpha fade take the aligned one.
+    ZMatrix Aligned;
+    mload44(Vertex.Material[PCMAT_V_OBJECT_TO_ROOT], PlaneAlignedMatrix(pObjectToRoot, pPrim->lDrawMode, pCamera, pGeomViewEntry->IsLocal(), &Aligned));
+    SetRow(Vertex.Material[PCMAT_V_EYE_ROOT], pCamera->m_CameraToRoot.p0[0], pCamera->m_CameraToRoot.p0[1], pCamera->m_CameraToRoot.p0[2], 1.0f);
+    SetRow(Vertex.Material[PCMAT_V_EYE_OBJECT], 0.0f, 0.0f, 0.0f, 0.0f);
+
     ZTextureDrawEntry *pTextureDrawEntry = pPrimInstDraw->TextureDrawEntry();
     bool bLinear = true;
     SDL_GPUTexture *pDiffuse = pTextureDrawEntry && pTextureDrawEntry->m_pTexture ? TextureForDraw(pList, pTextureDrawEntry->m_pTexture, &bLinear) : 0;
@@ -950,6 +1024,16 @@ static bool DrawPcMaterialEntry(ZOldViewSDL *pView, const ZSortEntry *pEntry, ui
         State.lColorMask = PCMAT_COLOR_MASK_ALPHA;
     }
 
+    // The PC adds a surface's reflection and illumination in passes of their
+    // own, after the shadows. The reflection's draws where the depth is the
+    // surface's: one that writes none has no reflection.
+    float *pSwitches = Fragment.Material[PCMAT_U_SWITCHES];
+    if (pExt->lTechnique == PCMATFX_TECH_STANDARD && !State.bDepthWrite)
+        pSwitches[2] = 0.0f;
+    const bool bAddLater = bMain && pExt->lTechnique == PCMATFX_TECH_STANDARD && (pSwitches[2] != 0.0f || pSwitches[3] != 0.0f) &&
+        LayerAddedRoom(pList, pMesh->lNrSubMeshes);
+    for (uint32 c = 2; bAddLater && c != 4; c++)
+        pSwitches[c] *= LAYER_ADDED_LATER;
     uint32 lUniforms = DrawListAddUniforms(pList, &Vertex, &Fragment);
     // A geom attached to a character takes its projected static shadows
     // (pc_lighting, staticprojectionsdl.cpp).
@@ -958,6 +1042,7 @@ static bool DrawPcMaterialEntry(ZOldViewSDL *pView, const ZSortEntry *pEntry, ui
     mload44(ObjectToRoot, pObjectToRoot);
     uint32 aViewport[4];
     pView->CameraViewport(pCamera, aViewport);
+    const uint32 lCalls = pList->lNrCalls;
     for (uint32 i = 0; i != pMesh->lNrSubMeshes; i++) {
         const SPrimDecodeSubMesh *pSubMesh = &pMesh->pSubMeshes[i];
         if (pSubMesh->lFlags & PRIMDECODE_HIDDEN || !pSubMesh->lNrIndices)
@@ -973,6 +1058,40 @@ static bool DrawPcMaterialEntry(ZOldViewSDL *pView, const ZSortEntry *pEntry, ui
             HighlightRecordMesh(pList, pGeomDraw->m_pBaseGeom, Vertex.ObjectToClip, firstIndex, pSubMesh->lNrIndices,
                 firstVertex, pCamera->m_RootToClip, vertices->buffer, pMesh->indices.buffer, true, pPrimBase);
         DrawListSetExtraTextures(pList, PCMAT_EXTRA_TEXTURES, apExtra, alSamplers);
+        // What a character holds or wears casts his shadow with him, and takes
+        // his lamps' light.
+        if (bMain && pLightOwner && !DrawStateOnlyDarkens(&State)) {
+            SShadowMeshSDL Shadow;
+            SDL_zero(Shadow);
+            Shadow.pKey = pLightOwner;
+            SDL_memcpy(Shadow.ObjectToRoot, Vertex.Material[PCMAT_V_OBJECT_TO_ROOT], sizeof(Shadow.ObjectToRoot));
+            Shadow.lFirstIndex = firstIndex;
+            Shadow.lCount = pSubMesh->lNrIndices;
+            Shadow.lFirstVertex = firstVertex;
+            Shadow.lNrVertices = pSubMesh->lNrVertices;
+            Shadow.pVertexBuffer = vertices->buffer;
+            Shadow.pIndexBuffer = pMesh->indices.buffer;
+            SubMeshBounds(pMesh, pSubMesh, Shadow.vLow, Shadow.vHigh);
+            Shadow.bCarried = true;
+            if (State.bBlend && pDiffuse) {
+                Shadow.pTexture = pDiffuse;
+                Shadow.pSampler = pList->apSamplers[lDiffuseSampler];
+                for (uint32 c = 0; c != 2; c++)
+                    Shadow.vScroll[c] = Vertex.UVOffset[c] + Vertex.Material[PCMAT_V_TECHNIQUE][2 + c];
+            }
+            ShadowMapRecordMesh(pList, Shadow, pCamera->m_RootToClip, pCamera->m_CameraToRoot.p0, aViewport);
+        }
+        if (bLamps && CharacterHasLamps(pLightOwner)) {
+            SLayerMeshSDL Layer;
+            SDL_zero(Layer);
+            Layer.pKey = pLightOwner;
+            Layer.lCall = pList->lNrCalls - 1;
+            SDL_memcpy(Layer.ObjectToRoot, Vertex.Material[PCMAT_V_OBJECT_TO_ROOT], sizeof(Layer.ObjectToRoot));
+            SDL_memcpy(Layer.vEyeRoot, pCamera->m_CameraToRoot.p0, sizeof(Layer.vEyeRoot));
+            Layer.bTerms = true;
+            Layer.bCloth = LayerIsCloth(pExt);
+            LayerRecordCharacter(pList, Layer);
+        }
         if (bProjected) {
             SStaticProjectionMeshSDL Projected;
             SDL_zero(Projected);
@@ -988,6 +1107,14 @@ static bool DrawPcMaterialEntry(ZOldViewSDL *pView, const ZSortEntry *pEntry, ui
                 pCamera->m_fFogAdd);
         }
     }
+    if (bAddLater)
+        LayerRecordAdded(pList, lCalls, pCamera, pCamera->BlendedLastBegun() ? LAYER_ADDED_BLENDED : LAYER_ADDED_OPAQUE);
+    // Only Standard.fx has the PC's ShadowDrop layer.
+    if (bMain && !pLightOwner && pExt->lTechnique == PCMATFX_TECH_STANDARD)
+        pView->RecordReceiver(pGeomViewEntry, pObjectToRoot, lCalls);
+    // What a character holds or wears, and what 47 holds in first person.
+    if (pGeomDraw->Owner() || pGeomViewEntry->IsLocal())
+        DrawListMarkCharacter(pList, lCalls);
     if (lMode == PCMAT_DRAW_NORMAL)
         s_lFrameDraws++;
     return true;
@@ -1002,7 +1129,7 @@ static bool Refracts(const ZSortEntry *pEntry)
 {
     ZPrimInstViewEntry *pPrimInst = pEntry->m_pPrimInstViewEntry;
     ZPrimInstDrawEntry *pPrimInstDraw = pPrimInst ? pPrimInst->DrawEntry() : 0;
-    if (!pPrimInstDraw || !pPrimInstDraw->m_pPrimDrawEntry)
+    if (!pPrimInstDraw || !pPrimInstDraw->m_pPrimDrawEntry || pEntry->MaterialType() != PCMAT_PRIM_TYPE_STRIPS)
         return false;
     const SPcMaterialExtension *pExt = Extension(pPrimInstDraw->m_pPrimDrawEntry->m_pPrim);
     return pExt && (pExt->lTechnique == PCMATFX_TECH_GLASS || pExt->lTechnique == PCMATFX_TECH_GLASS_SURFACE) &&

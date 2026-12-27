@@ -66,7 +66,8 @@ enum EPostModeSDL {
     POST_MODE_BLUR_PC = 7,
     POST_MODE_BLOOM_CURVES = 8,
     POST_MODE_FINISH_INPUT = 9,
-    POST_MODE_COUNT = 10
+    POST_MODE_SHADOW_KEY = 10,
+    POST_MODE_COUNT = 11
 };
 
 struct SPostGpuSDL {
@@ -105,6 +106,10 @@ struct SPostFrameSDL {
     bool bBloomWithGrade;
     bool bZBufBlend;
     bool bDepthKey;
+    // The depth key is the PC's (SetDepthKeyCamera): by distance, not depth.
+    bool bPcDepthKey;
+    // The key of the second curves is the PC's shadow buffer (WantsShadowKey).
+    bool bShadowKey;
     bool bLast;
     bool bLastValid;
     bool bRotateLast;
@@ -114,8 +119,8 @@ struct SPostFrameSDL {
     // pixels of the window instead of the PS2's blur in its 512 x 448 picture.
     bool bPcBlur;
     // The window's picture height in target pixels per window pixel (the
-    // render scale), for the PC's blur.
-    float fPcBlurScale;
+    // render scale), for the PC's blur and grain.
+    float fPcPixelScale;
     bool bNoise;
     bool bShimmer;
     bool bCurves[POST_PALETTE_COUNT];
@@ -151,6 +156,25 @@ public:
 
     bool IsDefaultCurvesPalette(uint32 lPaletteIndex);
     void UpdateBlurPalette();
+    // The PC blends a copy of the frame graded with the second curves over the
+    // frame, keyed by a texture it has drawn the scene's depth into. A level
+    // without a depth palette draws no depth, but the blend is still there and
+    // the texture still holds the shadow buffer: the second curves show in the
+    // shadows (PC 0x4aad40; pc-rendering.md "Post filters"). M09 and M12 are
+    // such levels.
+    bool WantsShadowKey();
+    // The depth key's pass, and whether the first-person layer is drawn over
+    // a flattened depth this frame.
+    void RunDepthKey(SDL_GPUCommandBuffer *pCommands, bool bNearOnly);
+    bool FirstPersonOverDepth();
+    // The shadow buffer's two halves for the next Update (ShadowMapKeySources).
+    void SetShadowKey(SDL_GPUTexture *pStatic, SDL_GPUTexture *pMask);
+    // The next Update's camera for the PC's depth key: its projection, and its
+    // own far distance (0: a camera without perspective). The PC draws the
+    // scene once more with a fog from 0 to half the far distance (pass 9, PC
+    // 0x4bac37; the share is DAT_007f71f0) and looks the depth palette up by
+    // it, where the PS2 takes the depth buffer's upper bits.
+    void SetDepthKeyCamera(const float *pCameraToClip, float fFar);
     // Whether pSortList is this filter's bloom list (the static shadow pass
     // leaves its darkening meshes out of it, zoldviewshadowssdl.cpp).
     bool IsBloomSortList(const ZOldDrawSortListBase *pSortList) const { return pSortList == &m_BloomSortList; }
@@ -177,6 +201,10 @@ public:
     uint32 m_lNoiseRand;
     bool m_bLastFrameOk;
     bool m_bZBufBlendEnabled;
+    SDL_GPUTexture *m_pShadowKeyStatic;
+    SDL_GPUTexture *m_pShadowKeyMask;
+    float m_KeyCameraToClip[16];
+    float m_fKeyFar;
     SDrawListSDL *m_pList;
     SPostGpuSDL m_Gpu;
     SPostFrameSDL m_Frame;
