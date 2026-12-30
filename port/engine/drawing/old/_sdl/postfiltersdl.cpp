@@ -1609,9 +1609,9 @@ void ZPostFilterSDL::PrepareFrame(SPostFrameSDL *pFrame)
     // goes and its curves become the identity. The scripted looks keep their
     // share, so 47's dying look still fades in. The atmosphere and saturation
     // below work on the result.
-    // The front end has its own palette. Applying the mission colour
-    // correction there turns the white flowers and the room purple.
-    if (!m_bCurveMenuOverride && ((g_pGameData && g_pGameData->IsFrontEnd()) || !ReprisalGraphicsOption("colour_correction"))) {
+    // The front end supplies its own curves and finish. Only the mission
+    // shadow key is excluded there (WantsShadowKey).
+    if (!m_bCurveMenuOverride && !ReprisalGraphicsOption("colour_correction")) {
         float afShares[POST_PALETTE_COUNT];
         ScriptedLookShares(s_pPrepareView, afShares);
         for (uint32 p = 0; p != POST_PALETTE_COUNT; p++) {

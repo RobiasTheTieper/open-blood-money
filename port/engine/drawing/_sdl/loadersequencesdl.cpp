@@ -735,22 +735,21 @@ void ZLoader_Sequence_SDL::Draw()
     DrawListReset(pList);
     SDrawUniformsSDL Vertex;
     DrawUniformsDefault(&Vertex);
-    if (Xbox360Source(Settings().szPcInstallPath)) {
-        const float fit = SDL_min(GpuView().fDisplayAspect * 9.0f / 16.0f, 1.0f);
-        const float width = GPU_TARGET_WIDTH * (4.0f / 3.0f) * fit;
-        const float height = GPU_TARGET_HEIGHT * fit;
-        const float left = (GPU_TARGET_WIDTH - width) * 0.5f;
-        const float top = (GPU_TARGET_HEIGHT - height) * 0.5f;
-        m_fScaleX = width / 1280.0f;
-        m_fScaleY = height / 720.0f;
-        GpuScreenToClip(Vertex.ObjectToClip, -left, -top);
-        DrawListSetScissorExact(pList, 0, static_cast<int32>(top), GPU_TARGET_WIDTH, static_cast<int32>(top + height));
-        pList->Scissor[0] = static_cast<int32>(SDL_floorf(left));
-        pList->Scissor[2] = static_cast<int32>(SDL_ceilf(left + width));
-    } else {
-        GpuScreenToClip(Vertex.ObjectToClip, 0.0f, 0.0f);
-        DrawListSetScissorExact(pList, 0, 0, GPU_TARGET_WIDTH, GPU_TARGET_HEIGHT);
-    }
+    // Fit the whole sequence, including the title and portrait, into the
+    // safe picture. The 360 uses a 16:9 canvas and the PC and PS2 use 4:3.
+    const bool wide = Xbox360Source(Settings().szPcInstallPath);
+    const float canvasWidth = wide ? GPU_TARGET_WIDTH * (4.0f / 3.0f) : GPU_TARGET_WIDTH;
+    const SDL_FPoint safe = GpuSafeUiScale();
+    const float fit = SDL_min(safe.y, GpuView().fWidth * safe.x / canvasWidth);
+    const float width = canvasWidth * fit;
+    const float height = GPU_TARGET_HEIGHT * fit;
+    const float left = (GPU_TARGET_WIDTH - width) * 0.5f;
+    const float top = (GPU_TARGET_HEIGHT - height) * 0.5f;
+    const float scaleX = wide ? width / 1280.0f : m_fScaleX * fit;
+    const float scaleY = wide ? height / 720.0f : m_fScaleY * fit;
+    GpuScreenToClip(Vertex.ObjectToClip, -left, -top);
+    DrawListSetScissorExact(pList, static_cast<int32>(SDL_floorf(left)), static_cast<int32>(SDL_floorf(top)),
+        static_cast<int32>(SDL_ceilf(left + width)), static_cast<int32>(SDL_ceilf(top + height)));
     SFragmentUniformsSDL Fragment;
     SDL_zero(Fragment);
     Fragment.Modulate[0] = 1.0f;
@@ -801,10 +800,10 @@ void ZLoader_Sequence_SDL::Draw()
             SDrawVertexSDL *pVertices = DrawListAddVertices(pList, &State, pTile->pTexture, DRAW_SAMPLER_POINT_CLAMP, lUniforms, 0, 6);
             if (!pVertices)
                 return;
-            const float fLeft = (pTile->fX + fPosX) * m_fScaleX;
-            const float fTop = (pTile->fY + fPosY) * m_fScaleY;
-            const float fRight = fLeft + pTile->fWidth * m_fScaleX;
-            const float fBottom = fTop + pTile->fHeight * m_fScaleY;
+            const float fLeft = (pTile->fX + fPosX) * scaleX;
+            const float fTop = (pTile->fY + fPosY) * scaleY;
+            const float fRight = fLeft + pTile->fWidth * scaleX;
+            const float fBottom = fTop + pTile->fHeight * scaleY;
             const float Corners[6][4] = { { fLeft, fTop, 0.0f, 0.0f }, { fRight, fTop, 1.0f, 0.0f },
                 { fLeft, fBottom, 0.0f, 1.0f }, { fRight, fTop, 1.0f, 0.0f },
                 { fRight, fBottom, 1.0f, 1.0f }, { fLeft, fBottom, 0.0f, 1.0f } };

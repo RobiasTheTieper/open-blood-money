@@ -619,10 +619,9 @@ float4 PSPcMaterialAdded(VSOutput Input) : SV_Target0
 // lit by the bone draw's three directional lights and ambient, the PC's own
 // v4BonesLights model. The vertex is the bone draw's (zoldviewbonessdl.cpp):
 // the skinned object-space position, and the skinned normal in the colour as
-// the per-pixel character lighting passes it. The tangent frame is rebuilt
-// per pixel from the position and texture-coordinate derivatives: the PC
-// meshes' tangents and binormals are dP/du and dP/dv (measured on M05_main:
-// 28,013 and 28,406 of 29,397 skinned triangles within 60 degrees).
+// the per-pixel character lighting passes it. The second stream holds the
+// PC's tangent and binormal rotated by the same weighted bones. Interpolate
+// those directions across the face just like the normal.
 
 struct VSSkinOutput
 {
@@ -636,6 +635,8 @@ struct VSSkinOutput
     float3 Rotation1 : TEXCOORD5;
     float3 Rotation2 : TEXCOORD6;
     float3 EyeDir : TEXCOORD7;
+    float3 Tangent : TEXCOORD8;
+    float3 Binormal : TEXCOORD9;
     CLIP_DISTANCE_OUTPUT
 };
 
@@ -644,6 +645,8 @@ struct VSSkinInput
     [[vk::location(0)]] float4 Position : TEXCOORD0;
     [[vk::location(1)]] float2 UV : TEXCOORD1;
     [[vk::location(2)]] float4 Color : TEXCOORD2;
+    [[vk::location(3)]] float4 Tangent : TEXCOORD3;
+    [[vk::location(4)]] float4 Binormal : TEXCOORD4;
 };
 
 static const float BONE_NORMAL_SCALE = 63.0;
@@ -663,21 +666,30 @@ VSSkinOutput VSPcSkin(VSSkinInput Input)
     Output.Rotation0 = ObjectToRoot[0].xyz;
     Output.Rotation1 = ObjectToRoot[1].xyz;
     Output.Rotation2 = ObjectToRoot[2].xyz;
+    Output.Tangent = Input.Tangent.xyz * UVOffset.z;
+    Output.Binormal = Input.Binormal.xyz * UVOffset.z;
     return Output;
+}
+
+float3 SkinBumpNormal(VSSkinOutput Input, float3 Normal)
+{
+    if (Switches.x == 0.0)
+        return Normal;
+    float3 Tangent = Input.Tangent;
+    float3 Binormal = Input.Binormal;
+    // Replacement meshes may have no tangent stream.
+    if (!HasTangent(Tangent))
+        DerivativeFrame(ddx(Input.ObjectPosition), ddy(Input.ObjectPosition), Input.UV, Normal, Tangent, Binormal);
+    float3 Bump = BumpNormal(Input.UV, true, Switches2.y != 0.0);
+    float3 BumpRaw = Tangent * Bump.x + Binormal * Bump.y + Normal * Bump.z;
+    return dot(BumpRaw, BumpRaw) > 1e-12 ? SafeNormalize(BumpRaw) : Normal;
 }
 
 float4 ShadePcSkin(VSSkinOutput Input, const bool bAddedOnly)
 {
     float3 Normal = SafeNormalize(Input.Color.rgb * 2.0 - 1.0);
-    float3 Position = Input.ObjectPosition;
     float2 UV = Input.UV;
-    // The cotangent frame: T along dP/du, B along dP/dv.
-    float3 Tangent;
-    float3 Binormal;
-    DerivativeFrame(ddx(Position), ddy(Position), UV, Normal, Tangent, Binormal);
-    float3 Bump = BumpNormal(UV, Switches.x != 0.0, Switches2.y != 0.0);
-    float3 BumpRaw = Tangent * Bump.x + Binormal * Bump.y + Normal * Bump.z;
-    float3 BumpObject = dot(BumpRaw, BumpRaw) > 1e-12 ? SafeNormalize(BumpRaw) : Normal;
+    float3 BumpObject = SkinBumpNormal(Input, Normal);
     float3 Eye = SafeNormalize(Input.EyeDir);
 
     float4 Texel = Diffuse.Sample(DiffuseSampler, UV);
@@ -737,8 +749,7 @@ float4 ShadePcSkin(VSSkinOutput Input, const bool bAddedOnly)
         float3 RootReflected = Reflected.x * Input.Rotation0 + Reflected.y * Input.Rotation1 + Reflected.z * Input.Rotation2;
         float3 Cube = Environment.Sample(EnvironmentSampler, RootReflected).rgb;
         float3 RefMask = ReflectionMask.Sample(ReflectionMaskSampler, UV).rgb;
-        float3 TangentEye = float3(dot(Tangent, Eye), dot(Binormal, Eye), dot(Normal, Eye));
-        float FallOffU = 1.0 - saturate(TangentEye.z);
+        float FallOffU = 1.0 - saturate(dot(Normal, Eye));
         float3 FallOff = ReflectionFallOff.Sample(ReflectionFallOffSampler, float2(FallOffU, FallOffU)).rgb;
         Reflection = RefMask * Cube * ReflectionColor.rgb * SkinTerms.x * FallOff * ReflectionColor.w;
     }
@@ -871,12 +882,7 @@ float4 PSPcSkinLamp(VSSkinOutput Input) : SV_Target0
 {
     float3 Normal = SafeNormalize(Input.Color.rgb * 2.0 - 1.0);
     float2 UV = Input.UV;
-    float3 Tangent;
-    float3 Binormal;
-    DerivativeFrame(ddx(Input.ObjectPosition), ddy(Input.ObjectPosition), UV, Normal, Tangent, Binormal);
-    float3 Bump = BumpNormal(UV, Switches.x != 0.0, Switches2.y != 0.0);
-    float3 BumpRaw = Tangent * Bump.x + Binormal * Bump.y + Normal * Bump.z;
-    float3 BumpObject = dot(BumpRaw, BumpRaw) > 1e-12 ? SafeNormalize(BumpRaw) : Normal;
+    float3 BumpObject = SkinBumpNormal(Input, Normal);
     float4 Texel = Diffuse.Sample(DiffuseSampler, UV);
     if (Modulate.x == 0.0)
         Texel = float4(1.0, 1.0, 1.0, 1.0);

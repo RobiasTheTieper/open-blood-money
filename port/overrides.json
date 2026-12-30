@@ -703,12 +703,12 @@
       "CIngameMap::FrameUpdate": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
         "source_hash": "560f8a0d2cf40e53",
-        "port_hash": "2cc5fd2d5d04f1ff"
+        "port_hash": "91526afc73c0bc08"
       },
       "CIngameMap::UpdateMapPosition": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
         "source_hash": "f3f74b26e10c6a0e",
-        "port_hash": "fd25de10a0101f35"
+        "port_hash": "e9f4dd104a419d4c"
       },
       "CIngameMap::UpdateIconPositions": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
@@ -1142,7 +1142,7 @@
       "ZCHAROBJ::CreateGeometry": {
         "port": "port/engine/zwindows/_sdl/interfaceoverridesdl.cpp",
         "source_hash": "d5764e1dc5f7f7d1",
-        "port_hash": "9a30c814f27512ae"
+        "port_hash": "7a72f93a2777ade1"
       }
     },
     "src/hitman3/characters/zhitman3actions.cpp": {

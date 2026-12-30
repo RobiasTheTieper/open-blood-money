@@ -5,6 +5,10 @@
 
 struct SPrimStripsPS2;
 
+// A converted bone record with both vectors after the vertex packets.
+// The bone record has no dot3 handles, so mark its two padding bytes.
+static const uint16 PRIM_BONE_TANGENTS = 0x4254; // TB
+
 enum EPrimDecodeFlags {
     PRIMDECODE_NORMALS = 0x1,
     PRIMDECODE_COLORS = 0x2,

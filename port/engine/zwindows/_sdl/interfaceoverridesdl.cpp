@@ -12,6 +12,7 @@
 #include "engine/zstdlib/zbasegeom.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/disc.h"
+#include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/system/_sdl/xbox360.h"
 #include "engine/zwindows/zttfont.h"
 #include "engine/zstdlib/zstring.h"
@@ -104,6 +105,7 @@ bool ZCHAROBJ::CreateGeometry()
     // exact halves. Rounded, the letters of a word sat up to a unit apart or
     // together, unevenly. Other fonts' values are whole and place as before.
     const bool bHalves = DiscIsXbox360();
+    const bool bPcFont = PcDataActive() && !bHalves;
     SSpriteArrayElementUV *pFace = m_pSprites;
     float vPen[2] = { 0.0f, 0.0f };
     int32 lLineLength = 0;
@@ -166,6 +168,23 @@ bool ZCHAROBJ::CreateGeometry()
             pFace->v[0] = pGlyph->vUV2[1] / 128.0f;
             pFace->u[1] = pGlyph->vUV2[0] / 128.0f;
             pFace->v[1] = pGlyph->vUV1[1] / 128.0f;
+            // The PC packs adjacent glyphs without a gutter. Sample between
+            // texel centres so filtering can't pick up the next letter.
+            // Keep the pen and kerning intact. HD replacements have larger
+            // UV rectangles for the same metrics and their own padding.
+            if (bPcFont && !pGlyph->bIcon && pGlyph->vSize[0] && pGlyph->vSize[1] &&
+                pGlyph->vUV2[0] - pGlyph->vUV1[0] == pGlyph->vSize[0] &&
+                pGlyph->vUV2[1] - pGlyph->vUV1[1] == pGlyph->vSize[1]) {
+                const float inset = 0.5f / 128.0f;
+                pFace->u[0] += inset;
+                pFace->u[1] -= inset;
+                pFace->v[0] -= inset;
+                pFace->v[1] += inset;
+                for (int i = 0; i < 2; ++i) {
+                    if (pFace->fScale[i] > 1.0f)
+                        pFace->fScale[i] -= 0.5f;
+                }
+            }
             if (pGlyph->bIcon) {
                 uint32 dwWhiteColor = 0xffffffff;
                 g_pRenderDll->m_pPrimControl->ColorUTOIU(&pFace->lColor, &dwWhiteColor);

@@ -186,7 +186,13 @@ static void RigidVertex(float *pPosition, float *pNormal, const SPrimDecodeVerte
     }
 }
 
-static void SkinVertex(float *pPosition, float *pNormal, const SPrimDecodeVertex *pVertex, const float *pBones, uint32 lNrBones)
+static int8 FrameByte(float f)
+{
+    return static_cast<int8>(SDL_clamp(f * 127.0f + (f < 0.0f ? -0.5f : 0.5f), -127.0f, 127.0f));
+}
+
+static void SkinVertex(float *pPosition, float *pNormal, const SPrimDecodeVertex *pVertex, const float *pBones, uint32 lNrBones,
+    SDrawSkinFrameSDL *pFrame)
 {
 #if defined(__SSE2__) || (defined(__aarch64__) && defined(__ARM_NEON)) || defined(__wasm_simd128__)
     // Each lane accumulates one component, in the same order as the scalar
@@ -200,6 +206,7 @@ static void SkinVertex(float *pPosition, float *pNormal, const SPrimDecodeVertex
     };
     Float4 Position = {};
     Float4 Normal = {};
+    Float4 Tangent = {}, Binormal = {};
     const float nx = pVertex->vNormal[0] * BONE_NORMAL_SCALE;
     const float ny = pVertex->vNormal[1] * BONE_NORMAL_SCALE;
     const float nz = pVertex->vNormal[2] * BONE_NORMAL_SCALE;
@@ -217,11 +224,16 @@ static void SkinVertex(float *pPosition, float *pNormal, const SPrimDecodeVertex
         const float fWeight = static_cast<float>(lWeight) * BONE_WEIGHT_SCALE;
         Position += (Offset + X * pVertex->vPosition[0] + Y * pVertex->vPosition[1] + Z * pVertex->vPosition[2]) * fWeight;
         Normal += (X * nx + Y * ny + Z * nz) * fWeight;
+        if (pFrame) {
+            Tangent += (X * pVertex->vTangent[0] + Y * pVertex->vTangent[1] + Z * pVertex->vTangent[2]) * fWeight;
+            Binormal += (X * pVertex->vBiNormal[0] + Y * pVertex->vBiNormal[1] + Z * pVertex->vBiNormal[2]) * fWeight;
+        }
     }
     __builtin_memcpy(pPosition, &Position, 3 * sizeof(float));
     __builtin_memcpy(pNormal, &Normal, 3 * sizeof(float));
 #else
     float vNormal[3];
+    float Tangent[3] = {}, Binormal[3] = {};
     for (uint32 c = 0; c != 3; c++) {
         pPosition[c] = 0.0f;
         pNormal[c] = 0.0f;
@@ -236,12 +248,25 @@ static void SkinVertex(float *pPosition, float *pNormal, const SPrimDecodeVertex
         float fWeight = static_cast<float>(lWeight) * BONE_WEIGHT_SCALE;
         for (uint32 c = 0; c != 3; c++) {
             float fPosition = pBone[9 + c] + pBone[c] * pVertex->vPosition[0] + pBone[3 + c] * pVertex->vPosition[1] + pBone[6 + c] * pVertex->vPosition[2];
-            float fNormal = pBone[c] * vNormal[0] + pBone[3 + c] * vNormal[1] + pBone[6 + c] * vNormal[2];
+            auto Rotate = [&](const float *v) {
+                return pBone[c] * v[0] + pBone[3 + c] * v[1] + pBone[6 + c] * v[2];
+            };
             pPosition[c] += fWeight * fPosition;
-            pNormal[c] += fWeight * fNormal;
+            pNormal[c] += fWeight * Rotate(vNormal);
+            if (pFrame) {
+                Tangent[c] += fWeight * Rotate(pVertex->vTangent);
+                Binormal[c] += fWeight * Rotate(pVertex->vBiNormal);
+            }
         }
     }
 #endif
+    if (pFrame) {
+        for (uint32 c = 0; c != 3; c++) {
+            pFrame->Tangent[c] = FrameByte(Tangent[c]);
+            pFrame->Binormal[c] = FrameByte(Binormal[c]);
+        }
+        pFrame->Tangent[3] = pFrame->Binormal[3] = 0;
+    }
 }
 
 static void LightVertex(uint8 *pColor, const float *pNormal, const SBoneLightingSDL *pLighting)
@@ -368,7 +393,7 @@ struct SBoneSkinCacheEntry {
     const SSkinMeshSDL *pMesh;
     const float *pBones;
     uint32 lNrBones;
-    // Into s_BoneSkinCache.pData: the vertices without their colour, then the
+    // Into s_BoneSkinCache.pData: the vertices and optional tangent frames, then the
     // normals' x, y and z, each lNormalStride floats.
     size_t lVertices;
     size_t lNormals;
@@ -406,7 +431,9 @@ static const SBoneSkinCacheEntry *BoneSkinCacheFind(const SDrawListSDL *pList, c
         return 0;
     const uint32 lNrVertices = pDraw->pMesh->SubMesh.lNrVertices;
     const uint32 lNormalStride = (lNrVertices + 3) & ~3u;
-    const size_t lVertexBytes = (lNrVertices * sizeof(SDrawVertexSDL) + 15) & ~static_cast<size_t>(15);
+    const bool bFrames = (pDraw->pMesh->SubMesh.lFlags & PRIMDECODE_TANGENTS) != 0;
+    const size_t lStride = sizeof(SDrawVertexSDL) + (bFrames ? sizeof(SDrawSkinFrameSDL) : 0);
+    const size_t lVertexBytes = (lNrVertices * lStride + 15) & ~static_cast<size_t>(15);
     const size_t lBytes = lVertexBytes + 3 * lNormalStride * sizeof(float);
     if (s_BoneSkinCache.lUsed + lBytes > s_BoneSkinCache.lSize) {
         // Entries hold offsets, so the buffer can move.
@@ -428,12 +455,13 @@ static const SBoneSkinCacheEntry *BoneSkinCacheFind(const SDrawListSDL *pList, c
     pEntry->lNormalStride = lNormalStride;
     s_BoneSkinCache.lUsed += lBytes;
     SDrawVertexSDL *pVertices = reinterpret_cast<SDrawVertexSDL *>(s_BoneSkinCache.pData + pEntry->lVertices);
+    SDrawSkinFrameSDL *pFrames = bFrames ? reinterpret_cast<SDrawSkinFrameSDL *>(pVertices + lNrVertices) : 0;
     float *pNormals = reinterpret_cast<float *>(s_BoneSkinCache.pData + pEntry->lNormals);
     const SPrimDecodeVertex *pSource = pDraw->pMesh->pVertices;
     for (uint32 v = 0; v != lNrVertices; v++) {
         float vNormal[3];
         SDrawVertexSDL *pVertex = &pVertices[v];
-        SkinVertex(pVertex->Position, vNormal, &pSource[v], pDraw->pBones, pDraw->lNrBones);
+        SkinVertex(pVertex->Position, vNormal, &pSource[v], pDraw->pBones, pDraw->lNrBones, pFrames ? &pFrames[v] : 0);
         pVertex->Position[3] = 1.0f;
         pVertex->UV[0] = pSource[v].vUV[0];
         pVertex->UV[1] = pSource[v].vUV[1];
@@ -505,10 +533,10 @@ static void LightVerticesFromNormals(SDrawVertexSDL *pVertices, const float *pNx
 
 // A crowd instance from the skin cache: the cached vertices, then the
 // instance's colours.
-static void EmitSharedSkin(SDrawVertexSDL *pVertices, const SBoneSkinCacheEntry *pEntry, const SBoneDrawSDL *pDraw)
+static void EmitSharedSkin(SDrawVertexSDL *pVertices, const SBoneSkinCacheEntry *pEntry, const SBoneDrawSDL *pDraw, size_t lFrameBytes)
 {
     const uint32 lNrVertices = pDraw->pMesh->SubMesh.lNrVertices;
-    SDL_memcpy(pVertices, s_BoneSkinCache.pData + pEntry->lVertices, lNrVertices * sizeof(SDrawVertexSDL));
+    SDL_memcpy(pVertices, s_BoneSkinCache.pData + pEntry->lVertices, lNrVertices * sizeof(SDrawVertexSDL) + lFrameBytes);
     const float *pNx = reinterpret_cast<const float *>(s_BoneSkinCache.pData + pEntry->lNormals);
     const float *pNy = pNx + pEntry->lNormalStride;
     const float *pNz = pNy + pEntry->lNormalStride;
@@ -530,7 +558,7 @@ static void EmitSharedSkin(SDrawVertexSDL *pVertices, const SBoneSkinCacheEntry 
 // the uncached way as well and compare the vertices bit for bit, logging the
 // totals at every power of two and every 100,000 instances, and every instance
 // that differs.
-static void BoneSkinCacheCheck(const SDrawVertexSDL *pVertices, const SBoneDrawSDL *pDraw)
+static void BoneSkinCacheCheck(const SDrawVertexSDL *pVertices, const SBoneDrawSDL *pDraw, const SDrawSkinFrameSDL *pFrames)
 {
     static const bool s_bCheck = SDL_getenv("OPENBLOOD_CHECK_SKIN_CACHE") != 0;
     if (!s_bCheck)
@@ -541,7 +569,8 @@ static void BoneSkinCacheCheck(const SDrawVertexSDL *pVertices, const SBoneDrawS
     for (uint32 v = 0; v != pDraw->pMesh->SubMesh.lNrVertices; v++) {
         SDrawVertexSDL Vertex;
         float vNormal[3];
-        SkinVertex(Vertex.Position, vNormal, &pSource[v], pDraw->pBones, pDraw->lNrBones);
+        SDrawSkinFrameSDL Frame;
+        SkinVertex(Vertex.Position, vNormal, &pSource[v], pDraw->pBones, pDraw->lNrBones, pFrames ? &Frame : 0);
         Vertex.Position[3] = 1.0f;
         Vertex.UV[0] = pSource[v].vUV[0];
         Vertex.UV[1] = pSource[v].vUV[1];
@@ -551,7 +580,7 @@ static void BoneSkinCacheCheck(const SDrawVertexSDL *pVertices, const SBoneDrawS
         } else {
             LightVertex(Vertex.Color, vNormal, &pDraw->Lighting);
         }
-        if (SDL_memcmp(&Vertex, &pVertices[v], sizeof(Vertex)) != 0)
+        if (SDL_memcmp(&Vertex, &pVertices[v], sizeof(Vertex)) != 0 || (pFrames && SDL_memcmp(&Frame, &pFrames[v], sizeof(Frame)) != 0))
             lDifferent++;
     }
     s_lInstances++;
@@ -570,12 +599,23 @@ static void BoneSkinCacheCheck(const SDrawVertexSDL *pVertices, const SBoneDrawS
 static uint32 EmitSkinnedMesh(SDrawListSDL *pList, const SBoneDrawSDL *pDraw)
 {
     const SPrimDecodeSubMesh *pSubMesh = &pDraw->pMesh->SubMesh;
+    // Append the second stream to this draw's vertices in the same upload.
+    const bool bFrames = pDraw->lNrExtraTextures && (pSubMesh->lFlags & PRIMDECODE_TANGENTS);
+    const size_t lFrameBytes = bFrames ? pSubMesh->lNrVertices * sizeof(SDrawSkinFrameSDL) : 0;
+    const uint32 lExtra = (lFrameBytes + sizeof(SDrawVertexSDL) - 1) / sizeof(SDrawVertexSDL);
     uint32 *pIndices;
     SDrawVertexSDL *pVertices = DrawListAddIndexed(pList, &pDraw->State, pDraw->pTexture, pDraw->lSampler, pDraw->lUniforms, pDraw->lFixAlpha,
-        pSubMesh->lNrVertices, pSubMesh->lNrIndices, &pIndices);
+        pSubMesh->lNrVertices + lExtra, pSubMesh->lNrIndices, &pIndices);
     if (!pVertices)
         return BONE_NO_NORMALS;
-    uint32 lNormals = pDraw->bPixelLit && !pDraw->bDebugColor ? pList->pCalls[pList->lNrCalls - 1].lFirstVertex : BONE_NO_NORMALS;
+    SDrawCallSDL &Call = pList->pCalls[pList->lNrCalls - 1];
+    SDrawSkinFrameSDL *pFrames = 0;
+    if (lFrameBytes) {
+        pFrames = reinterpret_cast<SDrawSkinFrameSDL *>(pVertices + pSubMesh->lNrVertices);
+        // The indexed draw adds the same base vertex to both streams.
+        Call.lSkinFrameOffset = (Call.lFirstVertex + pSubMesh->lNrVertices) * sizeof(SDrawVertexSDL) - Call.lFirstVertex * sizeof(SDrawSkinFrameSDL);
+    }
+    uint32 lNormals = pDraw->bPixelLit && !pDraw->bDebugColor ? Call.lFirstVertex : BONE_NO_NORMALS;
     if (pDraw->lNrExtraTextures)
         DrawListSetExtraTextures(pList, pDraw->lNrExtraTextures, pDraw->apExtraTextures, pDraw->alExtraSamplers);
     SDrawVertexSDL *pCopy = 0;
@@ -588,10 +628,10 @@ static uint32 EmitSkinnedMesh(SDrawListSDL *pList, const SBoneDrawSDL *pDraw)
     if (pDraw->bShareSkin && !pCopy && !pDraw->pRigidBone && !pDraw->bDebugColor && !pDraw->Lighting.pPretty) {
         const SBoneSkinCacheEntry *pShared = BoneSkinCacheFind(pList, pDraw);
         if (pShared) {
-            EmitSharedSkin(pVertices, pShared, pDraw);
+            EmitSharedSkin(pVertices, pShared, pDraw, lFrameBytes);
             for (uint32 i = 0; i != pSubMesh->lNrIndices; i++)
                 pIndices[i] = pSourceIndices[i];
-            BoneSkinCacheCheck(pVertices, pDraw);
+            BoneSkinCacheCheck(pVertices, pDraw, pFrames);
             return lNormals;
         }
     }
@@ -608,7 +648,7 @@ static uint32 EmitSkinnedMesh(SDrawListSDL *pList, const SBoneDrawSDL *pDraw)
         if (pDraw->pRigidBone)
             RigidVertex(pVertex->Position, vNormal, &pSource[v], pDraw->pRigidBone);
         else
-            SkinVertex(pVertex->Position, vNormal, &pSource[v], pDraw->pBones, pDraw->lNrBones);
+            SkinVertex(pVertex->Position, vNormal, &pSource[v], pDraw->pBones, pDraw->lNrBones, pFrames ? &pFrames[v] : 0);
         pVertex->Position[3] = 1.0f;
         pVertex->UV[0] = pSource[v].vUV[0];
         pVertex->UV[1] = pSource[v].vUV[1];
@@ -808,6 +848,9 @@ static void BoneUsePcMaterial(SBoneDrawSDL *pDraw, SDrawListSDL *pList, const SP
         const bool bLinear = (pDraw->lSampler & 1) != 0;
         pDraw->lSampler = DrawSamplerMode(bLinear, pExt->lTexAddress & 3u, (pExt->lTexAddress >> 2) & 3u);
     }
+    // VSPcSkin uses the spare z component to zero the second stream
+    // when a replacement mesh has no tangent frame.
+    Vertex.UVOffset[2] = (pDraw->pMesh->SubMesh.lFlags & PRIMDECODE_TANGENTS) ? 1.0f : 0.0f;
     pDraw->State = State;
     pDraw->lUniforms = DrawListAddUniforms(pList, &Vertex, &Fragment);
     pDraw->bPixelLit = true;

@@ -283,8 +283,13 @@ bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfSca
     float fLeft, fWidth, fPixelsW, fPixelsH;
     float fScaleX = 1.0f, fScaleY = 1.0f;
     if (!items && !phone && Settings().bPcHudSize && InterfaceArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH)) {
-        fScaleX = SDL_min(fWidth / fPixelsW, 1.0f);
-        fScaleY = SDL_min(static_cast<float>(g_pSysInterface->m_lResolution[1]) / fPixelsH, 1.0f);
+        // A 512 x 448 camera fills a 4:3 picture. Cap the two axes together
+        // so a square font texel stays square when the menu reaches full height.
+        fScaleX = fWidth / fPixelsW;
+        fScaleY = static_cast<float>(g_pSysInterface->m_lResolution[1]) / fPixelsH;
+        const float fit = SDL_max(1.0f, SDL_max(fScaleX, fScaleY));
+        fScaleX /= fit;
+        fScaleY /= fit;
     }
     // The XML cameras and their inverse touch hit test share this transform.
     if (inset) {

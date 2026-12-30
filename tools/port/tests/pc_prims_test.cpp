@@ -8,7 +8,7 @@
 //     other kept block is byte for byte the PC block;
 //   - each header's chain draws exactly the PC triangles: same count, every
 //     decoded triangle matches one PC triangle vertex by vertex (positions
-//     within the chunk quantisation, the PS2 winding), with its UVs, normals
+//     within the chunk quantisation, the PS2 winding), with its UVs, normals, tangent frames
 //     and, for skinned meshes, the bone of the largest weight and that weight;
 //   - the handle table stays under the engine's 0xa000 entries;
 //   - with the scene's .PRP converted by PcConvertProperties, every decal
@@ -21,6 +21,7 @@
 // docs/internals/formats/prm.md ("PC version") has the build line.
 
 #include "engine/system/_sdl/pcdata/pcprims.h"
+#include "engine/system/_sdl/pcdata/pcmaterialfx.h"
 #include "engine/system/_sdl/pcdata/pccollision.h"
 #include "engine/system/_sdl/pcdata/pcdecals.h"
 #include "engine/system/_sdl/pcdata/pcwater.h"
@@ -152,6 +153,8 @@ struct SCounts {
     uint64 lDot3SubMeshes;
     uint64 lTangentChecks;
     uint64 lTangentErrors;
+    uint64 lSkinTangentChecks;
+    uint64 lSkinTangentErrors;
     uint64 lBoneErrors;
     uint64 lWeightErrors;
     double fMaxPosError;
@@ -312,6 +315,8 @@ bool ReadPcObject(const SPc &Pc, uint32 h, STri **ppTris, uint32 *plTris, float 
             UnpackNormal(R32(q + 28), V.n);
             V.uv[0] = RF(q + 36);
             V.uv[1] = RF(q + 40);
+            UnpackNormal(R32(q + 44), V.t);
+            UnpackNormal(R32(q + 48), V.b);
         }
     }
     // Key-framed objects: the chunk scales cover every key.
@@ -674,6 +679,14 @@ void CheckHeader(const SPc &Pc, uint32 h, const char *pszFile) {
         // A sub-prim at a new handle (an object a second header also lists)
         // shares its streams with the record at the object's handle.
         const uint8 *pSubRecord = reinterpret_cast<const uint8 *>(g_apPrimHandleToPointerTable[Sub.lPrim]);
+        if (pSubRecord && (Sub.lFlags & PRIMDECODE_BONES)) {
+            const uint8 *fx = pSubRecord + PCMATFX_BONE_OFFSET;
+            const bool bump = R32(fx) == PCMATFX_MAGIC && (R32(fx + 4) & PCMATFX_BUMP);
+            if (bump != ((Sub.lFlags & PRIMDECODE_TANGENTS) != 0)) {
+                printf("%s: sub-prim %u: inconsistent skinned tangent stream\n", pszFile, Sub.lPrim);
+                g_Counts.lDecodeFailures++;
+            }
+        }
         for (uint32 i = 0; i != lNum && !bKnown && pSubRecord; i++) {
             uint32 o = R32(pTable + 4 * i);
             const uint8 *pRecord = o < 0xa000 ? reinterpret_cast<const uint8 *>(g_apPrimHandleToPointerTable[o]) : 0;
@@ -695,7 +708,7 @@ void CheckHeader(const SPc &Pc, uint32 h, const char *pszFile) {
             int32 cx = static_cast<int32>(floorf(c[0] / fCell)), cy = static_cast<int32>(floorf(c[1] / fCell)),
                   cz = static_cast<int32>(floorf(c[2] / fCell));
             int32 lFound = -1, lRot = 0;
-            double fErr = 0, fBestScore = 0;
+            double fErr = 0, fBestScore = 0, fBestFrame = 0;
             for (int dx = -1; dx <= 1; dx++)
                 for (int dy = -1; dy <= 1; dy++)
                     for (int dz = -1; dz <= 1; dz++) {
@@ -719,11 +732,24 @@ void CheckHeader(const SPc &Pc, uint32 h, const char *pszFile) {
                                     for (int a = 0; a != 2; a++)
                                         eu += fabs(aV[k]->vUV[a] - pAll[i].uv[(k + r) % 3][a]);
                                 }
-                                if (bOk && (lFound < 0 || e + eu < fBestScore)) {
+                                if (!bOk || (lFound >= 0 && e + eu > fBestScore))
+                                    continue;
+                                // Coincident triangles can share all three UVs.
+                                // Use the frame only to break ties between them.
+                                double frame = 0;
+                                if (Sub.lFlags & PRIMDECODE_TANGENTS) {
+                                    for (int k = 0; k != 3; k++)
+                                        for (int a = 0; a != 3; a++) {
+                                            frame += fabs(aV[k]->vTangent[a] - pAll[i].t[(k + r) % 3][a]);
+                                            frame += fabs(aV[k]->vBiNormal[a] - pAll[i].b[(k + r) % 3][a]);
+                                        }
+                                }
+                                if (lFound < 0 || e + eu < fBestScore || frame < fBestFrame) {
                                     lFound = static_cast<int32>(i);
                                     lRot = r;
                                     fErr = e;
                                     fBestScore = e + eu;
+                                    fBestFrame = frame;
                                 }
                             }
                         }
@@ -763,15 +789,21 @@ void CheckHeader(const SPc &Pc, uint32 h, const char *pszFile) {
                     if (en > 0.06)
                         g_Counts.lNormalErrors++;
                     if (Sub.lFlags & PRIMDECODE_TANGENTS) {
-                        // Dot3: the tangent frame is the PC's at 1/127 (counted off past 0.06, as normals).
+                        // Static and skinned tangent frames use the PC's vectors at 1/127.
                         double et = 0;
                         for (int a = 0; a != 3; a++) {
                             et = fmax(et, fabs(aV[k]->vTangent[a] - T.t[pk][a]));
                             et = fmax(et, fabs(aV[k]->vBiNormal[a] - T.b[pk][a]));
                         }
-                        g_Counts.lTangentChecks++;
-                        if (et > 0.06)
-                            g_Counts.lTangentErrors++;
+                        if (Sub.lFlags & PRIMDECODE_BONES) {
+                            g_Counts.lSkinTangentChecks++;
+                            if (et > 0.06)
+                                g_Counts.lSkinTangentErrors++;
+                        } else {
+                            g_Counts.lTangentChecks++;
+                            if (et > 0.06)
+                                g_Counts.lTangentErrors++;
+                        }
                     }
                 }
                 if ((Sub.lFlags & PRIMDECODE_BONES) && T.lBone[pk] >= 0) {
@@ -1859,6 +1891,8 @@ int main(int argc, char **argv) {
         C.fMaxUVError);
     printf("dot3: %llu vertex tangent frames checked, %llu off\n", static_cast<unsigned long long>(C.lTangentChecks),
         static_cast<unsigned long long>(C.lTangentErrors));
+    printf("skin: %llu vertex tangent frames checked, %llu off\n", static_cast<unsigned long long>(C.lSkinTangentChecks),
+        static_cast<unsigned long long>(C.lSkinTangentErrors));
     printf("vertex checks: uv errors %llu, normal errors %llu, bone errors %llu, weight errors %llu\n",
         static_cast<unsigned long long>(C.lUVErrors), static_cast<unsigned long long>(C.lNormalErrors),
         static_cast<unsigned long long>(C.lBoneErrors), static_cast<unsigned long long>(C.lWeightErrors));
@@ -1888,7 +1922,8 @@ int main(int argc, char **argv) {
     printf("scatter: %u PC fields, %u converted, %u bad; %u tile vertices, max position error %.3f\n", C.lScatterPc, C.lScatterConverted,
         C.lScatterBad, C.lScatterVertices, C.fScatterMaxError);
     bool bDecalsOk = C.lPrpFailures == 0 && C.lDecalBad == 0 && C.lWaterBad == 0 && C.lScatterBad == 0;
-    bool bPass = bColiOk && bShadowsOk && bDecalsOk && C.lFailedFiles == 0 && C.lDecodeFailures == 0 && C.lBadHandles == 0 && C.lUnmatchedTriangles == 0 && C.lMatchedTriangles == C.lPcTriangles;
+    bool bPass = bColiOk && bShadowsOk && bDecalsOk && C.lFailedFiles == 0 && C.lDecodeFailures == 0 && C.lBadHandles == 0 &&
+        C.lUnmatchedTriangles == 0 && C.lMatchedTriangles == C.lPcTriangles && C.lSkinTangentErrors == 0;
     printf("%s\n", bPass ? "PASS" : "FAIL");
     return bPass ? 0 : 1;
 }

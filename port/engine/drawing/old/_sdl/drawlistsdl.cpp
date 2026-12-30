@@ -303,7 +303,12 @@ void DrawListSetScissor(SDrawListSDL *pList, int32 lLeft, int32 lTop, int32 lRig
 
 void DrawListSetScissorExact(SDrawListSDL *pList, int32 lLeft, int32 lTop, int32 lRight, int32 lBottom)
 {
-    DrawListSetScissor(pList, lLeft, lTop, lRight, lBottom);
+    // The loading artwork and map surround can extend beyond the 4:3
+    // screen. GpuScissorRect clips these bounds to the actual picture.
+    pList->Scissor[0] = lLeft;
+    pList->Scissor[1] = lTop;
+    pList->Scissor[2] = lRight;
+    pList->Scissor[3] = lBottom;
     pList->Scissor[4] = 1;
 }
 
@@ -1159,6 +1164,14 @@ static void RememberPipeline(const SDrawStateSDL *pState)
     SDL_CloseIO(pFile);
 }
 
+static bool UsesSkinFrame(uint8 lShader)
+{
+    static const uint8 skin = ShaderIndexSDL("pcskin");
+    static const uint8 added = ShaderIndexSDL("pcskinadded");
+    static const uint8 lamp = ShaderIndexSDL("pcskinlamp");
+    return lShader == skin || lShader == added || lShader == lamp;
+}
+
 static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawStateSDL *pState)
 {
     uint32 lSlot = PipelineHash(pState);
@@ -1210,8 +1223,18 @@ static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawSta
         else if (pState->lAlphaFail == DRAW_BUMP_SPECULAR_REFLECTION && pList->pBumpSpecularReflection)
             Info.fragment_shader = pList->pBumpSpecularReflection;
     }
-    SDL_GPUVertexBufferDescription Buffer;
-    GpuSetVertexInput(&Info, &Buffer, lPitch, Attributes, lNrAttributes);
+    SDL_GPUVertexBufferDescription Buffers[2];
+    GpuSetVertexInput(&Info, Buffers, lPitch, Attributes, lNrAttributes);
+    if (UsesSkinFrame(pState->lShader)) {
+        Buffers[1] = Buffers[0];
+        Buffers[1].slot = 1;
+        Buffers[1].pitch = sizeof(SDrawSkinFrameSDL);
+        GpuVertexAttribute(&Attributes[3], 3, SDL_GPU_VERTEXELEMENTFORMAT_BYTE4_NORM, offsetof(SDrawSkinFrameSDL, Tangent));
+        GpuVertexAttribute(&Attributes[4], 4, SDL_GPU_VERTEXELEMENTFORMAT_BYTE4_NORM, offsetof(SDrawSkinFrameSDL, Binormal));
+        Attributes[3].buffer_slot = Attributes[4].buffer_slot = 1;
+        Info.vertex_input_state.num_vertex_buffers = 2;
+        Info.vertex_input_state.num_vertex_attributes = 5;
+    }
     Info.primitive_type = pState->lPrimitive == DRAW_LINES ? SDL_GPU_PRIMITIVETYPE_LINELIST : SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     Info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     // The GS screen's y runs down (GsScreenToClip flips it), so a triangle
@@ -1780,6 +1803,12 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
             Bound.lNrSamplers = SDL_max(Bound.lNrSamplers, lNrSamplers);
         }
         SDL_GPUBuffer *pVertexBuffer = pCall->pVertexBuffer ? pCall->pVertexBuffer : pList->pVertexBuffer;
+        if (UsesSkinFrame(pCall->State.lShader)) {
+            // Both streams share the upload. A lamp on a plain mesh also
+            // uses this pipeline, with bump mapping off and offset zero.
+            SDL_GPUBufferBinding Frame = { pVertexBuffer, pCall->lSkinFrameOffset };
+            SDL_BindGPUVertexBuffers(pPass, 1, &Frame, 1);
+        }
         if (pVertexBuffer != Bound.pVertexBuffer) {
             SDL_GPUBufferBinding Vertices;
             Vertices.buffer = pVertexBuffer;

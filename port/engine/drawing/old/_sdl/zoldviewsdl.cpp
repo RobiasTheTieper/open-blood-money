@@ -360,13 +360,12 @@ void ZOldViewSDL::UpdateDynamic()
 
 void ZOldViewSDL::SetCameraScissor(ZCameraViewEntrySDL *pCamera)
 {
-    // The map's masked viewport must not spill past the surround on phones.
-    if (pCamera->DrawEntry() && PortMapContentCamera(pCamera->DrawEntry()->m_pCamera)) {
-        DrawListSetScissorExact(DrawList(), pCamera->m_lScissor[0], pCamera->m_lScissor[2], pCamera->m_lScissor[1] + 1,
-            pCamera->m_lScissor[3] + 1);
-        return;
-    }
-    DrawListSetScissor(DrawList(), pCamera->m_lScissor[0], pCamera->m_lScissor[2], pCamera->m_lScissor[1] + 1, pCamera->m_lScissor[3] + 1);
+    // The map's masked viewport must not spill past the surround on wide screens.
+    int left = pCamera->m_lScissor[0], right = pCamera->m_lScissor[1] + 1;
+    if (pCamera->DrawEntry() && PortMapCameraScissor(pCamera->DrawEntry()->m_pCamera, &left, &right))
+        DrawListSetScissorExact(DrawList(), left, pCamera->m_lScissor[2], right, pCamera->m_lScissor[3] + 1);
+    else
+        DrawListSetScissor(DrawList(), left, pCamera->m_lScissor[2], right, pCamera->m_lScissor[3] + 1);
 }
 
 void ZOldViewSDL::Clear(ZCameraViewEntry *pCameraViewEntry)

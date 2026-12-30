@@ -484,8 +484,12 @@ static uint32 SubMeshFlags(const SPrimStripsPS2 *pStrips, const SPrimStripsPS2 *
     }
     if (bNormals)
         lFlags |= PRIMDECODE_NORMALS;
-    if (pMesh->lType == PRIMDECODE_TYPE_BONE_STRIPS && pMesh->lNrChunks)
+    if (pMesh->lType == PRIMDECODE_TYPE_BONE_STRIPS && pMesh->lNrChunks) {
         lFlags |= PRIMDECODE_BONES;
+        const uint8 *pTag = static_cast<const SPrimBoneStripsPS2 *>(pMesh)->lPad;
+        if ((pTag[0] | pTag[1] << 8) == PRIM_BONE_TANGENTS)
+            lFlags |= PRIMDECODE_TANGENTS;
+    }
     if (pMesh->lPackType == PRIMDECODE_PACK_RIGID_BONE && pMesh->lType != PRIMDECODE_TYPE_BONE_STRIPS)
         lFlags |= PRIMDECODE_RIGID_BONE;
     if (pMesh->lType == PRIMDECODE_TYPE_STRIPS_DOT3)
@@ -550,10 +554,14 @@ static bool DecodeSubPrim(const SPrimStripsPS2 *pStrips, uint32 lPrim, SPrimDeco
     pSub->lFlags = SubMeshFlags(pStrips, pMesh, bNormals);
     if (pSub->lFlags & PRIMDECODE_BONES)
         DecodeWeights(pMesh, pVertices);
-    if (pSub->lFlags & PRIMDECODE_TANGENTS) {
+    if (pMesh->lType == PRIMDECODE_TYPE_STRIPS_DOT3) {
         const SPrimStripsDot3PS2 *pDot3 = static_cast<const SPrimStripsDot3PS2 *>(pMesh);
         DecodeInt8Vectors(pMesh, pDot3->lTangents, Sizes.lNrVertices, pVertices, false);
         DecodeInt8Vectors(pMesh, pDot3->lBiNormals, Sizes.lNrVertices, pVertices, true);
+    } else if (pSub->lFlags & PRIMDECODE_TANGENTS) {
+        const uint32 lHandle = pMesh->lVertices | PRIMDECODE_TANGENTS_AFTER_VERTICES;
+        DecodeInt8Vectors(pMesh, lHandle, Sizes.lNrVertices, pVertices, false);
+        DecodeInt8Vectors(pMesh, lHandle, Sizes.lNrVertices, pVertices, true);
     }
     DecodeTriangles(pMesh, pOut->pIndices + pOut->Used.lNrIndices);
     DecodeKeys(pMesh, pSub, pVertices, pOut->pKeyVertices + pOut->Used.lNrKeyVertices);

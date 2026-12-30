@@ -960,7 +960,7 @@ void MakeDrawSetup(const SPcMaterial *pMat, uint8 lPcDrawDestination, uint32 lPc
 struct SVertex {
     float p[3];
     float n[3];
-    float t[3];                 // tangent and binormal (0x28-byte vertices only)
+    float t[3];                 // tangent and binormal (0x28 and weighted 0x34 vertices)
     float b[3];
     float uv[2];
     uint8 c[4];                 // RGBA, PS2 units (0x80 = 1.0)
@@ -1348,6 +1348,8 @@ bool ReadObject(const SPcBuffer &Pc, const SPcMaterials &Materials, uint32 h, SO
             lColor = Read32(q + 32);
             V.uv[0] = ReadF(q + 36);
             V.uv[1] = ReadF(q + 40);
+            UnpackNormal(Read32(q + 44), V.t);
+            UnpackNormal(Read32(q + 48), V.b);
         }
         V.cRaw[0] = static_cast<uint8>((lColor >> 16) & 0xff);
         V.cRaw[1] = static_cast<uint8>((lColor >> 8) & 0xff);
@@ -2001,6 +2003,7 @@ bool EncodeSubPrim(SBuilder &Out, const SObject &Obj, const SPieces &Pieces, uin
     // full 0..255 vertex RGB (and a colour stream so decoding does not fall
     // back to 0x80 half-grey) while keeping halved 0..128 alpha.
     const bool bBonePcMat = bBones && ((Setup.bPcFx && (Setup.PcFx.lFlags & (PCMATFX_BUMP | PCMATFX_REFLECTION))) || (Setup.bStripFx && Setup.PcFx.lTechnique == PCMATFX_TECH_GLASS));
+    const bool bBoneTangents = bBonePcMat && Obj.lStride == 0x34 && (Setup.PcFx.lFlags & PCMATFX_BUMP);
     const bool bUntexturedPlain = !Setup.lTextureId && !bDot3 && !(!bBones && Setup.bStripFx) && !bBonePcMat && !Setup.bHidden;
     bool bColors = bUntexturedPlain;
     uint32 lElemsTotal = 0;
@@ -2136,7 +2139,7 @@ bool EncodeSubPrim(SBuilder &Out, const SObject &Obj, const SPieces &Pieces, uin
                     ColorStream.Put(Obj.Vertices[pIndices[i]].cRaw, 4);
             }
         }
-        if (bDot3) {
+        if (bDot3 || bBoneTangents) {
             for (uint32 i = 0; i != C.lElems; i++) {
                 const SVertex &V = Obj.Vertices[pIndices[i]];
                 int8 aT[4] = { TangentByte(V.t[0]), TangentByte(V.t[1]), TangentByte(V.t[2]), 0 };
@@ -2176,7 +2179,7 @@ bool EncodeSubPrim(SBuilder &Out, const SObject &Obj, const SPieces &Pieces, uin
         // block (primdecodesdl.cpp, PRIMDECODE_TANGENTS_AFTER_VERTICES), so
         // that a bump-mapped sub-prim takes no handle more than a plain one:
         // the mission scenes are close to the handle table's size.
-        if (bDot3) {
+        if (bDot3 || bBoneTangents) {
             aVertexStreams[0].Put(TangentStream.p, TangentStream.n);
             aVertexStreams[0].Put(BiNormalStream.p, BiNormalStream.n);
         }
@@ -2296,6 +2299,8 @@ bool EncodeSubPrim(SBuilder &Out, const SObject &Obj, const SPieces &Pieces, uin
     }
     if (bBones) {
         Write16(r + 0x4a, static_cast<uint16>(Obj.CopyBones.n / 2));
+        if (bBoneTangents)
+            Write16(r + 0x4e, PRIM_BONE_TANGENTS);
         Write32(r + 0x68, lWeights);
         // pc_shading: a skinned material's terms after the bone record (the
         // port draws it per pixel, zoldviewpcmaterialsdl.cpp): bump-mapped

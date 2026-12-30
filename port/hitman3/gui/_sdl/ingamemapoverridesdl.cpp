@@ -42,7 +42,6 @@
 #include "engine/zstdlib/zscriptc_messages.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
-#include "engine/system/_sdl/disc.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
 #include "hitman3/gui/_sdl/pchudsdl.h"
 #include "hitman3/gui/_sdl/mapiconssdl.h"
@@ -120,7 +119,14 @@ static CIngameMap *OpenMapForCamera()
     if (!g_pGameData || !GpuView().bWide)
         return 0;
     ZGui *gui = GetHM3GameData()->GetGUI();
-    return gui && gui->IsMapOpen() && (DiscIsXbox360() || TouchControlsActive()) ? GetHM3GameData()->GetIngameMap() : 0;
+    return gui && gui->IsMapOpen() ? GetHM3GameData()->GetIngameMap() : 0;
+}
+
+// The frame mesh already has 10% overscan. Widen it independently of
+// the map, markers and labels, up to the width of the map camera.
+static float MapSurroundScaleX()
+{
+    return SDL_max(1.0f, SDL_min(GpuView().fDisplayAspect, 16.0f / 9.0f) / (1.1f * 4.0f / 3.0f));
 }
 
 bool PortMapCameraTransform(const ZCAMERA *camera, float *scaleX, float *scaleY, float *offsetY)
@@ -139,19 +145,24 @@ bool PortMapCameraTransform(const ZCAMERA *camera, float *scaleX, float *scaleY,
     }
     if (ref != map->*OBM_PRIVATE(MapBackgroundCamera) && ref != map->*OBM_PRIVATE(MapOverlayCamera))
         return false;
-    // Widen the surround while leaving the map, markers and labels at
-    // their original projection. The frame mesh already has 10% overscan.
-    *scaleX = SDL_max(1.0f, SDL_min(GpuView().fDisplayAspect, 16.0f / 9.0f) / (1.1f * 4.0f / 3.0f));
+    *scaleX = MapSurroundScaleX();
     *scaleY = 1.0f;
     return true;
 }
 
-bool PortMapContentCamera(const ZCAMERA *camera)
+bool PortMapCameraScissor(const ZCAMERA *camera, int *left, int *right)
 {
     CIngameMap *map = OpenMapForCamera();
     if (!camera || !map)
         return false;
     const REF ref = camera->GetRef();
+    if (ref == map->*OBM_PRIVATE(MapOverlayCamera)) {
+        // The pan cursor has full-width crosshairs. Stop them at the
+        // edges of the 16:9 surround even on an ultrawide display.
+        *left = -GPU_TARGET_WIDTH / 6;
+        *right = GPU_TARGET_WIDTH - *left;
+        return true;
+    }
     return ref == map->*OBM_PRIVATE(MapGeometryCamera) || ref == map->*OBM_PRIVATE(MapIconCamera) ||
         ref == map->*OBM_PRIVATE(MapReferenceCamera);
 }
@@ -208,7 +219,7 @@ static bool OverMapFrame(float fX, float fY, bool bListOpen)
 {
     if (bListOpen)
         return true;
-    const float fScreenX = fX / static_cast<float>(g_pSysInterface->m_lResolution[0]) * 800.0f;
+    const float fScreenX = (fX / static_cast<float>(g_pSysInterface->m_lResolution[0]) - 0.5f) * 800.0f / MapSurroundScaleX() + 400.0f;
     const float fScreenY = fY / static_cast<float>(g_pSysInterface->m_lResolution[1]) * 600.0f;
     return fScreenX >= 730.0f || fScreenX <= 70.0f || fScreenY >= 508.0f || fScreenY <= 88.0f;
 }
@@ -219,6 +230,14 @@ static void MapMouseSpace(const float *v2Screen, float *v2Map)
 {
     v2Map[0] = (v2Screen[0] / static_cast<float>(g_pSysInterface->m_lResolution[0]) - 0.5f) * 640.0f;
     v2Map[1] = (v2Screen[1] / static_cast<float>(g_pSysInterface->m_lResolution[1]) - 0.5f) * -480.0f;
+}
+
+// The pan cursor and zoom box are drawn in the overlay's 600 by 450
+// picture. Keep the PC's 640 by 480 coordinates for drag and zoom distances.
+static void MapCursorOffset(const float *mouse, float *offset)
+{
+    offset[0] = mouse[0] * (600.0f / 640.0f) / MapSurroundScaleX();
+    offset[1] = mouse[1] * (450.0f / 480.0f);
 }
 
 // PC CIngameMap::OnWindowOpen (0x667c60) and UpdateMapPosition (0x664c40)
@@ -247,10 +266,11 @@ void CIngameMap::FrameUpdate()
             if (id == MAP_TOGGLE_LIST || id == MAP_TOGGLE_LEGEND || id == MAP_CLOSE)
                 button->Hide(touch);
         }
-        if (ZGEOM *compass = ZGEOM::RefToPtr(m_rCompass))
-            compass->Hide(touch && (m_bShowingLegend || m_bMapListOpen));
         hidden = touch;
     }
+    // The compass would cover the right column of the legend.
+    if (ZGEOM *compass = ZGEOM::RefToPtr(m_rCompass))
+        compass->Hide(m_bShowingLegend || m_bMapListOpen);
     if (m_ahMenu.Digital()) {
         CloseMapList();
         GetSystem()->PopWindow();
@@ -350,8 +370,7 @@ void CIngameMap::FrameUpdate()
             pPanCursor->Hide(false);
             MapMouseSpace(v2Screen, m_v2MousePosition);
             V3 vCursor;
-            vCursor[0] = m_v2MousePosition[0];
-            vCursor[1] = m_v2MousePosition[1];
+            MapCursorOffset(m_v2MousePosition, vCursor);
             vCursor[2] = 0.0f;
             pPanCursor->SetPos(vCursor);
             m_bMouseInside = true;
@@ -475,8 +494,9 @@ void CIngameMap::UpdateMapPosition(float fx, float fy, float fScale, bool bReset
             ZGEOM *pZoomBox = ZGEOM::RefToPtr(m_rZoomBox);
             V3 vBox;
             pZoomBox->GetPos(vBox);
-            m_vOldZoomBoxPos[0] = m_v2MousePosition[0] + vBox[0];
-            m_vOldZoomBoxPos[1] = m_v2MousePosition[1] + vBox[1];
+            MapCursorOffset(m_v2MousePosition, m_vOldZoomBoxPos);
+            m_vOldZoomBoxPos[0] += vBox[0];
+            m_vOldZoomBoxPos[1] += vBox[1];
             m_vOldZoomBoxPos[2] = vBox[2];
             pZoomBox->Hide(false);
             pZoomBox->SetPos(m_vOldZoomBoxPos);

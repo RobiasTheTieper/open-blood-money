@@ -153,6 +153,13 @@ struct SDrawVertexSDL {
     uint8 Color[4];
 };
 
+// A second vertex stream for normal-mapped character draws. The first
+// stream stays usable by shadows, projections and highlights.
+struct SDrawSkinFrameSDL {
+    int8 Tangent[4];
+    int8 Binormal[4];
+};
+
 struct SDrawWorldVertexSDL {
     SDrawVertexSDL base;
     uint8 normal[4];
@@ -272,6 +279,7 @@ struct SDrawCallSDL {
     // Goes behind the character shadows' stage (DrawListPlaceShadows).
     bool bAfterShadows;
     uint32 lFirstVertex;
+    uint32 lSkinFrameOffset;
     uint32 lFirstIndex;
     uint32 lCount;
     uint32 lUniforms;
