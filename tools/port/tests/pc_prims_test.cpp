@@ -18,7 +18,7 @@
 //
 //   pc_prims_test [-v] [--out DIR] FILE.PRM|DIR...    (the .MAT is the PRM's sibling)
 //
-// docs/internals/formats/prm.md ("PC version") has the build line.
+// docs/development/port/prim-decode.md ("Measurements") has the build line.
 
 #include "engine/system/_sdl/pcdata/pcprims.h"
 #include "engine/system/_sdl/pcdata/pcmaterialfx.h"
@@ -1922,8 +1922,7 @@ int main(int argc, char **argv) {
     printf("scatter: %u PC fields, %u converted, %u bad; %u tile vertices, max position error %.3f\n", C.lScatterPc, C.lScatterConverted,
         C.lScatterBad, C.lScatterVertices, C.fScatterMaxError);
     bool bDecalsOk = C.lPrpFailures == 0 && C.lDecalBad == 0 && C.lWaterBad == 0 && C.lScatterBad == 0;
-    bool bPass = bColiOk && bShadowsOk && bDecalsOk && C.lFailedFiles == 0 && C.lDecodeFailures == 0 && C.lBadHandles == 0 &&
-        C.lUnmatchedTriangles == 0 && C.lMatchedTriangles == C.lPcTriangles && C.lSkinTangentErrors == 0;
+    bool bPass = bColiOk && bShadowsOk && bDecalsOk && C.lFailedFiles == 0 && C.lDecodeFailures == 0 && C.lBadHandles == 0 && C.lUnmatchedTriangles == 0 && C.lMatchedTriangles == C.lPcTriangles && C.lSkinTangentErrors == 0;
     printf("%s\n", bPass ? "PASS" : "FAIL");
     return bPass ? 0 : 1;
 }

@@ -189,17 +189,20 @@ The remaining draw-mode differences are the Glow class's angle blending (the PS2
 
 ### Measurements
 
-`tools/port/tests/pc_prims_test.cpp` converts every PC PRM with its MAT, installs the result as `InstallPrimBuffer` does and decodes every chain with the port's decoders (`primdecodesdl.cpp`, `shadowdecodesdl.cpp`) against its own reading of the PC objects:
+`tools/port/tests/pc_prims_test.cpp` converts every PC PRM with its MAT, installs the result as `InstallPrimBuffer` does and decodes every chain with the port's decoders (`primdecodesdl.cpp`, `shadowdecodesdl.cpp`) against its own reading of the PC objects. The build needs the native headers and SDL library that `make port-windows-setup` and a Windows build leave in the tree:
 
 ```
+P=tools/third_party/port/windows-zig-0.17.1/prefix
 F="-target x86_64-windows-gnu -O2 -DNON_MATCHING -fsigned-char -fno-strict-aliasing -fno-delete-null-pointer-checks
-   -ffp-contract=off -std=gnu++98 -fno-exceptions -fno-rtti -nostdinc++ -Isrc -Iport -w"
+   -ffp-contract=off -std=gnu++14 -fno-sized-deallocation -fno-exceptions -fno-rtti -nostdinc++ -w
+   -Iport -Iport/native -Ibuild/port/windows/patched -Isrc -I$P/include"
 zig c++ $F tools/port/tests/pc_prims_test.cpp port/engine/system/_sdl/pcdata/pcprims.cpp \
     port/engine/system/_sdl/pcdata/pcmaterials.cpp port/engine/system/_sdl/pcdata/pccollision.cpp \
     port/engine/system/_sdl/pcdata/pcdecals.cpp \
     port/engine/drawing/old/_sdl/primdecodesdl.cpp port/engine/drawing/old/_sdl/shadowdecodesdl.cpp \
+    -L$P/lib -lSDL3 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 -lsetupapi -lshell32 -luser32 \
     -o build/pc-only/prm/pc_prims_test.exe
-build/pc-only/prm/pc_prims_test.exe [-v] [--out DIR] build/pc-only/corpus-pc
+build/pc-only/prm/pc_prims_test.exe [-v] [--pc-shading] [--out DIR] build/pc-only/corpus-pc
 build/pc-only/prm/pc_prims_test.exe --fuzz build/pc-only/corpus-pc/M01_M01_POSTMISSION/Scenes/M01/M01_postmission.PRM 2000
 ```
 

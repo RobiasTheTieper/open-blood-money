@@ -347,6 +347,20 @@ bool PortMenuOverlayCover(const ZCAMERA *pCamera)
     return true;
 }
 
+bool PortMenuCreditsBackdrop(const ZCAMERA *pCamera)
+{
+    if (!pCamera || !g_pGameData || !g_pGameData->GetMenuElements())
+        return false;
+    ZXMLGUISystem *pMenus = g_pGameData->GetMenuElements()->GetXMLGUISystem();
+    if (!pMenus || pMenus->GetNumOfWindows() <= 0)
+        return false;
+    if (pCamera != pMenus->*OBM_PRIVATE(XmlGuiBackgroundCam) && pCamera != pMenus->*OBM_PRIVATE(XmlGuiMenuCam))
+        return false;
+    IWindowInterface *pWindow = CameraWindow(pMenus, pCamera);
+    const char *pszName = pWindow ? pWindow->GetName() : 0;
+    return pszName && (!strcmp(pszName, "CreditsMenu") || !strcmp(pszName, "CreditsEndMenu"));
+}
+
 bool PortPcMenuScale(float *pfScaleX, float *pfScaleY)
 {
     if (!g_pGameData || !g_pGameData->GetMenuElements())

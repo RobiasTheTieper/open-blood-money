@@ -1106,6 +1106,13 @@
         "port_hash": "3b505f9a0b5f3657"
       }
     },
+    "src/hitman3/gui/menu/elements/hm3graphic.cpp": {
+      "ZFadeGraphic::Update": {
+        "port": "port/hitman3/gui/_sdl/textcreditsoverridesdl.cpp",
+        "source_hash": "372c1cd66cd64841",
+        "port_hash": "0c32ba07117b30b2"
+      }
+    },
     "src/hitman3/gui/menu/elements/textcredits.cpp": {
       "ZTextCredits::Update": {
         "port": "port/hitman3/gui/_sdl/textcreditsoverridesdl.cpp",

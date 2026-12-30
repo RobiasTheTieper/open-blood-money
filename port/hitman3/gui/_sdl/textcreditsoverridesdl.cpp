@@ -17,7 +17,13 @@
 //
 // Each function is a copy of the game's text whose changes test the setting, so
 // with it off it is the PS2 code.
+//
+// The curtain behind the credits (CreditsBackground, a FadeGraphic at the window's
+// top left) is 1024 x 768 in the PC installation and fills that window. At its own
+// size in the 512 x 448 window only its top left quarter showed, and the menu
+// scale moved and clipped that. ZFadeGraphic::Update fits it to the picture.
 #include "hitman3/gui/menu/elements/textcredits.h"
+#include "hitman3/gui/menu/elements/hm3graphic.h"
 #include "hitman3/gui/_sdl/pchudsdl.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
 #include "engine/zwindows/xmlinterface/elements/navigator.h"
@@ -98,6 +104,81 @@ static void ScaleTextGroup(ZWINGROUP *pGroup, float fScaleX, float fScaleY)
         if (lChild++ == 1)
             pObject->SetPos(CREDITS_SHADOW_OFFSET * fScaleX, CREDITS_SHADOW_OFFSET * fScaleY, 0.0f);
     }
+}
+
+// Fits the curtain to the picture's height and centres it, as the PC shows it. The
+// PC's fades to black at its sides and the Xbox 360's is 16:9, so neither needs more
+// width in a wide window. The menu camera's scale (PortPcMenuCameraScale) is undone,
+// so the UI scale changes the text only. A picture no taller than the 512 x 448
+// screen keeps its size there. Only a picture of one ZWINOBJ is changed (the curtain is).
+static void FitCreditsBackdrop(ZWINGROUP *pGroup)
+{
+    if (!pGroup || !pGroup->m_pBaseGeom)
+        return;
+    ZWINOBJ *pPicture = 0;
+    for (ZBaseGeom *pChild = pGroup->m_pGroupFirst; pChild; pChild = pChild->Next()) {
+        if (!IsWinObj(pChild))
+            continue;
+        if (pPicture)
+            return;
+        pPicture = static_cast<ZWINOBJ *>(pChild->m_pExtraGeom);
+    }
+    if (!pPicture || !(pPicture->m_v2Scale[0] > 0.0f) || !(pPicture->m_v2Scale[1] > 0.0f))
+        return;
+    // The bounds are half sizes times the scale (ZWINOBJ::CalcCenSize).
+    const ZBaseGeom *pPictureGeom = pPicture->m_pBaseGeom;
+    const float fWidth = 2.0f * pPictureGeom->Size()[0] / pPicture->m_v2Scale[0];
+    const float fHeight = 2.0f * pPictureGeom->Size()[1] / pPicture->m_v2Scale[1];
+    if (!(fWidth > 0.0f) || !(fHeight > 0.0f))
+        return;
+    const float fScreenW = static_cast<float>(GPU_TARGET_WIDTH);
+    const float fScreenH = static_cast<float>(GPU_TARGET_HEIGHT);
+    float v2Scale[2] = { 1.0f, 1.0f };
+    if (fHeight > fScreenH + 1.0f) {
+        // The 512 x 448 screen is displayed as 4:3; keep the source pixels square.
+        v2Scale[1] = fScreenH / fHeight;
+        v2Scale[0] = v2Scale[1] * (3.0f / 4.0f) * fScreenW / fScreenH;
+    }
+    float fMenuX = 1.0f;
+    float fMenuY = 1.0f;
+    if (PortPcMenuScale(&fMenuX, &fMenuY) && fMenuX > 0.0f && fMenuY > 0.0f) {
+        v2Scale[0] /= fMenuX;
+        v2Scale[1] /= fMenuY;
+    }
+    pPicture->SetScale(v2Scale, false);
+    V3 vParent = { 0.0f, 0.0f, 0.0f };
+    if (ZGROUP *pParent = pGroup->m_pBaseGeom->ParentGroup())
+        pParent->GetPos(vParent);
+    const float *pPicturePos = pPictureGeom->Pos();
+    pGroup->SetPos((fScreenW - fWidth * v2Scale[0]) * 0.5f - vParent[0] - pPicturePos[0],
+        (fScreenH - fHeight * v2Scale[1]) * 0.5f - vParent[1] - pPicturePos[1], 0.0f);
+}
+
+// Port copy of 0x003c04e8: ZFadeGraphic::Update (272 bytes) (src/hitman3/gui/menu/elements/hm3graphic.cpp)
+void ZFadeGraphic::Update(bool bPushed)
+{
+    // Port: every frame, as the window's size and the UI scale can change.
+    if (m_sGraphic == "CreditsBackground")
+        FitCreditsBackdrop(GetGraphicGroup());
+    uint8 iAlpha = 254;
+    if (m_fElapsedTime < m_fFadeUpTime) {
+        iAlpha = static_cast<uint8>(m_fElapsedTime / m_fFadeUpTime * 254.0f);
+    } else {
+        if (m_fOnScreenTime < 0.0f) {
+            return;
+        }
+        float fFadeEnd = m_fFadeUpTime + m_fOnScreenTime;
+        if (fFadeEnd < m_fElapsedTime) {
+            if (m_fElapsedTime < fFadeEnd + m_fFadeDownTime) {
+                iAlpha = static_cast<uint8>((1.0f - (m_fElapsedTime - fFadeEnd) / m_fFadeDownTime) * 254.0f);
+            }
+        }
+        if (m_fFadeUpTime + m_fOnScreenTime + m_fFadeDownTime < m_fElapsedTime) {
+            iAlpha = 0;
+        }
+    }
+    Fade(GetGraphicGroup(), iAlpha);
+    m_fElapsedTime += g_pSysInterface->m_fActualTimeDelta;
 }
 
 // Port copy of 0x003c4a9c: ZTextCredits::Update (1556 bytes) (src/hitman3/gui/menu/elements/textcredits.cpp)

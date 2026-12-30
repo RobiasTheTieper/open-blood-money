@@ -4,6 +4,7 @@
 #include "hitman3/levelcontrol/money.h"
 #include "engine/globals/globals.h"
 #include "engine/system/sysinterface.h"
+#include "openblood/replaceable.h"
 
 // 0x003c0274: ZGraphicTier::Setup (204 bytes)
 ZGUIElementLink ZGraphicTier::Setup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent) {
@@ -36,7 +37,7 @@ ZGUIElementLink ZFadeGraphic::Setup(float *v2Pos, ZResourceManager *pResourceMan
 }
 
 // 0x003c04e8: ZFadeGraphic::Update (272 bytes)
-void ZFadeGraphic::Update(bool bPushed) {
+OBM_FN void ZFadeGraphic::Update(bool bPushed) {
     uint8 iAlpha = 254;
     if (m_fElapsedTime < m_fFadeUpTime) {
         iAlpha = static_cast<uint8>(m_fElapsedTime / m_fFadeUpTime * 254.0f);

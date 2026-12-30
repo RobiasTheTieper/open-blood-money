@@ -305,9 +305,10 @@ void ZCameraViewEntrySDL::CalcScissor(ZOldViewBase *pViewBase)
     m_lScissor[3] = static_cast<int32>((View[1] + View[3]) * lHeight + 0.5f) + pViewPort[1];
     float fMenuScaleX, fMenuScaleY;
     ZCAMERA *pCam = DrawEntry() ? DrawEntry()->m_pCamera : 0;
-    // A layer under a dialog is dimmed across the whole picture.
-    const bool bDimmed = PortMenuOverlayCover(pCam);
-    if (!bScissorOverride && !bDimmed && !PortPcMenuPageScale(pCam, &fMenuScaleX, &fMenuScaleY) &&
+    // A layer under a dialog is dimmed across the whole picture, and the
+    // credits' curtain and black background cover it.
+    const bool bCovered = PortMenuOverlayCover(pCam) || PortMenuCreditsBackdrop(pCam);
+    if (!bScissorOverride && !bCovered && !PortPcMenuPageScale(pCam, &fMenuScaleX, &fMenuScaleY) &&
         PortPcMenuCameraScale(pCam, &fMenuScaleX, &fMenuScaleY)) {
         // Clip PC-scaled 2D menu cameras to the scaled 512x448 logical screen
         // so off-screen scene template objects (e.g. "Hejsa") stay hidden.

@@ -49,6 +49,11 @@ bool PortPcMenuPageScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScale
 // the whole picture, wide windows and the menu scale included, and return true
 // so the camera's view is not clipped to the 512x448 screen.
 bool PortMenuOverlayCover(const ZCAMERA *pCamera);
+// The credits' curtain covers the picture whatever the menu scale is
+// (ZFadeGraphic::Update, textcreditsoverridesdl.cpp), and the background camera
+// blacks out the level behind M13's end credits. Neither camera may be clipped
+// to the 512x448 screen while a credits window is open.
+bool PortMenuCreditsBackdrop(const ZCAMERA *pCamera);
 // The frame around the map and the map geometry use separate cameras.
 bool PortMapCameraTransform(const ZCAMERA *camera, float *scaleX, float *scaleY, float *offsetY);
 bool PortMapCameraScissor(const ZCAMERA *camera, int *left, int *right);
