@@ -455,6 +455,11 @@ ob_port_host_test(openblood_touch_icons_test touch_icons_test.cpp LIBS openblood
 # The modern controller layout's translator (sysinputsdl.h), header only.
 ob_port_host_test(openblood_modern_pad_test modern_pad_test.cpp)
 
+# Gyro aim: the sensors and their arithmetic (gyroaimsdl.h), with SDL's virtual controller.
+ob_port_host_test(openblood_gyro_aim_test gyro_aim_test.cpp
+    SOURCES engine/system/_sdl/gyroaimsdl.cpp
+    LIBS m)
+
 # Reprisal's third-person camera and aim assist arithmetic (reprisalcamerasdl.h), header only.
 ob_port_host_test(openblood_reprisal_camera_test reprisal_camera_test.cpp LIBS m)
 

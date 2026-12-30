@@ -316,12 +316,14 @@ void DrawControlsTab()
     if (InputHasMouse()) {
         FloatRow("Mouse sensitivity", "How far the camera turns for the mouse's movement. The tick marks the default. Also the game's Controls menu sensitivity while using the mouse.", &S.fMouseSensitivity, 0.1f, 5.0f, 0.1f,
             "%.1f", 1.0f);
-        ToggleRow("Invert mouse look", "Moving the mouse up looks down. Also the game's Controls menu invert option while using the mouse.", &S.bInvertMouseY);
+        ToggleRow("Invert mouse horizontal", "Moving the mouse left looks right.", &S.bInvertMouseX);
+        ToggleRow("Invert mouse vertical", "Moving the mouse up looks down. Also the game's Controls menu invert option while using the mouse.", &S.bInvertMouseY);
     }
     FloatRow("Stick look sensitivity", "How fast the right stick turns the camera. The tick marks the default. Also the game's Controls menu sensitivity while using a controller.",
         &S.fStickLookSensitivity, 0.25f, 4.0f, 0.25f, "%.2f", 2.0f);
     FloatRow("Stick dead zone", "How far a stick moves before it counts. The tick marks the default.", &S.fDeadZone, 0.0f, 0.6f, 0.05f, "%.2f", 0.3f);
-    ToggleRow("Invert stick look", "Pushing the right stick up looks down. Also the game's Controls menu invert option while using a controller.", &S.bInvertLookY);
+    ToggleRow("Invert stick horizontal", "Pushing the right stick left looks right.", &S.bInvertLookX);
+    ToggleRow("Invert stick vertical", "Pushing the right stick up looks down. Also the game's Controls menu invert option while using a controller.", &S.bInvertLookY);
     ChoiceRow("Button prompts", "Show keys or controller buttons in prompts. Automatic follows the device used last.", &S.lPrompts, PROMPTS_COUNT,
         s_apszPrompts);
     ChoiceRow("Button icons", "The prompts shown with a controller. Automatic follows the pad.", &S.lButtonIcons, BUTTON_ICONS_COUNT,
@@ -369,7 +371,8 @@ void DrawControlsTab()
             &S.lTouchTrackpadSensitivity, 0, TOUCH_TRACKPAD_LEVEL_MAX, 1, "%d", 0, TOUCH_TRACKPAD_LEVEL_DEFAULT);
         IntRow("Trackpad acceleration", "How much faster a quick drag turns the Reprisal layout's camera. The tick marks the default.",
             &S.lTouchTrackpadAcceleration, 0, TOUCH_TRACKPAD_LEVEL_MAX, 1, "%d", 0, TOUCH_TRACKPAD_LEVEL_DEFAULT);
-        ToggleRow("Invert touch look", "Dragging up on the touch screen looks down. Also the game's Controls menu invert option while using touch.", &S.bInvertTouchLookY);
+        ToggleRow("Invert touch horizontal", "Dragging left on the touch screen looks right.", &S.bInvertTouchLookX);
+        ToggleRow("Invert touch vertical", "Dragging up on the touch screen looks down. Also the game's Controls menu invert option while using touch.", &S.bInvertTouchLookY);
         ToggleRow("Floating move stick", "Center the movement stick wherever your movement thumb touches down.", &S.bTouchFloatingStick);
         ToggleRow("Left-side fire button", "Adds a second fire button above the movement stick for simultaneous aim and fire.",
             &S.bTouchLeftFire);

@@ -369,7 +369,9 @@ The other profile options the launcher also shows are kept the same way, in
   keeps a finer value set in the launcher. `CConfiguration::m_fMouseSpeed`, which
   the game scaled the mouse and the stick by, stays at 1.
 - **Invert vertical** (Controls menu) is `controls.invert_look_y`,
-  `invert_touch_look_y` or `invert_mouse_y`, by the same device.
+  `invert_touch_look_y` or `invert_mouse_y`, by the same device. The horizontal
+  ones (`invert_look_x`, `invert_touch_look_x`, `invert_mouse_x`) are only in the
+  launcher.
   `CConfiguration::m_bInvertVertical` stays off, so the game's inversion no
   longer adds to the port's.
 

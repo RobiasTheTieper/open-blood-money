@@ -1,5 +1,6 @@
 #include "engine/system/_sdl/sysinputsdl.h"
 #include "engine/system/_sdl/inputportsdl.h"
+#include "engine/system/_sdl/gyroaimsdl.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/mods/_sdl/modcontrol.h"
 #include "hitman3/levelcontrol/levelcontrolbase.h"
@@ -625,6 +626,16 @@ static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, const bool
     }
 }
 
+// Whether the right stick looks around. On the map and the newspaper it moves the
+// page, which the look inversions leave alone, as the mouse's and touch's do.
+static bool RightStickLooks()
+{
+    if (!g_pGameData)
+        return false;
+    ZHM3GameData *game = GetHM3GameData();
+    return game->GetHitman() && game->GetGUI() && !game->GetGUI()->GetUIState().bMapOpen;
+}
+
 // The controller (may be null with the modern layout and an input script) and
 // the input script's pad buttons.
 static void ReadGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, float *pfAxes, const bool *pbScript)
@@ -649,11 +660,12 @@ static void ReadGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, float *pfAxes, c
     // The right stick's tilt before the look scale (which a mod may set to 0),
     // the input script's included.
     float fLookStick = SDL_max(SDL_fabsf(pfAxes[PAD_RIGHTX]), SDL_fabsf(pfAxes[PAD_RIGHTY]));
+    const bool bLooks = RightStickLooks();
     for (uint32 i = 0; pGamepad && i < SDL_arraysize(s_GamepadAxes); i++) {
         float fValue = SDL_GetGamepadAxis(pGamepad, s_GamepadAxes[i].Axis) * AXIS_SCALE;
-        if (s_GamepadAxes[i].iAxis == PAD_RIGHTY && Bindings.bInvertLookY)
-            fValue = -fValue;
         if (s_GamepadAxes[i].iAxis == PAD_RIGHTX || s_GamepadAxes[i].iAxis == PAD_RIGHTY) {
+            if (bLooks && (s_GamepadAxes[i].iAxis == PAD_RIGHTX ? Bindings.bInvertLookX : Bindings.bInvertLookY))
+                fValue = -fValue;
             fLookStick = SDL_max(fLookStick, SDL_fabsf(fValue));
             fValue *= LookScale();
         }
@@ -719,21 +731,84 @@ int32 InputModernPromptSlot(int32 lButton, const char *pszAction)
     }
 }
 
-static void ReadGyro(SDL_Gamepad *pGamepad, float *pfAxes)
+// The view's turn by gyro aim this game frame (InputTakeGyroLook), and whether a
+// sensor or an input script turned it.
+static float s_afGyroLook[2];
+static bool s_bGyroSensing;
+// The input script's motion this frame, in radians to the left and up.
+static float s_afScriptGyro[2];
+
+bool InputGyroAimActive()
 {
-    if (!SDL_GamepadHasSensor(pGamepad, SDL_SENSOR_GYRO))
+    return s_bGyroSensing;
+}
+
+bool InputTakeGyroLook(float *pfYaw, float *pfPitch)
+{
+    *pfYaw = s_afGyroLook[0];
+    *pfPitch = s_afGyroLook[1];
+    SDL_zeroa(s_afGyroLook);
+    return *pfYaw != 0.0f || *pfPitch != 0.0f;
+}
+
+// Whether 47 aims: through the scope or the binoculars, in the shoulder view or
+// just after a shot, and with a firearm in his hand. The modern controller layout
+// has a button to aim with, so there the drawn firearm counts in first person only.
+static bool GyroAiming()
+{
+    if (!GameplayControlsAvailable())
+        return false;
+    ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
+    if (!pHitman->m_bActive || pHitman->IsDead() || pHitman->IsInCutsequence())
+        return false;
+    const ZHM3Camera *pCamera = pHitman->CameraControl();
+    const ZHM3Camera::ECameraMode eCamera = pCamera ? pCamera->GetCurrentCameraMode() : ZHM3Camera::eNoCamera;
+    if (eCamera == ZHM3Camera::eSniperScopeCamera || eCamera == ZHM3Camera::eBinocularCamera)
+        return true;
+    if (eCamera != ZHM3Camera::e3rdPersonCamera && eCamera != ZHM3Camera::e1stPersonCamera)
+        return false;
+    if (InputShoulderFocusHeld() || pHitman->IsAiming())
+        return true;
+    ZItemWeapon *pWeapon = pHitman->GetRHandWeapon();
+    return pWeapon && pWeapon->GetWeaponTemplate()->CanFireProjectiles() &&
+        (eCamera == ZHM3Camera::e1stPersonCamera || !(InputPadActive() && InputModernLayout()));
+}
+
+// Once a game frame. The motion made while 47 does not aim is dropped, so it does
+// not turn the view later.
+static void GyroFrame(SDL_Gamepad *pGamepad, SDL_Window *pWindow)
+{
+    static const char *const s_pszMod = "openblood.reprisal_aim";
+    static const uint64 STALL_NS = 250000000;
+    static const uint64 STALL_SAMPLES_NS = 100000000;
+    static uint64 s_lLastNs, s_lStallNs;
+    const bool bTouch = TouchControlsActive();
+    const bool bOn = BuiltinModOption(s_pszMod, "gyro");
+    GyroAimUpdate(bTouch ? nullptr : pGamepad, bOn);
+    float fYaw, fPitch;
+    GyroAimTake(pWindow, &fYaw, &fPitch);
+    // Nor does the motion made while the game stood still, as during a load, whose
+    // samples arrive within a few frames of it.
+    const uint64 lNow = SDL_GetTicksNS();
+    if (lNow - s_lLastNs > STALL_NS)
+        s_lStallNs = lNow;
+    s_lLastNs = lNow;
+    if (lNow - s_lStallNs < STALL_SAMPLES_NS)
+        fYaw = fPitch = 0.0f;
+    const bool bScript = s_afScriptGyro[0] != 0.0f || s_afScriptGyro[1] != 0.0f;
+    fYaw -= s_afScriptGyro[0];
+    fPitch += s_afScriptGyro[1];
+    SDL_zeroa(s_afGyroLook);
+    // The keyboard and mouse leave a controller lying about.
+    s_bGyroSensing = bOn && (GyroAimSensing() || bScript) && (bTouch || InputPadActive());
+    if (!s_bGyroSensing || LauncherSettingsTakesInput() || DebugUiIsOpen() || !GyroAiming())
         return;
-    const bool gyro = BuiltinModOption("openblood.reprisal_aim", "gyro");
-    if (gyro != SDL_GamepadSensorEnabled(pGamepad, SDL_SENSOR_GYRO))
-        SDL_SetGamepadSensorEnabled(pGamepad, SDL_SENSOR_GYRO, gyro);
-    if (!gyro || !GameplayControlsAvailable() ||
-        (!GetHM3GameData()->GetHitman()->IsAiming() && !InputShoulderFocusHeld()))
-        return;
-    float rates[3];
-    if (SDL_GetGamepadSensorData(pGamepad, SDL_SENSOR_GYRO, rates, 3)) {
-        pfAxes[PAD_RIGHTX] = SDL_clamp(pfAxes[PAD_RIGHTX] - rates[1] * 0.55f, -1.0f, 1.0f);
-        pfAxes[PAD_RIGHTY] = SDL_clamp(pfAxes[PAD_RIGHTY] + rates[0] * (Settings().bInvertLookY ? 0.55f : -0.55f), -1.0f, 1.0f);
-    }
+    const SModSettingDef *pSensitivity = ModManagerFindSetting(s_pszMod, "gyro_sensitivity");
+    // A mod's look scale holds or slows every look; the shoulder view's own
+    // slowdown is for a stick's speed, and the sensor gives an angle.
+    const float fScale = (pSensitivity ? static_cast<float>(pSensitivity->dValueNum) : 1.0f) * s_fLookScale;
+    s_afGyroLook[0] = fYaw * (BuiltinModOption(s_pszMod, "gyro_invert_x") ? -fScale : fScale);
+    s_afGyroLook[1] = fPitch * (BuiltinModOption(s_pszMod, "gyro_invert_y") ? fScale : -fScale);
 }
 
 ZGameControlDeviceSDL::ZGameControlDeviceSDL()
@@ -1005,6 +1080,8 @@ struct SInputScriptLine {
     SDL_MouseButtonFlags lMouse;
     // mousex or mousey: 1 or 2, the axis the value moves.
     int32 lMouseMotion;
+    // gyroyaw or gyropitch: 1 or 2, the axis the value turns, in degrees.
+    int32 lGyro;
     // mouseposx or mouseposy: 1 or 2, the cursor coordinate the value sets.
     int32 lMousePosition;
     // mousewheel: the value is the notch, 1 up or -1 down.
@@ -1172,10 +1249,14 @@ static bool ParseInputScriptLine(const char *pLine, SInputScriptLine *pLineOut)
         Line.lMouseMotion = 1;
     else if (SDL_strcasecmp(szName, "mousey") == 0)
         Line.lMouseMotion = 2;
+    else if (SDL_strcasecmp(szName, "gyroyaw") == 0)
+        Line.lGyro = 1;
+    else if (SDL_strcasecmp(szName, "gyropitch") == 0)
+        Line.lGyro = 2;
     else if (Line.lButton < 0 && Line.lAxis < 0)
         Line.Key = SDL_GetScancodeFromName(szName);
     if (Line.lButton < 0 && Line.lAxis < 0 && Line.lDevice == INPUT_SCRIPT_DEVICE_NONE && Line.Key == SDL_SCANCODE_UNKNOWN && !Line.lMouse &&
-        !Line.lMouseMotion && !Line.lMousePosition && !Line.bMouseWheel)
+        !Line.lMouseMotion && !Line.lMousePosition && !Line.bMouseWheel && !Line.lGyro)
         return false;
     *pLineOut = Line;
     return true;
@@ -1259,6 +1340,7 @@ static void ApplyInputScript(bool *pButtons, float *pAxes)
     s_lScriptMouse = 0;
     s_afScriptMouseMotion[0] = 0.0f;
     s_afScriptMouseMotion[1] = 0.0f;
+    SDL_zeroa(s_afScriptGyro);
     // A position line holds the cursor there until another one moves it.
     for (int32 i = 0; i < s_lInputScriptCount; i++) {
         const SInputScriptLine *pLine = &s_aInputScript[i];
@@ -1277,6 +1359,8 @@ static void ApplyInputScript(bool *pButtons, float *pAxes)
             s_fScriptMouseWheel += pLine->fValue;
         else if (pLine->lMouseMotion)
             s_afScriptMouseMotion[pLine->lMouseMotion - 1] = pLine->fValue;
+        else if (pLine->lGyro)
+            s_afScriptGyro[pLine->lGyro - 1] = pLine->fValue * SDL_PI_F / 180.0f;
         else if (pLine->lDevice != INPUT_SCRIPT_DEVICE_NONE)
             g_pSysInterface->m_bUseGameController = pLine->lDevice == INPUT_SCRIPT_DEVICE_PAD;
         else if (pLine->Key != SDL_SCANCODE_UNKNOWN)
@@ -1358,8 +1442,6 @@ void ZGameControlDeviceSDL::Update()
         if (afAxes[axis] || afAxes[axis + 1])
             ApplyDeadZone(&afAxes[axis], &afAxes[axis + 1]);
     }
-    if (m_pGamepad)
-        ReadGyro(m_pGamepad, afAxes);
     bool abTouchButtons[PAD_BUTTON_COUNT];
     float afTouchAxes[PAD_AXIS_COUNT];
     memset(abTouchButtons, 0, sizeof(abTouchButtons));
@@ -1569,6 +1651,8 @@ void ZMouseDeviceSDL::SampleFrame(bool enabled)
     const SSettingsSDL &Controls = Settings();
     fX *= Controls.fMouseSensitivity * LookScale();
     fY *= Controls.fMouseSensitivity * LookScale();
+    if (Controls.bInvertMouseX)
+        fX = -fX;
     if (Controls.bInvertMouseY)
         fY = -fY;
     Move(MOUSE_X, fX);
@@ -1773,6 +1857,7 @@ void ZSysInputSDL::BeginFrame()
     const bool bTouchActive = TouchControlsActive();
     if (bTouchActive)
         g_pSysInterface->m_bUseGameController = true;
+    GyroFrame(m_pController->m_pGamepad, pWindow);
 
     // Rendering and sound poll input again inside MainLoop. Relative motion
     // and wheel edges must survive all those polls until the next game frame.
@@ -1918,6 +2003,9 @@ bool InputHasMouse()
 
 void InputHandleEvent(const SDL_Event &Event)
 {
+    // A controller's sensor reports up to a thousand times a second.
+    if (GyroAimHandleEvent(Event))
+        return;
     TouchControlsCoreMouseEvent(Event);
     // Toggle borderless fullscreen in game via the bound key or gamepad button (default F11).
     if (SettingsActionMatchesKey(INPUT_ACTION_FULLSCREEN, SettingsBindingKey(Event)) ||

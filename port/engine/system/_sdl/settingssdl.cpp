@@ -290,14 +290,17 @@ void SettingsDefaultControlOptions(SSettingsSDL *pSettings)
 {
     pSettings->lPrompts = PROMPTS_AUTO;
     pSettings->fDeadZone = DEFAULT_DEAD_ZONE;
+    pSettings->bInvertLookX = false;
     pSettings->bInvertLookY = false;
     pSettings->fStickLookSensitivity = DEFAULT_STICK_LOOK_SENSITIVITY;
     pSettings->fMouseSensitivity = DEFAULT_MOUSE_SENSITIVITY;
+    pSettings->bInvertMouseX = false;
     pSettings->bInvertMouseY = false;
     pSettings->lTouchControls = TOUCH_CONTROLS_AUTO;
     pSettings->fTouchOpacity = DEFAULT_TOUCH_OPACITY;
     pSettings->fTouchScale = DEFAULT_TOUCH_SCALE;
     pSettings->fTouchLookSensitivity = DEFAULT_TOUCH_LOOK_SENSITIVITY;
+    pSettings->bInvertTouchLookX = false;
     pSettings->bInvertTouchLookY = false;
     pSettings->bTouchFloatingStick = true;
     pSettings->bTouchHaptics = true;
@@ -1378,6 +1381,10 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->fDeadZone = SDL_clamp(static_cast<float>(SDL_atof(pszValue)), 0.0f, 0.9f);
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "invert_look_x") == 0) {
+        pSettings->bInvertLookX = ParseBool(pszValue);
+        return true;
+    }
     if (SDL_strcasecmp(pszKey, "invert_look_y") == 0) {
         pSettings->bInvertLookY = ParseBool(pszValue);
         return true;
@@ -1389,6 +1396,10 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
     }
     if (SDL_strcasecmp(pszKey, "mouse_sensitivity") == 0) {
         pSettings->fMouseSensitivity = SDL_clamp(static_cast<float>(SDL_atof(pszValue)), MIN_MOUSE_SENSITIVITY, MAX_MOUSE_SENSITIVITY);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "invert_mouse_x") == 0) {
+        pSettings->bInvertMouseX = ParseBool(pszValue);
         return true;
     }
     if (SDL_strcasecmp(pszKey, "invert_mouse_y") == 0) {
@@ -1410,6 +1421,10 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
     if (SDL_strcasecmp(pszKey, "touch_look_sensitivity") == 0) {
         pSettings->fTouchLookSensitivity =
             SDL_clamp(static_cast<float>(SDL_atof(pszValue)), MIN_TOUCH_LOOK_SENSITIVITY, MAX_TOUCH_LOOK_SENSITIVITY);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "invert_touch_look_x") == 0) {
+        pSettings->bInvertTouchLookX = ParseBool(pszValue);
         return true;
     }
     if (SDL_strcasecmp(pszKey, "invert_touch_look_y") == 0) {
@@ -1580,14 +1595,17 @@ static void ClampWindowSize()
     F(lAnisotropy) \
     F(lFrameRate) \
     F(fDeadZone) \
+    F(bInvertLookX) \
     F(bInvertLookY) \
     F(fStickLookSensitivity) \
     F(fMouseSensitivity) \
+    F(bInvertMouseX) \
     F(bInvertMouseY) \
     F(lTouchControls) \
     F(fTouchOpacity) \
     F(fTouchScale) \
     F(fTouchLookSensitivity) \
+    F(bInvertTouchLookX) \
     F(bInvertTouchLookY) \
     F(bTouchFloatingStick) \
     F(bTouchHaptics) \
@@ -2296,15 +2314,18 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     ModJsonObjectSet(pControls, "button_icons", ModJsonNewString(s_ButtonIcons[SDL_clamp(S.lButtonIcons, 0, BUTTON_ICONS_COUNT - 1)]));
     ModJsonObjectSet(pControls, "prompts", ModJsonNewString(s_Prompts[SDL_clamp(S.lPrompts, 0, PROMPTS_COUNT - 1)]));
     ModJsonObjectSet(pControls, "dead_zone", NewHundredths(S.fDeadZone));
+    ModJsonObjectSet(pControls, "invert_look_x", ModJsonNewBool(S.bInvertLookX));
     ModJsonObjectSet(pControls, "invert_look_y", ModJsonNewBool(S.bInvertLookY));
     ModJsonObjectSet(pControls, "stick_look_sensitivity", NewHundredths(S.fStickLookSensitivity));
     ModJsonObjectSet(pControls, "mouse_sensitivity", NewHundredths(S.fMouseSensitivity));
+    ModJsonObjectSet(pControls, "invert_mouse_x", ModJsonNewBool(S.bInvertMouseX));
     ModJsonObjectSet(pControls, "invert_mouse_y", ModJsonNewBool(S.bInvertMouseY));
     ModJsonObjectSet(pControls, "touch_controls",
         ModJsonNewString(s_TouchControls[SDL_clamp(S.lTouchControls, 0, TOUCH_CONTROLS_COUNT - 1)]));
     ModJsonObjectSet(pControls, "touch_opacity", NewHundredths(S.fTouchOpacity));
     ModJsonObjectSet(pControls, "touch_scale", NewHundredths(S.fTouchScale));
     ModJsonObjectSet(pControls, "touch_look_sensitivity", NewHundredths(S.fTouchLookSensitivity));
+    ModJsonObjectSet(pControls, "invert_touch_look_x", ModJsonNewBool(S.bInvertTouchLookX));
     ModJsonObjectSet(pControls, "invert_touch_look_y", ModJsonNewBool(S.bInvertTouchLookY));
     ModJsonObjectSet(pControls, "touch_floating_stick", ModJsonNewBool(S.bTouchFloatingStick));
     ModJsonObjectSet(pControls, "touch_haptics", ModJsonNewBool(S.bTouchHaptics));

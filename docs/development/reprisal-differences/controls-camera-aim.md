@@ -1345,7 +1345,7 @@ auto-aim, run even when the profile's AutoAim option is off. Lock-on locks only 
 view, which only the modern layouts have: with a pad the modern controller layout, with the
 mouse the modern keyboard and mouse layout; without it, and with touch, Classic applies. No
 setting chooses Standard
-now. Gyro aim turns a pad's assistance off. The port also locks with the mouse: in the modern
+now. Gyro aim turns a pad's assistance off while its sensor works. The port also locks with the mouse: in the modern
 layout's right-click shoulder view, as a pad does, with mouse motion (2 counts a frame before
 the sensitivity) breaking the lock as the right stick does. Compared with Reprisal:
 
@@ -1383,7 +1383,7 @@ the sensitivity) breaking the lock as the right stick does. Compared with Repris
   Reprisal's live Lock-on there gives no slowdown, no shot bending and no lock.
   The `WorkaroundClassicAimAssist` live-flag quirk needs the option changed during a level, and
   the port's setting is only changed in the launcher, so it cannot arise.
-- **Gyro.** The port turns aim assist off while gyro aim is on, matching Reprisal's conflict rule
+- **Gyro.** The port turns aim assist off while gyro aim's sensor works, matching Reprisal's conflict rule
   (Reprisal asks first).
 
 ## Motion aim
@@ -1450,14 +1450,35 @@ spinbox named `AimAssistOption` is greyed out while `MotionAimEnabled` is set (`
 onwards). The aim-assist values themselves are described under
 [Aim assist and lock-on](#aim-assist-and-lock-on).
 
-**Port.** `openblood.reprisal_aim` has a `gyro` setting: `ReadGyro` in
-`port/engine/system/_sdl/sysinputsdl.cpp` adds the controller's gyro rates (× 0.55) to the right
-stick while aiming or holding the shoulder camera, and `AimAssistMode` in
-`port/hitman3/camera/_sdl/poseoffsetoverridesdl.cpp` turns aim assist off while gyro is on. The
-conflict rule matches Reprisal (the port has no dialog: gyro simply wins). The gyro algorithm
-itself is the port's own, an addition that is off by default; Reprisal for Android has none to
-copy. Its sensitivity option (1–10, default 5) is not added: nothing in this build reads it, so
-what it scales is not known.
+**Port.** `openblood.reprisal_aim` has a `gyro` setting. The algorithm is the port's own, an
+addition that is off by default; Reprisal for Android has none to copy.
+
+- **Sensors.** `port/engine/system/_sdl/gyroaimsdl.cpp` switches on the controller's gyroscope, or
+  the device's own when the controller has none or the touch controls are in use. `SGyroAngleSDL`
+  adds up the rates over the samples' own timestamps, so the angle does not depend on the frame
+  rate, and takes the rate of a sensor lying still for a second as its zero. The device's axes stay
+  with its natural orientation; `GyroScreenAngle` maps them to the screen's.
+  On the web SDL reads only the device's sensor. Safari on an iPhone or iPad asks permission first
+  (`DeviceMotionEvent.requestPermission`), which the page does not request.
+- **When it turns the view.** `GyroAiming` in `sysinputsdl.cpp`: in the scope and the binoculars;
+  in third and first person in the shoulder view, while `IsAiming()`, and with a firearm in 47's
+  hand (with the modern controller layout, in first person only, since LT aims there). Motion made
+  at any other time, or while the game stood still, is dropped.
+- **The turn.** `ZHM3MovementControl::SetTurn` (`movementoverridesdl.cpp`) adds the angle to 47's
+  turn after the stick's ease and speed: 0.08 rad for a turn of 1 in third person and 0.04 in the
+  other views, times the zoom scales the stick and mouse take. `ZHitman3ControlBase::SetTurn` turns
+  his body by the same angle in the strafe controls.
+- **Settings.** `gyro_sensitivity` (0.25–10, default 1.5) is the view's angle for the sensor's;
+  `gyro_invert_x` and `gyro_invert_y` reverse a direction. Reprisal's own sensitivity (1–10,
+  default 5) is not copied: nothing in this build reads it, so what it scales is not known.
+- **Conflict with aim assist.** `ReprisalAimAssistMode` in
+  `port/hitman3/camera/_sdl/poseoffsetoverridesdl.cpp` turns a pad's aim assist off while a sensor
+  works. The rule matches Reprisal (the port has no dialog: gyro simply wins); a controller without
+  a sensor keeps its aim assist.
+
+`openblood_gyro_aim_test` covers the angle, the zero, the orientations and an SDL virtual
+controller. In a running game, `gyroyaw` and `gyropitch` stand in for the sensor
+([Test hooks](../port/debug-ui.md#test-hooks)).
 
 ## Vibration
 

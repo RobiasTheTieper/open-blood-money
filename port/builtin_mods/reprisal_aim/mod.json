@@ -77,7 +77,37 @@
       "label": "GYRO AIM",
       "type": "bool",
       "default": false,
-      "help": "Use a compatible controller’s motion sensor to aim.",
+      "help": "Tilt and turn the controller, or a phone or handheld with a motion sensor, to aim. Xbox controllers have no sensor. Turns the controller's aim assist off.",
+      "tab": "controls"
+    },
+    {
+      "key": "gyro_sensitivity",
+      "label": "GYRO SENSITIVITY",
+      "type": "float",
+      "default": 1.5,
+      "min": 0.25,
+      "max": 10,
+      "step": 0.25,
+      "requires": "gyro",
+      "help": "How far the view turns for the controller's own turn: at 1.00 by the same angle, at 2.00 by twice that. A scope's zoom slows it.",
+      "tab": "controls"
+    },
+    {
+      "key": "gyro_invert_x",
+      "label": "INVERT GYRO HORIZONTAL",
+      "type": "bool",
+      "default": false,
+      "requires": "gyro",
+      "help": "Turning the controller left aims right.",
+      "tab": "controls"
+    },
+    {
+      "key": "gyro_invert_y",
+      "label": "INVERT GYRO VERTICAL",
+      "type": "bool",
+      "default": false,
+      "requires": "gyro",
+      "help": "Tilting the controller up aims down.",
       "tab": "controls"
     },
     {

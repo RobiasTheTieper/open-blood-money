@@ -58,6 +58,13 @@ static uint32 s_lOtherLookUpdate;
 // The other device's horizontal look in the strafe controls' turn this call, for
 // 47's turn speed (ZHitman3ControlBase::SetTurn).
 static float s_fOtherStrafeTurn;
+// Gyro aim's turn to the right in the strafe controls this call, in radians.
+static float s_fGyroStrafeTurn;
+// The angle the cameras turn by for a turn of 1: the third-person camera
+// (ZHM3CameraConsole::UpdateInput), and the first-person ones, the scope and the
+// binoculars (ZHM3Camera1stPerson::UpdateInput).
+static const float CAMERA_TURN_THIRD_PERSON = 0.08f;
+static const float CAMERA_TURN_FIRST_PERSON = 0.04f;
 
 // The look of the device the current controls do not read: the mouse under the
 // stick controls (as the mouse controls turn), the right stick under the mouse
@@ -133,6 +140,21 @@ void ZHM3MovementControl::SetTurn(V2 &v0)
         if (m_pCurrentControl == m_pControlConsoleStrafe || m_pCurrentControl == m_pControlMouseStrafe)
             s_fOtherStrafeTurn = vOther[0];
     }
+    // Port: gyro aim turns the view by an angle, whichever device is in use, so it
+    // takes neither the stick's ease and speed nor the frame's share.
+    float fYaw, fPitch;
+    s_fGyroStrafeTurn = 0.0f;
+    if (InputTakeGyroLook(&fYaw, &fPitch)) {
+        const bool bStrafe = m_pCurrentControl == m_pControlConsoleStrafe || m_pCurrentControl == m_pControlMouseStrafe;
+        const ZHM3Camera *pCamera = GetHM3GameData()->GetHitman()->CameraControl();
+        const bool bThirdPerson = pCamera && pCamera->GetCurrentCameraMode() == ZHM3Camera::e3rdPersonCamera;
+        const float fZoom = bStrafe ? PortZoomInputScale() : 1.0f;
+        const float fUnits = fZoom / (bThirdPerson ? CAMERA_TURN_THIRD_PERSON : CAMERA_TURN_FIRST_PERSON);
+        m_vTurn[0] += fYaw * fUnits * m_vTurnMultiplier[0];
+        m_vTurn[1] += fPitch * fUnits * m_vTurnMultiplier[1];
+        if (bStrafe)
+            s_fGyroStrafeTurn = fYaw * fZoom;
+    }
 }
 
 // Port: the strafe controls (aiming, first person) turn 47 while he walks at the
@@ -141,22 +163,25 @@ void ZHM3MovementControl::SetTurn(V2 &v0)
 // under its own controls: the mouse at ZHitman3ControlMouseStrafe's speed per
 // second, the right stick at ZHitman3ControlConsoleStrafe's scale of its
 // deflection. Without it, walking with one device dropped the other's
-// horizontal look while its vertical look still worked. vTurn[0] is in the
-// current controls' units, as their SetTurnSpeed takes it.
+// horizontal look while its vertical look still worked. Gyro aim's angle adds the
+// same way: 47 turns his turn speed in degrees 60 times a second
+// (ZMovementBase::CalcNewPosAndSpeed). vTurn[0] is in the current controls'
+// units, as their SetTurnSpeed takes it.
 static void AddOtherStrafeTurn(const ZHitman3ControlBase *pCurrent, const ZHM3MovementControl *pControl, V2 &vTurn)
 {
     const float fFrameTime = ZMAX(ZMIN(g_pSysInterface->DeltaFrameTime, 1.0f), 0.001f);
     const bool bConsole = pCurrent == pControl->m_pControlConsoleStrafe;
     // The other device's turn speed, in ZHitman3ControlBase::SetTurnSpeed's units.
-    float fSpeed;
+    float fSpeed = 0.0f;
     if (bConsole) {
         fSpeed = s_fOtherStrafeTurn * MOUSE_STRAFE_TURN_SPEED / fFrameTime;
-    } else {
+    } else if (s_fOtherStrafeTurn != 0.0f) {
         const float fFraction = PS2FrameFraction();
         if (fFraction <= 0.0f)
             return;
         fSpeed = s_fOtherStrafeTurn * CONSOLE_STRAFE_TURN_SCALE / fFraction;
     }
+    fSpeed += RadToDeg(s_fGyroStrafeTurn) / (60.0f * fFrameTime);
     vTurn[0] += bConsole ? fSpeed : fSpeed * fFrameTime / MOUSE_STRAFE_TURN_SPEED;
     // ZHitman3ControlConsoleStrafe::UpdateTurn set the direction from the right
     // stick alone; ZHitman3ControlMouseStrafe::UpdateTurn sets it after this from
@@ -210,7 +235,7 @@ void ZHitman3ControlBase::SetTurn(V2 &vTurn)
     m_pControl->m_vTurn[0] += vRecoil[0] * m_pControl->m_vTurnMultiplier[0];
     m_pControl->m_vTurn[1] += vRecoil[1] * m_pControl->m_vTurnMultiplier[1];
     v2add(vTurn, vRecoil);
-    if (s_fOtherStrafeTurn != 0.0f)
+    if (s_fOtherStrafeTurn != 0.0f || s_fGyroStrafeTurn != 0.0f)
         AddOtherStrafeTurn(this, m_pControl, vTurn);
     float fTurnSpeed = ZAbs(vTurn[0]);
     SetTurnSpeed(fTurnSpeed);

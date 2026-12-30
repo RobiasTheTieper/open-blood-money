@@ -2271,6 +2271,8 @@ void TouchControlsCoreStepFrame(const STouchViewportSDL &Viewport, const STouchC
             fLookY = Clampf(stick.fAxisY * fSens, -1, 1);
         }
     }
+    if (S.bInvertTouchLookX)
+        fLookX = -fLookX;
     if (S.bInvertTouchLookY)
         fLookY = -fLookY;
     fLookX = Clampf(fLookX, -18.0f, 18.0f);

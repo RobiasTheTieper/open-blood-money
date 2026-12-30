@@ -198,11 +198,11 @@ int32 AimAssistChoice()
 // Reprisal's, which locks only in the shoulder view: the modern controller
 // layout's LT, or the modern keyboard and mouse layout's right click. Without
 // that layout, or with touch controls, which have none, Classic applies. Gyro
-// aim turns assistance off on a pad, as Reprisal keeps the two apart.
+// aim turns assistance off while its sensor works, as Reprisal keeps the two apart.
 int32 ReprisalAimAssistMode()
 {
     const int32 lChoice = AimAssistChoice();
-    if (lChoice == AIM_ASSIST_CHOICE_NONE || (AimAssistPad() && BuiltinModOption("openblood.reprisal_aim", "gyro")))
+    if (lChoice == AIM_ASSIST_CHOICE_NONE || (AimAssistPad() && InputGyroAimActive()))
         return AIM_ASSIST_OFF;
     if (lChoice == AIM_ASSIST_CHOICE_CLASSIC)
         return -1;

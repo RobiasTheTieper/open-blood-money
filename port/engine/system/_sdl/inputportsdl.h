@@ -56,6 +56,12 @@ bool InputLookStickMoved();
 // The captured mouse moved this frame, before the sensitivity: it breaks the
 // lock too.
 bool InputMouseLookMoved();
+// Gyro aim (openblood.reprisal_aim "gyro", gyroaimsdl.h): the angle the view is to
+// turn this game frame, in radians, right and down positive, with the player's
+// sensitivity and inversions applied. It is taken once; false while there is none.
+bool InputTakeGyroLook(float *pfYaw, float *pfPitch);
+// Gyro aim is on and the device in use has a motion sensor that reports.
+bool InputGyroAimActive();
 // Reprisal's "pad active" (input device mode 2): the pad drives the game. The
 // port's game-controller flag is also set by the touch controls, which Reprisal
 // counts as a device of their own (mode 3).

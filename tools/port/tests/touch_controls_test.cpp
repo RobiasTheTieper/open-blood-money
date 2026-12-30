@@ -405,6 +405,34 @@ static void TestMirroredLayoutAndLookStick() {
     CHECK(axes[PAD_RIGHTX] == 0);
 }
 
+// Dragging right and up, on the screen and with the look stick, with each
+// inversion on and off.
+static void TestLookInversions() {
+    const STouchViewportSDL View = PhoneViewport();
+    const STouchContextSDL Context = GameplayContext();
+    for (int i = 0; i != 8; i++) {
+        SettingsResetAll();
+        TouchControlsCoreReset();
+        TouchControlsCoreSetForceSupported(1);
+        TouchControlsCoreSetGamepadConnected(false);
+        Settings().bInvertTouchLookX = (i & 1) != 0;
+        Settings().bInvertTouchLookY = (i & 2) != 0;
+        Settings().bTouchStickLook = (i & 4) != 0;
+        bool abButtons[PAD_BUTTON_COUNT];
+        float afAxes[PAD_AXIS_COUNT];
+        SampleFrame(View, Context, abButtons, afAxes);
+        STouchRenderSnapshotSDL Snap;
+        TouchControlsCoreGetSnapshot(&Snap);
+        const STouchButtonRectSDL &Fire = Snap.aButtons[TOUCH_BTN_FIRE];
+        TouchControlsCoreFingerDown(1, Fire.fX, Fire.fY, 100);
+        TouchControlsCoreFingerMotion(1, Fire.fX + 30.0f, Fire.fY - 30.0f, 30.0f, -30.0f, 116);
+        SampleFrame(View, Context, abButtons, afAxes);
+        CHECK(i & 1 ? afAxes[PAD_RIGHTX] < -0.2f : afAxes[PAD_RIGHTX] > 0.2f);
+        CHECK(i & 2 ? afAxes[PAD_RIGHTY] > 0.2f : afAxes[PAD_RIGHTY] < -0.2f);
+    }
+    SettingsResetAll();
+}
+
 // A 19.5:9 phone in pixels with no cutouts: Feral's canvas is then 2340 by
 // 1080, one canvas unit to a pixel.
 static STouchViewportSDL VcpPhone() {
@@ -1665,6 +1693,7 @@ int main() {
     TestLauncherListTouch();
     TestSafeAreaAndLayout();
     TestMirroredLayoutAndLookStick();
+    TestLookInversions();
     TestReprisalLayout();
     TestReprisalContextRules();
     TestReprisalMovementChanges();

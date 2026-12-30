@@ -1261,6 +1261,24 @@ static void TestDamagedConfigAndSchemaVersion() {
     SDL_free(pszProfAfter);
 }
 
+// Each look inversion by itself, so that no two share a key.
+static void TestLookInversions() {
+    static bool SSettingsSDL::*const s_apInvert[] = { &SSettingsSDL::bInvertLookX, &SSettingsSDL::bInvertLookY, &SSettingsSDL::bInvertMouseX,
+        &SSettingsSDL::bInvertMouseY, &SSettingsSDL::bInvertTouchLookX, &SSettingsSDL::bInvertTouchLookY };
+    for (uint32 i = 0; i != SDL_arraysize(s_apInvert); i++) {
+        SettingsDefaultControlOptions(&Settings());
+        CHECK(!(Settings().*s_apInvert[i]));
+        Settings().*s_apInvert[i] = true;
+        CHECK(SettingsSave());
+        SettingsDefaultControlOptions(&Settings());
+        CHECK(SettingsLoad());
+        for (uint32 k = 0; k != SDL_arraysize(s_apInvert); k++)
+            CHECK((Settings().*s_apInvert[k]) == (k == i));
+    }
+    SettingsDefaultControlOptions(&Settings());
+    CHECK(SettingsSave());
+}
+
 static void TestOldUiScale() {
     // A desktop size saved up to v0.1.20, of the PC game's pixels, stays as it
     // is, also when saved again, until the picture's height is known.
@@ -1347,14 +1365,17 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
         "    \"button_icons\": \"xbox\",\n"
         "    \"prompts\": \"keyboard\",\n"
         "    \"dead_zone\": 0.35,\n"
+        "    \"invert_look_x\": true,\n"
         "    \"invert_look_y\": true,\n"
         "    \"stick_look_sensitivity\": 3.5,\n"
         "    \"mouse_sensitivity\": 2.25,\n"
+        "    \"invert_mouse_x\": true,\n"
         "    \"invert_mouse_y\": true,\n"
         "    \"touch_controls\": \"on\",\n"
         "    \"touch_opacity\": 0.55,\n"
         "    \"touch_scale\": 1.2,\n"
         "    \"touch_look_sensitivity\": 1.75,\n"
+        "    \"invert_touch_look_x\": true,\n"
         "    \"invert_touch_look_y\": true,\n"
         "    \"touch_floating_stick\": false,\n"
         "    \"touch_haptics\": false,\n"
@@ -1459,14 +1480,17 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(Loaded2.lButtonIcons == BUTTON_ICONS_XBOX);
     CHECK(Loaded2.lPrompts == PROMPTS_KEYBOARD);
     CHECK(SDL_fabsf(Loaded2.fDeadZone - 0.35f) < 0.01f);
+    CHECK(Loaded2.bInvertLookX);
     CHECK(Loaded2.bInvertLookY);
     CHECK(SDL_fabsf(Loaded2.fStickLookSensitivity - 3.5f) < 0.01f);
     CHECK(SDL_fabsf(Loaded2.fMouseSensitivity - 2.25f) < 0.01f);
+    CHECK(Loaded2.bInvertMouseX);
     CHECK(Loaded2.bInvertMouseY);
     CHECK(Loaded2.lTouchControls == TOUCH_CONTROLS_ON);
     CHECK(SDL_fabsf(Loaded2.fTouchOpacity - 0.55f) < 0.01f);
     CHECK(SDL_fabsf(Loaded2.fTouchScale - 1.2f) < 0.01f);
     CHECK(SDL_fabsf(Loaded2.fTouchLookSensitivity - 1.75f) < 0.01f);
+    CHECK(Loaded2.bInvertTouchLookX);
     CHECK(Loaded2.bInvertTouchLookY);
     CHECK(!Loaded2.bTouchFloatingStick);
     CHECK(!Loaded2.bTouchHaptics);
@@ -2035,6 +2059,7 @@ int main(int argc, char **argv) {
     TestDamagedConfigAndSchemaVersion();
     TestAllKeysRoundTripAndOneOffOverrides();
     TestOldUiScale();
+    TestLookInversions();
     TestTouchPresets();
     TestTouchOneOffOverrides();
     TestImportVanillaSaves();

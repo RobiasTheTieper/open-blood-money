@@ -236,7 +236,7 @@
       "ZHM3MovementControl::SetTurn": {
         "port": "port/hitman3/characters/_sdl/movementoverridesdl.cpp",
         "source_hash": "47903a73154be8fd",
-        "port_hash": "2b94f16ab15d6e71"
+        "port_hash": "65a5517828438c7c"
       },
       "ZHM3MovementControl::SetMovementControlType": {
         "port": "port/hitman3/characters/_sdl/movementoverridesdl.cpp",
@@ -246,7 +246,7 @@
       "ZHitman3ControlBase::SetTurn": {
         "port": "port/hitman3/characters/_sdl/movementoverridesdl.cpp",
         "source_hash": "756db2dae3115663",
-        "port_hash": "430f40e14f795dbb"
+        "port_hash": "c37881600bb6fd60"
       },
       "ZHitman3ControlMouseStrafe::UpdateTurn": {
         "port": "port/hitman3/characters/_sdl/mouseturnoverridesdl.cpp",

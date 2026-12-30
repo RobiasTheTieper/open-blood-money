@@ -464,16 +464,20 @@ struct SSettingsSDL {
     // aKeys.
     int32 aKbmBinds[KBM_ACTION_COUNT][SETTINGS_KEYS_PER_ACTION];
     float fDeadZone;
+    // The right stick's look, each direction by itself.
+    bool bInvertLookX;
     bool bInvertLookY;
     // The right stick's look speed, a multiple of the game's own.
     float fStickLookSensitivity;
     float fMouseSensitivity;
+    bool bInvertMouseX;
     bool bInvertMouseY;
     // Touch screen controls (ETouchControlsSDL and ergonomics).
     int32 lTouchControls;
     float fTouchOpacity;
     float fTouchScale;
     float fTouchLookSensitivity;
+    bool bInvertTouchLookX;
     bool bInvertTouchLookY;
     bool bTouchFloatingStick;
     bool bTouchHaptics;
