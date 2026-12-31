@@ -24,6 +24,7 @@ enum ETextureStateSDL {
 // version's DXT1 and DXT3 as they are (BC1, BC2), or converted to ASTC 4 x 4
 // for GPUs that read only that (texturecachesdl.cpp). Custom levels' detailed
 // surfaces are converted to BC7, and their normal maps to BC5 (worldtextures.h).
+// R8 holds the PC fonts' enlarged letters (pcletters.h).
 enum ETextureCodecSDL {
     TEXTURE_CODEC_RGBA8 = 0,
     TEXTURE_CODEC_BC1 = 1,
@@ -31,7 +32,8 @@ enum ETextureCodecSDL {
     TEXTURE_CODEC_ASTC_4X4 = 3,
     TEXTURE_CODEC_BC7 = 4,
     TEXTURE_CODEC_BC5 = 5,
-    TEXTURE_CODEC_COUNT = 6
+    TEXTURE_CODEC_R8 = 6,
+    TEXTURE_CODEC_COUNT = 7
 };
 
 // The bytes of a lWidth x lHeight level in lCodec.
@@ -80,6 +82,9 @@ struct STextureUploadsSDL {
 };
 
 SDL_GPUTexture *TextureForDraw(SDrawListSDL *pList, ZTextureBase *pTexture, bool *pLinear);
+// The enlarged letters of a font page with an m_pLetterPage, or 0 to draw the
+// page itself: a texture pack or mod has replaced it.
+SDL_GPUTexture *TextureLettersForDraw(SDrawListSDL *pList, ZTextureSDL *pTexture);
 // The RGBA8 levels TextureForDraw uploads (with a texture pack's replacement
 // and generated mips), malloc'd, or 0; for textures drawn another way (the PC
 // material's cube maps, pcmaterialsdl.cpp).

@@ -5,6 +5,7 @@
 #include "engine/drawing/old/_sdl/texturepacksdl.h"
 #include "engine/drawing/old/_sdl/texturemipsdl.h"
 #include "engine/debug/_sdl/debugstats.h"
+#include "engine/system/_sdl/pcdata/pcletters.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/sysinterfacesdl.h"
 
@@ -133,7 +134,7 @@ static uint8 *DecodeLevels(const ZTextureSDL *pTexture, STextureImageSDL *pImage
     return pPixels ? AddMips(pTexture, pPixels, pImage, bNormalMap) : 0;
 }
 
-static uint8 *DecodeImage(const ZTextureSDL *pTexture, STextureImageSDL *pImage)
+static uint8 *DecodeImage(ZTextureSDL *pTexture, STextureImageSDL *pImage)
 {
     bool bNormalMap = false;
     uint8 *pPixels = DecodeRaw(pTexture, pImage, 0, &bNormalMap);
@@ -147,6 +148,7 @@ static uint8 *DecodeImage(const ZTextureSDL *pTexture, STextureImageSDL *pImage)
     if (pReplacement) {
         SDL_free(pPixels);
         *pImage = Replacement;
+        pTexture->m_bPackReplaced = true;
         return pReplacement;
     }
     return AddMips(pTexture, pPixels, pImage, bNormalMap);
@@ -179,7 +181,8 @@ static const STextureCodecSDL s_aCodecs[TEXTURE_CODEC_COUNT] = {
     { SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM, 4, 16 },
     { SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM, 4, 16 },
     { SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM, 4, 16 },
-    { SDL_GPU_TEXTUREFORMAT_BC5_RG_UNORM, 4, 16 }
+    { SDL_GPU_TEXTUREFORMAT_BC5_RG_UNORM, 4, 16 },
+    { SDL_GPU_TEXTUREFORMAT_R8_UNORM, 1, 1 }
 };
 
 uint32 TextureCodecLevelSize(uint32 lCodec, uint32 lWidth, uint32 lHeight)
@@ -607,8 +610,46 @@ SDL_GPUTexture *TextureForDraw(SDrawListSDL *pList, ZTextureBase *pBase, bool *p
     return pTexture->m_pGpuTexture;
 }
 
+SDL_GPUTexture *TextureLettersForDraw(SDrawListSDL *pList, ZTextureSDL *pTexture)
+{
+    if (pTexture->m_lLetterState == TEXTURE_STATE_READY)
+        return pTexture->m_pLetterTexture;
+    if (pTexture->m_lLetterState == TEXTURE_STATE_FAILED || pList->pTextureUploads->lNrPending == TEXTURE_MAX_UPLOADS)
+        return 0;
+    // Loading the page tells whether a pack or mod replaces it.
+    bool bLinear;
+    if (TexturePackActive())
+        TextureForDraw(pList, pTexture, &bLinear);
+    SPcLetterPage *pPage = pTexture->m_pLetterPage;
+    if (!pTexture->m_bPackReplaced) {
+        const uint64 lStart = SDL_GetPerformanceCounter();
+        STextureImageSDL Image;
+        SDL_zero(Image);
+        Image.lCodec = TEXTURE_CODEC_R8;
+        Image.lWidth = Image.LevelWidth[0] = pPage->lWidth;
+        Image.lHeight = Image.LevelHeight[0] = pPage->lHeight;
+        Image.lLevels = 1;
+        Image.lSize = pPage->lWidth * pPage->lHeight;
+        Image.bLinear = true;
+        // The upload takes the picture; the cells stay.
+        pTexture->m_pLetterTexture = QueueUpload(pList, pTexture, pPage->pField, Image);
+        pPage->pField = 0;
+        DebugStatsAddFirstUse(DEBUG_FIRST_USE_TEXTURE, lStart, Image.lSize);
+    }
+    pTexture->m_lLetterState = pTexture->m_pLetterTexture ? TEXTURE_STATE_READY : TEXTURE_STATE_FAILED;
+    return pTexture->m_pLetterTexture;
+}
+
 void TextureRelease(SDL_GPUDevice *pDevice, ZTextureSDL *pTexture)
 {
+    if (pTexture->m_pLetterTexture && pDevice) {
+        UntrackTexture(pTexture->m_pLetterTexture);
+        SDL_ReleaseGPUTexture(pDevice, pTexture->m_pLetterTexture);
+    }
+    PcLetterPageFree(pTexture->m_pLetterPage);
+    pTexture->m_pLetterPage = 0;
+    pTexture->m_pLetterTexture = 0;
+    pTexture->m_lLetterState = TEXTURE_STATE_NONE;
     if (pTexture->m_pGpuTexture && pDevice) {
         UntrackTexture(pTexture->m_pGpuTexture);
         SDL_ReleaseGPUTexture(pDevice, pTexture->m_pGpuTexture);

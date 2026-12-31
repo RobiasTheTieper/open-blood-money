@@ -742,7 +742,7 @@ void Flush3DBatch(SDrawListSDL *pList, const float *pRootToClip, const SMod3DVer
     Vertex.ColorScale[0] = Vertex.ColorScale[1] = Vertex.ColorScale[2] = Vertex.ColorScale[3] = 1.0f;
     SFragmentUniformsSDL Fragment;
     SDL_zero(Fragment);
-    Fragment.Modulate[0] = Fragment.Modulate[1] = Fragment.Modulate[2] = Fragment.Modulate[3] = 1.0f;
+    Fragment.Modulate[0] = 1.0f;
 
     SDrawStateSDL State;
     DrawStateOpaque(&State);

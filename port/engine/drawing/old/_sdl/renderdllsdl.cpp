@@ -8,7 +8,9 @@
 #include "engine/system/_sdl/portstring.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/mods/_sdl/modlua.h"
+#include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/system/_sdl/pcdata/pchdfonts.h"
+#include "engine/system/_sdl/pcdata/pcletters.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "hitman3/gui/_sdl/menumousesdl.h"
 #include "engine/drawing/old/_sdl/meshsdl.h"
@@ -57,6 +59,10 @@ ZTextureSDL::ZTextureSDL()
     m_pGpuTexture = 0;
     m_lGpuState = TEXTURE_STATE_NONE;
     m_bGpuLinear = true;
+    m_bPackReplaced = false;
+    m_pLetterPage = 0;
+    m_pLetterTexture = 0;
+    m_lLetterState = TEXTURE_STATE_NONE;
 }
 
 void ZTextureSDL::Load(const STextureRecordPS2 *pRecord, char *pBuffer)
@@ -283,6 +289,30 @@ static bool WideMenuScene(const char *pszScene)
     return false;
 }
 
+// Prepares the PC fonts' letters for drawing larger than their pictures.
+void ZRenderDllSDL::InstallPcLetters()
+{
+    if (!PcDataActive() || DiscIsXbox360())
+        return;
+    uint32 lLetters = 0;
+    SPcLetter *pLetters = PcLettersFind(m_pPrimBuffer, m_pPrimBufferEnd - m_pPrimBuffer, &lLetters);
+    uint32 lEnd = 0;
+    for (uint32 lFirst = 0; lFirst != lLetters; lFirst = lEnd) {
+        const uint32 lPage = pLetters[lFirst].lPage;
+        while (lEnd != lLetters && pLetters[lEnd].lPage == lPage)
+            lEnd++;
+        ZTextureSDL *pTexture = lPage < RENDER_MAX_TEXTURES ? static_cast<ZTextureSDL *>(m_apTextures[lPage]) : 0;
+        if (!pTexture || !pTexture->m_pRecord || pTexture->m_pLetterPage)
+            continue;
+        STextureImageSDL Image;
+        uint8 *pPixels = TextureDecodeLevels(pTexture, &Image);
+        if (pPixels && Image.lWidth == SPcLetterPage::SIDE && Image.lHeight == SPcLetterPage::SIDE)
+            pTexture->m_pLetterPage = PcLetterPageCreate(pLetters + lFirst, lEnd - lFirst, pPixels);
+        SDL_free(pPixels);
+    }
+    SDL_free(pLetters);
+}
+
 void ZRenderDllSDL::InstallTextureBuffer(void *pTextureBuffer, uint32 lTextureBufferSize)
 {
     // The base frees the old buffer, which the streaming and cache threads read.
@@ -309,8 +339,10 @@ void ZRenderDllSDL::InstallTextureBuffer(void *pTextureBuffer, uint32 lTextureBu
         pTexture->Load(reinterpret_cast<const STextureRecordPS2 *>(pBuffer + pTextureOffsets[i]), pBuffer);
         SetTexture(pTexture, pTexture->GetTextureId());
     }
-    if (m_pPrimBuffer)
+    if (m_pPrimBuffer) {
         PcHdFontsApply(m_pPrimBuffer, m_pPrimBufferEnd - m_pPrimBuffer, m_apTextures);
+        InstallPcLetters();
+    }
     TextureCacheBeginScene(RenderDeviceSDL(), g_pEngineData ? g_pEngineData->GetSceneName() : 0, m_pTextureBuffer,
         static_cast<uint32>(m_pCurrentTextureBuffer - m_pTextureBuffer), m_pInstalledTextures, lNrTextures);
 }

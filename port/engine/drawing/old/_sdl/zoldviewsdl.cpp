@@ -36,6 +36,8 @@
 #include "engine/system/sysinterface.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/pcdata/pcdata.h"
+#include "engine/system/_sdl/pcdata/pcletters.h"
+#include "engine/drawing/old/_sdl/renderdllsdl.h"
 #include "hitman3/camera/_sdl/overlaywidescreensdl.h"
 #include "hitman3/gui/_sdl/pchudsdl.h"
 #include "engine/debug/_sdl/tracesdl.h"
@@ -953,6 +955,57 @@ static SDL_GPUTexture *EntryTexture(SDrawListSDL *pList, ZPrimInstViewEntry *pPr
     return pTexture;
 }
 
+// A character the font lacks is drawn with the space, which has no size.
+static bool EmptyLetter(const SSpriteArrayElementUV *pSprite)
+{
+    return !(pSprite->fScale[0] > 0.0f && pSprite->fScale[1] > 0.0f);
+}
+
+// The letters of the PC font page an array of sprites is drawn from, or 0.
+static ZTextureSDL *EntryLetters(ZPrimInstViewEntry *pPrimInst, const SSpriteArray *pArray)
+{
+    ZTextureDrawEntry *pTextureDrawEntry = pPrimInst->DrawEntry()->TextureDrawEntry();
+    ZTextureSDL *pTexture = pTextureDrawEntry ? static_cast<ZTextureSDL *>(pTextureDrawEntry->m_pTexture) : 0;
+    if (!pTexture || !pTexture->m_pLetterPage)
+        return 0;
+    for (uint32 i = 0; i != pArray->lNumSprites; i++) {
+        const SSpriteArrayElementUV *pSprite = &pArray->pSpritesUV[i];
+        if (!EmptyLetter(pSprite) && !PcLetterPageCell(pTexture->m_pLetterPage, pSprite->u[0], pSprite->v[1]))
+            return 0;
+    }
+    return pTexture;
+}
+
+// Draws one letter from its enlarged picture, whose gutter adds a font texel on
+// each side. The page itself has no gaps between letters, so a replaced page is
+// sampled between the centres of the letter's outer texels.
+static void LetterQuad(const SPcLetterPage *pPage, bool bEnlarged, float *pUV, float *pLeft, float *pRight, float *pTop, float *pBottom)
+{
+    const SPcLetterCell &Cell = *PcLetterPageCell(pPage, pUV[0], pUV[3]);
+    float fGrowX = Cell.lWidth > 1 ? -0.25f : 0.0f;
+    float fGrowY = Cell.lHeight > 1 ? -0.25f : 0.0f;
+    if (bEnlarged) {
+        fGrowX = fGrowY = SPcLetterPage::GUTTER;
+        const uint32 lBorder = 2 * SPcLetterPage::GUTTER;
+        pUV[0] = static_cast<float>(Cell.lFieldX) / pPage->lWidth;
+        pUV[2] = static_cast<float>(Cell.lFieldX + (Cell.lWidth + lBorder) * SPcLetterPage::SCALE) / pPage->lWidth;
+        pUV[3] = static_cast<float>(Cell.lFieldY) / pPage->lHeight;
+        pUV[1] = static_cast<float>(Cell.lFieldY + (Cell.lHeight + lBorder) * SPcLetterPage::SCALE) / pPage->lHeight;
+    } else {
+        const float fInset = 0.5f / SPcLetterPage::SIDE;
+        pUV[0] += fInset;
+        pUV[2] -= fInset;
+        pUV[3] += fInset;
+        pUV[1] -= fInset;
+    }
+    fGrowX *= (*pRight - *pLeft) / Cell.lWidth;
+    fGrowY *= (*pBottom - *pTop) / Cell.lHeight;
+    *pLeft -= fGrowX;
+    *pRight += fGrowX;
+    *pTop -= fGrowY;
+    *pBottom += fGrowY;
+}
+
 void ZOldViewSDL::SpriteState(const ZSortEntry *pEntry, SGsStateSDL *pGs)
 {
     ZPrimInstViewEntry *pPrimInst = pEntry->m_pPrimInstViewEntry;
@@ -1002,13 +1055,19 @@ void ZOldViewSDL::SpriteTransforms(ZPrimInstViewEntry *pPrimInst, float *pObject
     }
 }
 
-uint32 ZOldViewSDL::SpriteUniforms(ZCameraViewEntrySDL *pCamera, const SGsStateSDL *pGs, SDrawStateSDL *pState, uint32 *pFixAlpha)
+uint32 ZOldViewSDL::SpriteUniforms(ZCameraViewEntrySDL *pCamera, const SGsStateSDL *pGs, SDrawStateSDL *pState, uint32 *pFixAlpha,
+    const SPcLetterPage *pLetters)
 {
     SDrawUniformsSDL Vertex;
     DrawUniformsDefault(&Vertex);
     GsScreenToClip(Vertex.ObjectToClip);
     SFragmentUniformsSDL Fragment;
     GsToDrawState(pGs, pState, &Fragment, pFixAlpha);
+    if (pLetters) {
+        // The page's size in font texels (general.hlsl LetterCoverage).
+        Fragment.Modulate[1] = static_cast<float>(pLetters->lWidth) / SPcLetterPage::SCALE;
+        Fragment.Modulate[2] = static_cast<float>(pLetters->lHeight) / SPcLetterPage::SCALE;
+    }
     return DrawListAddUniforms(DrawList(), &Vertex, &Fragment);
 }
 
@@ -1050,10 +1109,17 @@ void ZOldViewSDL::DrawSpriteQuads(const ZSortEntry *pEntry, const SSpriteArray *
     SDrawStateSDL State;
     uint32 lFixAlpha;
     uint32 lSampler;
-    SDL_GPUTexture *pTexture = EntryTexture(DrawList(), pPrimInst, &Gs, &lSampler);
+    ZTextureSDL *pFontPage = lSpriteType == SPRITETYPE_ARRAY_UV && Gs.bTextured && !DebugColors() ? EntryLetters(pPrimInst, pArray) : 0;
+    const SPcLetterPage *pLetters = pFontPage ? pFontPage->m_pLetterPage : 0;
+    SDL_GPUTexture *pTexture = pLetters ? TextureLettersForDraw(DrawList(), pFontPage) : 0;
+    const bool bEnlarged = pTexture != 0;
+    if (bEnlarged)
+        lSampler = DrawSampler(true, true, true);
+    else
+        pTexture = EntryTexture(DrawList(), pPrimInst, &Gs, &lSampler);
     if (DebugColors())
         Gs.bTextured = false;
-    uint32 lUniforms = SpriteUniforms(pCamera, &Gs, &State, &lFixAlpha);
+    uint32 lUniforms = SpriteUniforms(pCamera, &Gs, &State, &lFixAlpha, bEnlarged ? pLetters : 0);
     uint32 lNrSprites = pArray->lNumSprites;
     for (uint32 i = 0; i != lNrSprites; i++) {
         float Position[3];
@@ -1064,6 +1130,8 @@ void ZOldViewSDL::DrawSpriteQuads(const ZSortEntry *pEntry, const SSpriteArray *
         bool bHalve = true;
         if (lSpriteType == SPRITETYPE_ARRAY_UV) {
             const SSpriteArrayElementUV *pSprite = &pArray->pSpritesUV[i];
+            if (pLetters && EmptyLetter(pSprite))
+                continue;
             Position[0] = pSprite->p[0];
             Position[1] = pSprite->p[1];
             Position[2] = pSprite->p[2];
@@ -1120,6 +1188,8 @@ void ZOldViewSDL::DrawSpriteQuads(const ZSortEntry *pEntry, const SSpriteArray *
         }
         if (!pTexture)
             WidenFullScreenSprite(&fLeft, &fRight);
+        if (pLetters)
+            LetterQuad(pLetters, bEnlarged, UV, &fLeft, &fRight, &fTop, &fBottom);
         uint8 Color[4];
         SpriteColor(Color, lColor, bHalve);
         if (DebugColors())

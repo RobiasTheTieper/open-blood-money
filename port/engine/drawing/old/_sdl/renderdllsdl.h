@@ -37,6 +37,7 @@ struct STextureRecordPS2 {
 };
 
 struct SDL_GPUTexture;
+struct SPcLetterPage;
 
 struct ZTextureSDL : public ZTexturePS2 {
     ZTextureSDL();
@@ -47,6 +48,12 @@ struct ZTextureSDL : public ZTexturePS2 {
     SDL_GPUTexture *m_pGpuTexture;
     uint8 m_lGpuState;
     bool m_bGpuLinear;
+    bool m_bPackReplaced; // a texture pack or mod gave its picture
+
+    // A PC font page's enlarged letters (pcletters.h), or 0.
+    SPcLetterPage *m_pLetterPage;
+    SDL_GPUTexture *m_pLetterTexture;
+    uint8 m_lLetterState;
 };
 
 struct SHandleTableEntry;
@@ -74,6 +81,7 @@ public:
 
     void SetTexture(ZTextureBase *pTexture, uint32 lTextureId);
     void ReleaseInstalledTextures();
+    void InstallPcLetters();
     void ReleaseFreedTextures(char *pBuffer, SHandleTableEntry *pHandles, uint32 *pTextureHandles, uint32 lNrTextures);
 
     ZTextureBase *m_apTextures[RENDER_MAX_TEXTURES];

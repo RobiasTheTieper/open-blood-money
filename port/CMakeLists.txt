@@ -426,6 +426,11 @@ ob_port_host_test(openblood_save_settings_test save_settings_test.cpp
     LIBS openblood_minizip ZLIB::ZLIB m
     ARGS "${CMAKE_CURRENT_BINARY_DIR}/save_settings_test")
 
+ob_port_host_test(openblood_letters_test pc_letters_test.cpp
+    SOURCES
+        engine/system/_sdl/pcdata/pcletters.cpp
+    LIBS m)
+
 ob_port_host_test(openblood_hd_fonts_test pc_hd_fonts_test.cpp
     SOURCES
         engine/system/_sdl/pcdata/pchdfonts.cpp

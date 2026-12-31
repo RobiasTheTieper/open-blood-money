@@ -5,6 +5,7 @@
 #include "engine/drawing/old/_sdl/drawlistsdl.h"
 
 class ZOldDrawBase;
+struct SPcLetterPage;
 class ZOldDrawIdListMirror;
 class ZOldDrawIdListMirrorGroup;
 struct ZCameraSpace;
@@ -125,7 +126,8 @@ public:
     void DrawSpritesParticles(const ZSortEntry *pEntry, const SSpriteArray *pArray);
     void DrawSpritesBox(const ZSortEntry *pEntry, const SSpriteArray *pArray);
     void DrawSpritesBoxScale(const ZSortEntry *pEntry, const SSpriteArray *pArray);
-    uint32 SpriteUniforms(ZCameraViewEntrySDL *pCamera, const SGsStateSDL *pGs, SDrawStateSDL *pState, uint32 *pFixAlpha);
+    uint32 SpriteUniforms(ZCameraViewEntrySDL *pCamera, const SGsStateSDL *pGs, SDrawStateSDL *pState, uint32 *pFixAlpha,
+        const SPcLetterPage *pLetters = 0);
     uint32 DrawStaticShadows(const ZSortEntry *pDrawEntries, uint32 lNrEntries);
     int32 ChooseShadowColors(SShadowEntrySDL *pEntries, int32 iNrShadows, uint32 *pColors, int32 iMaxColors);
     void DrawShadowsOfType(const SShadowEntrySDL *pEntries, int32 iNrEntries, uint32 lBlend, uint32 lColorMask, bool bLerp);

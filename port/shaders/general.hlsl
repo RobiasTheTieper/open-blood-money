@@ -95,9 +95,21 @@ bool AlphaPasses(float Alpha)
 #endif
 }
 
+// The PC fonts' enlarged letters (pcletters.h): their edges, a font texel wide
+// in the picture, steepened to about a pixel at the size the text is drawn.
+// Modulate.yz is the picture's size in font texels.
+float LetterCoverage(float Field, float2 UV)
+{
+    float2 TexelsPerPixel = fwidth(UV) * Modulate.yz;
+    float Steepness = max(1.0, 1.6 / max(TexelsPerPixel.x + TexelsPerPixel.y, 1e-4));
+    return saturate((Field - 0.5) * Steepness + 0.5);
+}
+
 float4 PSMain(VSOutput Input) : SV_Target0
 {
     float4 Texel = Diffuse.Sample(DiffuseSampler, Input.UV);
+    if (Modulate.y > 0.0)
+        Texel = float4(1.0, 1.0, 1.0, LetterCoverage(Texel.r, Input.UV));
     float4 Untextured = float4(Input.Color.rgb, Input.Color.a * GS_COLOR_SCALE);
     float4 Textured = float4(Texel.rgb * Input.Color.rgb * GS_COLOR_SCALE, Texel.a * Input.Color.a * GS_COLOR_SCALE * GS_COLOR_SCALE);
     float4 Color = saturate(lerp(Untextured, Textured, Modulate.x));
