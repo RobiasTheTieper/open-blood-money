@@ -938,6 +938,20 @@ ZGUIElementLink ZUpgradeInfo::Setup(float *v2Pos, ZResourceManager *pResourceMan
 // on a pooled button whose control id still names the element; the next menu
 // key (scrolling the inventory after closing the hint) then reaches the
 // element with no button. Port: a released element ignores the key.
+//
+// Both receive every key (ZNavigator::readParams, pcmouseoverridesdl.cpp). A
+// controller's Left and Right step through the hints whatever has the focus, as
+// on the consoles. The arrow keys move the focus instead, unless nothing has it:
+// a controller's step to the last hint clears it. Select steps for the button in
+// focus only, with every device: a finger sends it while the controller's
+// controls are in use.
+static bool TrainingHintStep(IGUIElement *pButton, eZWUserEvents eEvent, eZWUserEvents eDirection)
+{
+    IGUIElement *pFocus = GetHM3GameData()->GetMenuElements()->GetXMLGUISystem()->GetElementInFocus();
+    if (eEvent == eZW_SELECT)
+        return pFocus == pButton;
+    return eEvent == eDirection && (g_pSysInterface->m_bUseGameController || !pFocus);
+}
 
 // Port copy of 0x003d0cc4: ZHM3TrainingPrev::Click (336 bytes) (src/hitman3/gui/menu/elements/briefingmenu.cpp)
 void ZHM3TrainingPrev::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISystem *pGUI)
@@ -945,7 +959,7 @@ void ZHM3TrainingPrev::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISys
     if (!m_pButton || !m_pButton->IsEnabled())
         return;
     ZStackArrayInsert<30, ZInfoDisplay::sInfoStruct, TIMETYPE> infoHistory = GetHM3GameData()->GetOSD()->GetInfoDisplay()->m_InfoHistory;
-    if (eEvent != (!g_pSysInterface->m_bUseGameController ? eZW_SELECT : eZW_LEFT))
+    if (!TrainingHintStep(this, eEvent, eZW_LEFT))
         return;
     if (++ZHM3NextPrev::m_iCurrentIdx == static_cast<int32>(infoHistory.m_lNrEntries) - 1) {
         GetHM3GameData()->GetMenuElements()->GetXMLGUISystem()->SetFocus();
@@ -962,7 +976,7 @@ void ZHM3TrainingNext::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISys
 {
     if (!m_pButton || !m_pButton->IsEnabled())
         return;
-    if (eEvent != (!g_pSysInterface->m_bUseGameController ? eZW_SELECT : eZW_RIGHT))
+    if (!TrainingHintStep(this, eEvent, eZW_RIGHT))
         return;
     if (--ZHM3NextPrev::m_iCurrentIdx == 0) {
         GetHM3GameData()->GetMenuElements()->GetXMLGUISystem()->SetFocus();

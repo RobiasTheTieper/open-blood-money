@@ -48,6 +48,10 @@ In a wide window, the port keeps the vertical field of view and shows more of th
 - 2D stays in the centre 4:3, with the PS2's positions. In widescreen, `GpuWidenScreenEdges` moves an edge at a border of the 4:3 picture to the border of the wider one. That widens camera clears, letterbox bars, full-screen fills and scissors, the fade overlays and the post-filter screen quads. Untextured sprites that cover the whole 4:3 picture (fades, dimmed backgrounds) widen too, while textured 2D keeps its size, so art is not stretched. Loading pictures and movies stay 4:3.
 - The scatter (grass) culling uses `GpuView().fWidth`.
 
+### The Xbox 360's main menu
+
+Fixed 2 January 2027. In a wide picture the Xbox 360 fits two parts of its main menu to the width, so at 16:9 both are 4/3 as large as at 4:3: the HITMAN logo (the front end's logo camera) and the dark edges over the scene, a mesh made for 4:3 in front of the scene's camera (`PostFilterOverlay_Init`). The scene itself shows more at the sides. The port drew both at their 4:3 size, which left the logo small and the sides of the scene black. `PortMenuSceneZoom` and `PortMenuSceneEdgesZoom` (`port/hitman3/camera/_sdl/overlaywidescreensdl.cpp`, called from `zoldviewsdl.cpp`) enlarge them about the picture's centre with the 360's disc. Past 16:9 the logo grows no further, or it would leave the top, and the edges grow in width only. Compared with a picture of the console at 16:9, and checked at 4:3 and 21:9. The PC game's menu in a wide picture was not available to compare, so the PC and PS2 data keep the 4:3 size.
+
 ### Scopes and binoculars
 
 `ZHM3OverlayCameraClass` draws the scope, binocular, keyhole and closet masks as a group 495 units in front of its own camera, modelled for the 4:3 picture. Checked on 24 November 2026 in M05 with `OPENBLOOD_PCFIXES_TEST=scope` (`port/engine/debug/_sdl/pcfixestestsdl.cpp`; `OPENBLOOD_PCFIXES_SNIPER=Custom_SniperRifle` gives 47 the W2000, then opens its scope and the binoculars), at 4:3 and in widescreen:

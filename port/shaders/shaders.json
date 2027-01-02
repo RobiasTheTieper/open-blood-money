@@ -35,5 +35,6 @@
   {"name": "msaadepth", "source": "msaa.hlsl", "vertex": {"entry": "VSFull"}, "fragment": {"entry": "PSDepth", "samplers": 1}},
   {"name": "enhancecharacters", "source": "enhance.hlsl", "vertex": {"entry": "VSCharacter", "uniform_buffers": 1}, "fragment": {"entry": "PSCharacter", "samplers": 1}},
   {"name": "shadowsoften", "source": "shadowmap.hlsl", "vertex": {"entry": "VSFull"}, "fragment": {"entry": "PSSoften", "samplers": 1}},
-  {"name": "shadowreceiver", "source": "shadowmap.hlsl", "vertex": {"entry": "VSReceiver", "uniform_buffers": 1}, "fragment": {"entry": "PSReceiver", "samplers": 4, "uniform_buffers": 1}}
+  {"name": "shadowreceiver", "source": "shadowmap.hlsl", "vertex": {"entry": "VSReceiver", "uniform_buffers": 1}, "fragment": {"entry": "PSReceiver", "samplers": 4, "uniform_buffers": 1}},
+  {"name": "picture", "source": "general.hlsl", "vertex": {"entry": "VSMain", "uniform_buffers": 1}, "fragment": {"entry": "PSPicture", "samplers": 1, "uniform_buffers": 1}}
 ]

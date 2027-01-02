@@ -309,11 +309,9 @@ static const char s_szPcBriefingLegends[] =
     "</Template>";
 
 // PC-style TrainingLegend for briefing.xml (512x448 PS2 coordinates: Y="233").
-// PS2 gives both TrainingPrev and TrainingNext ReceiveAllInput="True", which on
-// keyboard/mouse causes both to receive eZW_SELECT on every click/Enter and
-// cancel each other out (--idx then ++idx). Linking only Prev and Next in a
-// horizontal navigation row lets mouse clicks and Enter activate the focused
-// button while controller Left/Right still steps in both directions.
+// Prev and Next are linked in a horizontal navigation row, so a mouse, a finger
+// and the arrow keys can pick one. ZNavigator::readParams (pcmouseoverridesdl.cpp)
+// has both receive every key, here and in the PC installation's own legend.
 static const char s_szPcTrainingLegend[] =
     "<Template Name=\"TrainingLegend\">"
     "<GuiElement Type=\"CloseWindow\" Text=\"Buttons/Back\" Font=\"Menu\" X=\"25\" Y=\"233\" TakeFocus=\"False\" Link=\"False\" />"

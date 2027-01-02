@@ -15,6 +15,10 @@
 #include "engine/zstdlib/ccom.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
 #include "engine/system/_sdl/portoverride.h"
+#include "engine/system/_sdl/disc.h"
+#include "engine/enginedata/gamedata.h"
+#include "engine/geomsbase/zcamera.h"
+#include <SDL3/SDL_stdinc.h>
 
 OBM_PRIVATE_MEMBER(OverlayCurrentType, ZHM3OverlayCameraClass, ZHM3OverlayCameraClass::EOverlayType, m_eCurrentOverLayType);
 OBM_PRIVATE_MEMBER(OverlayActive, ZHM3OverlayCameraClass, ZGROUP *, m_pActiveOverlay);
@@ -22,6 +26,43 @@ OBM_PRIVATE_MEMBER(OverlayActive, ZHM3OverlayCameraClass, ZGROUP *, m_pActiveOve
 bool PortIsOverlayCamera(const ZCAMERA *pCamera)
 {
     return pCamera && IsGeomType<ZHM3OverlayCameraClass>(const_cast<ZCAMERA *>(pCamera));
+}
+
+// The priority CMainMenu::Init2 gives its overlay and logo cameras.
+static const int32 MENU_SCENE_OVERLAY_PRIORITY = 1000;
+// The mesh with the dark edges, in front of the scene's own camera.
+static const char s_szMenuSceneEdges[] = "PostFilterOverlay_Init";
+
+// The picture's width in 4:3 pictures of its height, 1 where nothing is enlarged.
+static float MenuSceneWidth()
+{
+    if (!DiscIsXbox360() || !g_pGameData || !g_pGameData->IsFrontEnd())
+        return 1.0f;
+    return SDL_max(GpuView().fDisplayAspect / (4.0f / 3.0f), 1.0f);
+}
+
+// No further than at 16:9, the console's picture: past it the logo would leave the
+// top.
+static float MenuSceneZoom(float fWidth)
+{
+    return SDL_min(fWidth, 4.0f / 3.0f);
+}
+
+float PortMenuSceneZoom(const ZCAMERA *pCamera)
+{
+    if (!pCamera || !(pCamera->CameraCon & CAMERA_OVERLAY) || pCamera->CameraListPri != MENU_SCENE_OVERLAY_PRIORITY)
+        return 1.0f;
+    return MenuSceneZoom(MenuSceneWidth());
+}
+
+bool PortMenuSceneEdgesZoom(ZBaseGeom *pBaseGeom, float *pZoomX, float *pZoomY)
+{
+    const float fWidth = MenuSceneWidth();
+    if (fWidth == 1.0f || !pBaseGeom || !pBaseGeom->Name() || SDL_strcmp(pBaseGeom->Name(), s_szMenuSceneEdges))
+        return false;
+    *pZoomX = fWidth;
+    *pZoomY = MenuSceneZoom(fWidth);
+    return true;
 }
 
 bool PortOverlayCoversPicture(ZCAMERA *pCamera)

@@ -38,6 +38,7 @@
 #include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/system/_sdl/pcdata/pcletters.h"
 #include "engine/drawing/old/_sdl/renderdllsdl.h"
+#include "engine/drawing/old/_sdl/shaderssdl.h"
 #include "hitman3/camera/_sdl/overlaywidescreensdl.h"
 #include "hitman3/gui/_sdl/pchudsdl.h"
 #include "engine/debug/_sdl/tracesdl.h"
@@ -215,6 +216,14 @@ void ZCameraViewEntrySDL::UpdateMatrices(ZOldViewBase *pViewBase, const ZCameraS
             float *pRow = &m_CameraToScreen[k * 4];
             pRow[0] = fGrowX * pRow[0] + (1.0f - fGrowX) * GS_SCREEN_CENTER * pRow[3];
             pRow[1] = fGrowY * pRow[1] + (1.0f - fGrowY) * GS_SCREEN_CENTER * pRow[3];
+        }
+    }
+    const float fSceneZoom = PortMenuSceneZoom(pCam);
+    if (fSceneZoom != 1.0f) {
+        for (uint32 k = 0; k != 4; k++) {
+            float *pRow = &m_CameraToScreen[k * 4];
+            pRow[0] = fSceneZoom * pRow[0] + (1.0f - fSceneZoom) * GS_SCREEN_CENTER * pRow[3];
+            pRow[1] = fSceneZoom * pRow[1] + (1.0f - fSceneZoom) * GS_SCREEN_CENTER * pRow[3];
         }
     }
     float fHudLeft, fHudTop, fHudScaleX, fHudScaleY;
@@ -995,6 +1004,29 @@ static ZTextureSDL *EntryLetters(ZPrimInstViewEntry *pPrimInst, const SSpriteArr
     return pTexture;
 }
 
+// A small picture of the HUD or a menu with the PC's or the Xbox 360's data, drawn
+// whole: its edges stay sharp when it is drawn larger than its texels (general.hlsl
+// PSPicture). Larger pictures are photographs and backgrounds, and several sprites
+// or a part of a page are letters, whose neighbours the filter would take in.
+static bool IsSmallPicture(ZPrimInstViewEntry *pPrimInst, ZCameraViewEntrySDL *pCamera, const SSpriteArray *pArray)
+{
+    static const uint16 SMALL = 128;
+    const ZTextureDrawEntry *pEntry = pPrimInst->DrawEntry()->TextureDrawEntry();
+    const ZTextureSDL *pTexture = pEntry ? static_cast<const ZTextureSDL *>(pEntry->m_pTexture) : 0;
+    const ZCAMERA *pZCamera = pCamera->DrawEntry() ? pCamera->DrawEntry()->m_pCamera : 0;
+    if (!PcDataActive() || !pTexture || !pTexture->m_pRecord || !pZCamera || !(pZCamera->CameraCon & CAMERA_2D_OVERLAY) ||
+        pArray->lNumSprites != 1 || pTexture->m_pRecord->usSize[0] > SMALL || pTexture->m_pRecord->usSize[1] > SMALL)
+        return false;
+    const SSpriteArrayElementUV &Sprite = pArray->pSpritesUV[0];
+    return Sprite.u[0] == 0.0f && Sprite.v[1] == 0.0f && Sprite.u[1] > 0.5f && Sprite.v[0] > 0.5f;
+}
+
+static uint8 PictureShader()
+{
+    static const uint8 s_lShader = ShaderIndexSDL("picture");
+    return s_lShader;
+}
+
 // Draws one letter from its enlarged picture, whose gutter adds a font texel on
 // each side. The page itself has no gaps between letters, so a replaced page is
 // sampled between the centres of the letter's outer texels.
@@ -1139,6 +1171,8 @@ void ZOldViewSDL::DrawSpriteQuads(const ZSortEntry *pEntry, const SSpriteArray *
     if (DebugColors())
         Gs.bTextured = false;
     uint32 lUniforms = SpriteUniforms(pCamera, &Gs, &State, &lFixAlpha, bEnlarged ? pLetters : 0);
+    if (pTexture && !pLetters && Gs.bTextured && lSpriteType == SPRITETYPE_ARRAY_UV && IsSmallPicture(pPrimInst, pCamera, pArray))
+        State.lShader = PictureShader();
     uint32 lNrSprites = pArray->lNumSprites;
     for (uint32 i = 0; i != lNrSprites; i++) {
         float Position[3];
@@ -1497,6 +1531,13 @@ void ZOldViewSDL::StripsUniforms(ZGeomViewEntry *pGeomViewEntry, ZCameraViewEntr
     DrawUniformsDefault(pVertex);
     mmmul44(pVertex->ObjectToClip, ObjectToScreen, ScreenToClip);
     SkyPackDepth(pVertex->ObjectToClip, pGeomViewEntry, pCamera, pPrim);
+    float fEdgesX, fEdgesY;
+    if (PortMenuSceneEdgesZoom(pGeomDraw->m_pBaseGeom, &fEdgesX, &fEdgesY)) {
+        for (uint32 r = 0; r != 4; r++) {
+            pVertex->ObjectToClip[r * 4] *= fEdgesX;
+            pVertex->ObjectToClip[r * 4 + 1] *= fEdgesY;
+        }
+    }
     pVertex->FogDepth[0] = pCamera->m_fFogScale;
     pVertex->FogDepth[1] = pCamera->m_fFogAdd;
     if (Settings().lVersion == GAME_VERSION_PC && !pGeomViewEntry->IsLocal()) {

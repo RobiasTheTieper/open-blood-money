@@ -958,12 +958,12 @@
       "ZHM3TrainingPrev::Click": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
         "source_hash": "32f5425bba51a9b7",
-        "port_hash": "dccfeecbefdd4fdb"
+        "port_hash": "be9d66684b4480e5"
       },
       "ZHM3TrainingNext::Click": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
         "source_hash": "ffdd73f0d9c16d2f",
-        "port_hash": "2f2b2fc377ff499f"
+        "port_hash": "9a0e711d91042aca"
       }
     },
     "src/hitman3/gui/menu/elements/inventorymenu.cpp": {
@@ -1038,7 +1038,7 @@
       "ZNavigator::readParams": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
         "source_hash": "322f05bdbc6448d1",
-        "port_hash": "c92009659afef9fb"
+        "port_hash": "53218b34d1f72297"
       }
     },
     "src/hitman3/background/hitmanguide.cpp": {

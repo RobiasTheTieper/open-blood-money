@@ -229,12 +229,28 @@ bool PortAnyMouseColiOnHidden()
     return s_lHiddenColiCount != 0;
 }
 
+// The training hints' PREVIOUS or NEXT. The PS2 and the Xbox 360 give both every
+// menu key, so a controller still steps back when a step to the oldest or newest
+// hint has taken the focus from them. The PC's menus do not, nor does the port's
+// own legend (s_szPcTrainingLegend), and a controller was stuck there. Their Click
+// (menulayoutoverridesdl.cpp) sorts out which of the two a key is for.
+static bool IsTrainingHintButton(const char **atts)
+{
+    for (; atts[0] && atts[1]; atts += 2) {
+        if (SDL_strcmp(atts[0], "Type") == 0)
+            return SDL_strcmp(atts[1], "TrainingPrev") == 0 || SDL_strcmp(atts[1], "TrainingNext") == 0;
+    }
+    return false;
+}
+
 // Port copy of ZNavigator::readParams (src/engine/zwindows/xmlinterface/elements/navigator.cpp, 0x00218544).
 void ZNavigator::readParams(const char **atts, ZMenuElements *pMenuElements)
 {
     IGUIElement::readParams(atts, pMenuElements);
     ReadText(m_sText, "Text", atts);
     ReadBool(m_bReceiveAllInput, atts, "ReceiveAllInput", false);
+    if (IsTrainingHintButton(atts))
+        m_bReceiveAllInput = true;
     ReadActivateButton(m_iActivateButton, atts, "ActivateButton");
     ReadBool(m_bLink, atts, "Link", false);
     ReadText(m_sMoveFocus, "MoveFocus", atts);
