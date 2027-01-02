@@ -380,7 +380,7 @@ void ZHM3InventoryMenu::CalcCurrentPosition(float *pPos, float fRadius, float fA
 }
 
 // 0x003ca44c: ZHM3InventoryMenu::UpdateItemView (1180 bytes)
-void ZHM3InventoryMenu::UpdateItemView() {
+OBM_FN void ZHM3InventoryMenu::UpdateItemView() {
     V3 p0;
     V3 p1;
     V3 v0;

@@ -83,12 +83,16 @@ REF PortMouseHit(ZWINDOWS *pWindows, const float *v2MousePos)
         vCameraMouse[0] = v2MousePos[0];
         vCameraMouse[1] = v2MousePos[1];
         float fMenuScaleX, fMenuScaleY;
-        if (PortPcMenuCameraScale(pCamera, &fMenuScaleX, &fMenuScaleY)) {
+        float fMenuOffsetY = 0.0f;
+        if (PortPcInventoryCameraTransform(pCamera, &fMenuScaleX, &fMenuScaleY, &fMenuOffsetY) ||
+            PortPcMenuCameraScale(pCamera, &fMenuScaleX, &fMenuScaleY)) {
             vCameraMouse[0] = fResX * 0.5f + (v2MousePos[0] - fResX * 0.5f) / fMenuScaleX;
-            vCameraMouse[1] = fResY * 0.5f + (v2MousePos[1] - fResY * 0.5f) / fMenuScaleY;
+            vCameraMouse[1] = fResY * 0.5f + (v2MousePos[1] - fMenuOffsetY - fResY * 0.5f) / fMenuScaleY;
         }
-        // The PC's 640x480 page reaches past the logical screen.
-        const bool bPage = PortPcMenuPageScale(pCamera, &fMenuScaleX, &fMenuScaleY);
+        // The PC's 640x480 page and its own windows reach past the logical screen.
+        float fGrowX, fGrowY;
+        PortPcMenuPageGrow(pCamera, &fGrowX, &fGrowY);
+        const bool bPage = fGrowX > 1.0f || PortPcMenuPageScale(pCamera, &fMenuScaleX, &fMenuScaleY);
         if (!bPage &&
             (vCameraMouse[0] < fResX * fViewport[0] || fResX * (fViewport[0] + fViewport[2]) < vCameraMouse[0] ||
                 fResY * (1.0f - fViewport[1]) < vCameraMouse[1] || vCameraMouse[1] < fResY * ((1.0f - fViewport[1]) - fViewport[3])))

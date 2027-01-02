@@ -4,6 +4,8 @@
 #include "engine/zwindows/xmlinterface/readers/guixmlreader2.h"
 #include "engine/zwindows/xmlinterface/system/menuelements.h"
 #include "engine/zwindows/xmlinterface/system/resourcemanager.h"
+#include "engine/zwindows/xmlinterface/system/xmlguisystem.h"
+#include "engine/zwindows/xmlinterface/windows/windowinterface.h"
 #include "engine/zwindows/xmlinterface/elements/textblock.h"
 #include "engine/zwindows/xmlinterface/elements/toggle.h"
 #include "engine/zwindows/xmlinterface/elements/navigators.h"
@@ -11,6 +13,7 @@
 #include "engine/zwindows/zbutton.h"
 #include "engine/zwindows/winsys.h"
 #include "engine/enginedata/enginedatabase.h"
+#include "engine/enginedata/gamedata.h"
 #include "engine/enginedata/locale.h"
 #include "common/basic/zfilepath.h"
 #include "engine/globals/globals.h"
@@ -22,6 +25,8 @@
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "engine/zwindows/xmlinterface/readers/_sdl/pcmenublockssdl.h"
 #include "engine/system/_sdl/portoverride.h"
+#include "hitman3/gui/menu/elements/briefingmenu.h"
+#include "hitman3/gui/menu/elements/textslider.h"
 #include "hitman3/hitman3/_sdl/launchersdl.h"
 
 // The copied game code below switches on enums without every value, as the game does.
@@ -49,10 +54,14 @@ public:
 // A controller's button prompt with nothing to click: the Xbox 360's "A Select"
 // under the main menu and the profile manager. The PC version has none there, so
 // it goes while the prompts are the keyboard's or the touch controls are in use,
-// and comes back when the controller is used again.
+// and comes back when the controller is used again. With a TargetName, a text with
+// pages in the same window, it shows only while there is more than one page.
 class ZPadLegend : public ZTextBlock {
 public:
-    ZPadLegend() : m_bShown(true) {}
+    ZPadLegend() : m_bShown(true)
+    {
+        m_szTargetName[0] = 0;
+    }
 
     void Register(ZMenuElements *pMenuElements)
     {
@@ -60,6 +69,15 @@ public:
         if (iIndex != -1) {
             m_iIndex = iIndex;
             m_pColorSet = pMenuElements->GetColorSet("Default");
+        }
+    }
+
+    void readParams(const char **atts, ZMenuElements *pMenuElements) override
+    {
+        ZTextBlock::readParams(atts, pMenuElements);
+        for (; atts[0] && atts[1]; atts += 2) {
+            if (!strcmp(atts[0], "TargetName"))
+                SDL_strlcpy(m_szTargetName, atts[1], sizeof(m_szTargetName));
         }
     }
 
@@ -80,7 +98,7 @@ public:
 private:
     void Show()
     {
-        const bool bShow = !InputKeyboardPrompts() && !TouchControlsActive();
+        const bool bShow = !InputKeyboardPrompts() && !TouchControlsActive() && TargetHasPages();
         if (!m_pWinGroupText || bShow == m_bShown)
             return;
         m_bShown = bShow;
@@ -90,7 +108,31 @@ private:
             m_pWinGroupText->SetText("");
     }
 
+    bool TargetHasPages() const
+    {
+        if (!m_szTargetName[0])
+            return true;
+        IWindowInterface *pWindow = g_pGameData->GetMenuElements()->GetXMLGUISystem()->GetTopWindow();
+        if (pWindow && pWindow->GetTopSubWindow())
+            pWindow = pWindow->GetTopSubWindow();
+        if (!pWindow)
+            return false;
+        // As the page arrows find it (ZHM3DetailUpDown::SetupMembers).
+        const vectorS<IGUIElement *, 44> *pElements = pWindow->GetCurrentElements();
+        if (!pElements)
+            return false;
+        for (IGUIElement *const *it = pElements->begin(); it != pElements->end(); ++it) {
+            const char *pszName = (*it)->GetName();
+            if (pszName && !strcmp(pszName, m_szTargetName)) {
+                ZTextSlider *pText = static_cast<ZHM3GuiElementContainingTextSlider *>(*it)->m_pTextSlider;
+                return pText && pText->GetTotalNumOfLinesOfText() > pText->GetNumOfLinesInUse();
+            }
+        }
+        return false;
+    }
+
     bool m_bShown;
+    char m_szTargetName[32];
 };
 
 // The main menu's and the pause menu's Options entry (an OpenWindow element

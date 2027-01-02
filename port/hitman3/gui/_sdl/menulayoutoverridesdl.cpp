@@ -2,18 +2,17 @@
 // (port/overrides.json, docs/development/port/overrides.md): the briefing screens'
 // rows, columns and line widths and the inventory description's width. Each function
 // is a copy of the game's text whose changes test PortPcLayout(), so with the
-// setting off it is the PS2 code. Setup is the key function of ZHM3Objectives
-// and ZHM3ObjectivesBrief, so those two are members of port subclasses under the
-// game members' names (portoverride.h).
+// setting off it is the PS2 code. Setup is the key function of ZHM3Objectives,
+// ZHM3ObjectivesBrief and ZHM3BriefingDetail, so those are members of port
+// subclasses under the game members' names (portoverride.h).
 //
-// ZHM3BriefingDetail::Setup (PS2 0x3cefd8, PC 0x686c30) and
-// ZHM3TrainingInfo::Invalidate (PS2 0x3d1758, PC 0x685e10) are not replaced: the
-// PC's details column (x + 258), its 10 slider lines and its 540-wide training
-// hints belong to the PC's own briefing windows (the <Platform PC> blocks of
-// briefing.xml, laid out in a 640 x 480 template, with a 640-wide training
-// window), and in the disc's windows, which the port shows, they run past the
-// DETAILS panel, the screen's edge and the 460-wide training window
-// (docs/guide/enhancements.md).
+// ZHM3BriefingDetail::Setup, ZHM3TrainingInfo::Invalidate and
+// ZHM3InventoryMenu::UpdateItemView take the PC's numbers only at the Original PC
+// scale (GpuOriginalUiScale). The details column (x + 258), the 10 slider lines and
+// the 540-wide training hints belong to the PC's own briefing windows
+// (PortPcMenuOriginalLayout): in the disc's they run past the DETAILS panel, the
+// screen's edge and the 460-wide training window
+// (docs/development/port/enhancements.md).
 #include "hitman3/gui/menu/elements/briefingmenu.h"
 #include "hitman3/gui/menu/elements/inventorymenu.h"
 #include "hitman3/gui/menu/elements/textslider.h"
@@ -24,6 +23,7 @@
 #include "hitman3/gui/guitool.h"
 #include "hitman3/gui/infodisplay.h"
 #include "hitman3/gui/osd.h"
+#include "hitman3/gui/osdsound.h"
 #include "engine/geomsextend/zitem.h"
 #include "engine/enginedata/gamedata.h"
 #include "engine/enginedata/enginedatabase.h"
@@ -37,11 +37,15 @@
 #include "engine/zwindows/interface.h"
 #include "engine/zwindows/winsys.h"
 #include "engine/geomsbase/zgroup.h"
+#include "engine/geomsbase/zcamera.h"
+#include "engine/drawing/renderbase.h"
 #include "engine/audio/soundengine/sound.h"
 #include "engine/system/sysinterface.h"
 #include "engine/zstdlib/zmath.h"
 #include "openblood/crt.h"
 #include "engine/system/_sdl/portoverride.h"
+#include "engine/zwindows/xmlinterface/readers/_sdl/pcmenublockssdl.h"
+#include "hitman3/gui/_sdl/pchudsdl.h"
 #include "hitman3/gui/_sdl/pclayoutsdl.h"
 #include "engine/system/_sdl/disc.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
@@ -59,6 +63,9 @@ OBM_PRIVATE_MEMBER(ObjectivesDefaultPos, ZHM3Objectives, V2, m_v2DefaultPos);
 OBM_PRIVATE_MEMBER(ObjectivesBriefText, ZHM3ObjectivesBrief, PortWinGroups6, m_apObjectiveText);
 OBM_PRIVATE_MEMBER(ObjectivesBriefParent, ZHM3ObjectivesBrief, ZWINGROUP *, m_pParent);
 OBM_PRIVATE_MEMBER(ObjectivesBriefResourceManager, ZHM3ObjectivesBrief, ZResourceManager *, m_pResourceManager);
+OBM_PRIVATE_MEMBER(BriefingDetailWhoOrWhat, ZHM3BriefingDetail, ZWINGROUP *, m_pWhoOrWhat);
+OBM_PRIVATE_MEMBER(BriefingDetailPic, ZHM3BriefingDetail, ZWINGROUP *, m_pPic);
+OBM_PRIVATE_MEMBER(BriefingDetailDetails, ZHM3BriefingDetail, ZWINGROUP *, m_pDetails);
 
 struct PortHM3Objectives : ZHM3Objectives {
     ZGUIElementLink PortSetup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent)
@@ -68,6 +75,11 @@ struct PortHM3Objectives : ZHM3Objectives {
 struct PortHM3ObjectivesBrief : ZHM3ObjectivesBrief {
     ZGUIElementLink PortSetup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent)
         OBM_SYMBOL(_ZN19ZHM3ObjectivesBrief5SetupEPfP16ZResourceManagerP9ZWINGROUP);
+};
+
+struct PortHM3BriefingDetail : ZHM3BriefingDetail {
+    ZGUIElementLink PortSetup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent)
+        OBM_SYMBOL(_ZN18ZHM3BriefingDetail5SetupEPfP16ZResourceManagerP9ZWINGROUP);
 };
 
 // The PC fonts need slightly tighter spacing to fit the 325-unit briefing
@@ -262,6 +274,223 @@ ZGUIElementLink ZHM3InfoList::Setup(float *v2Pos, ZResourceManager *pResourceMan
         iCurrentInfoIdx++;
     }
     return ElementLink;
+}
+
+// Port copy of 0x003cefd8: ZHM3BriefingDetail::Setup (1912 bytes) (src/hitman3/gui/menu/elements/briefingmenu.cpp)
+//
+// PC 0x00686c30: in the PC's own window the details column is 258 to the right
+// (PS2 218), the text beside a picture has 10 lines (PS2 9), and the text and the
+// line over it are 2 further left.
+ZGUIElementLink PortHM3BriefingDetail::PortSetup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent)
+{
+    ZGUIElementLink ElementLink = IGUIElement::Setup(v2Pos, pResourceManager, pParent);
+    ZLevelLinking *pLevelLinking = GetHM3GameData()->GetLevelLinking();
+    ZHM3BriefingControl *pControl = GetHM3GameData()->GetBriefingControl();
+    ZWINGROUP *&m_pWhoOrWhat = this->*OBM_PRIVATE(BriefingDetailWhoOrWhat);
+    ZWINGROUP *&m_pPic = this->*OBM_PRIVATE(BriefingDetailPic);
+    ZWINGROUP *&m_pDetails = this->*OBM_PRIVATE(BriefingDetailDetails);
+    // Port: the numbers of the PC's own briefing window.
+    const bool bPcWindow = PortPcMenuOriginalLayout();
+    zstring szLocaleKey;
+    zstring szPictureName;
+    zstring szObjectiveNumber;
+    zstring szTmp;
+    bool bM04Hack = pLevelLinking->GetCurrentLevelName() && strcmp(pLevelLinking->GetCurrentLevelName(), "M04") == 0;
+    V2 v2LocalPos;
+    V2 v2WhoOrWhatPos;
+    v2copy(v2LocalPos, v2Pos);
+    ZColorSet *pColorSetGreen = g_pGameData->GetMenuElements()->GetColorSet("Green");
+    ZColorSet *pColorSetYellow = g_pGameData->GetMenuElements()->GetColorSet("Yellow");
+    szObjectiveNumber = g_pGameData->GetMenuElements()->GetXMLGUISystem()->GetTopWindow()->GetTopSubWindow()->GetName();
+    int iObjectiveNum = atoi(szObjectiveNumber.c_str());
+    if (*pControl->GetChangedObjectivePath(iObjectiveNum)) {
+        szObjectiveNumber = pControl->GetChangedObjectivePath(iObjectiveNum);
+    }
+    if (bM04Hack && (iObjectiveNum == 2 || iObjectiveNum == 5 || iObjectiveNum == 6)) {
+        szPictureName = szObjectiveNumber;
+    } else {
+        szPictureName.format("%sPicture", szObjectiveNumber.c_str());
+    }
+    v2LocalPos[0] += 4.0f;
+    v2LocalPos[1] -= 8.0f;
+    m_pPic = pResourceManager->GetGraphic(v2LocalPos, m_pColorSet, pParent, szPictureName.c_str(), ZResourceManager::ELEFT, -1);
+    if (bPcWindow)
+        v2LocalPos[0] -= 2.0f;
+    if (m_pPic) {
+        v2LocalPos[1] += 98.0f;
+    } else {
+        v2LocalPos[1] += 32.0f;
+    }
+    v2copy(v2WhoOrWhatPos, v2LocalPos);
+    if (m_pPic) {
+        v2WhoOrWhatPos[0] += 80.0f;
+    }
+    v2WhoOrWhatPos[1] -= 20.0f;
+    m_pWhoOrWhat = pResourceManager->GetTextGroup(v2WhoOrWhatPos, pColorSetGreen, pParent, 1 << ZWINOBJ::TYPE_Background, ZResourceManager::FT_MENU, true, ZResourceManager::ELEFT);
+    if (*pControl->GetChangedObjectivePath(iObjectiveNum)) {
+        szLocaleKey.format("%s/MissionObjectives/%s/WhoOrWhat", pLevelLinking->GetCurrentLevelName(), pControl->GetChangedObjectivePath(iObjectiveNum));
+    } else {
+        szLocaleKey.format("%s/MissionObjectives/%d/WhoOrWhat", pLevelLinking->GetCurrentLevelName(), iObjectiveNum);
+    }
+    if (g_pEngineData->m_pLocaleResources->HasResource(szLocaleKey.c_str())) {
+        szTmp = g_pEngineData->m_pLocaleResources->GetResourceText("", szLocaleKey.c_str());
+        szTmp.to_upper();
+        m_pWhoOrWhat->SetText(szTmp.c_str());
+    }
+    szLocaleKey.format("/%s/MissionObjectives/%s/ObjectiveDetail", pLevelLinking->GetCurrentLevelName(), szObjectiveNumber.c_str());
+    if (m_pTextSlider) {
+        m_pTextSlider->SetColorSet(pColorSetYellow);
+        m_pTextSlider->Setup(v2LocalPos, pResourceManager, pParent);
+        if (m_pPic) {
+            m_pTextSlider->SetMaxNumOfLinesInUse(bPcWindow ? 10 : 9);
+        } else {
+            m_pTextSlider->SetMaxNumOfLinesInUse(12);
+        }
+        m_pTextSlider->SetText(g_pEngineData->m_pLocaleResources->GetResourceText("", szLocaleKey.c_str()));
+    }
+    szTmp = AppendDetail(szObjectiveNumber.c_str(), "Height");
+    szTmp += AppendDetail(szObjectiveNumber.c_str(), "Weight");
+    szTmp += AppendDetail(szObjectiveNumber.c_str(), "Hair");
+    szTmp += AppendDetail(szObjectiveNumber.c_str(), "Age");
+    v2LocalPos[0] = v2Pos[0] + (bPcWindow ? 258.0f : 218.0f);
+    v2LocalPos[1] = v2Pos[1] + 28.0f;
+    m_pDetails = pResourceManager->GetTextGroup(v2LocalPos, pColorSetGreen, pParent, 1 << ZWINOBJ::TYPE_Background, ZResourceManager::FT_MENU, true, ZResourceManager::ELEFT);
+    if (!szTmp.empty()) {
+        szTmp.to_upper();
+        m_pDetails->SetLineSpacing(-5);
+        m_pDetails->SetText(szTmp.c_str());
+    }
+    return ElementLink;
+}
+
+// Port copy of 0x003d1758: ZHM3TrainingInfo::Invalidate (792 bytes) (src/hitman3/gui/menu/elements/briefingmenu.cpp)
+//
+// PC 0x00685e10: the hint is 540 wide (PS2 480) in the PC's own 640-wide window.
+void ZHM3TrainingInfo::Invalidate()
+{
+    ZColorSet *pColorSetWhite = g_pGameData->GetMenuElements()->GetColorSet("White");
+    ZStackArrayInsert<30, ZInfoDisplay::sInfoStruct, TIMETYPE> infoHistory = GetHM3GameData()->GetOSD()->GetInfoDisplay()->m_InfoHistory;
+    ReleaseResources(m_pResourceManager);
+    if (infoHistory.m_lNrEntries) {
+        GetHM3GameData()->GetOSD()->GetInfoDisplay()->ShowExclamationMark(false, 10.0f, false);
+        GetHM3GameData()->GetOSD()->GetInfoDisplay()->ShowTickoffMark(false, 10.0f);
+        ZInfoDisplay::sInfoStruct infoStruct = infoHistory[GetHM3GameData()->GetBriefingControl()->m_iCurrentHint];
+        if (infoStruct.iSRef) {
+            m_iSoundToPlay = infoStruct.iSRef;
+            m_iSoundDelay = 5;
+        } else {
+            m_iSoundToPlay = 0;
+        }
+        int i = 0;
+        GetHM3GameData()->GetOSD()->EnableOSDElement(infoStruct.eActiveOsdElement);
+        V2 v2HeaderPos;
+        char pHeader[64];
+        char pText[1024];
+        v2HeaderPos[0] = m_v2DefaultPos[0] + 18.0f;
+        v2HeaderPos[1] = m_v2DefaultPos[1] - 24.0f;
+        while (infoStruct.pText[i] != '\n') {
+            pHeader[i] = infoStruct.pText[i];
+            i++;
+            if (infoStruct.pText[i] == '\n' || !(i < 63))
+                break;
+        }
+        pHeader[i] = 0;
+        i++;
+        if (i < 64) {
+            zstring szUpper;
+            m_pHeader = m_pResourceManager->GetTextGroup(v2HeaderPos, pColorSetWhite, m_pParent, 1 << ZWINOBJ::TYPE_Background, ZResourceManager::FT_MENU, true, ZResourceManager::ELEFT);
+            GetHM3GameData()->ZStringToUpper(szUpper, pHeader);
+            m_pHeader->SetText(szUpper.c_str());
+            m_pHeader->SetLineSpacing(-7);
+            strcpy(pText, infoStruct.pText + i);
+        } else {
+            strcpy(pText, infoStruct.pText);
+        }
+        m_pInfoText = m_pResourceManager->GetTextGroup(m_v2DefaultPos, pColorSetWhite, m_pParent, 1 << ZWINOBJ::TYPE_Background, ZResourceManager::FT_MENU, true, ZResourceManager::ELEFT);
+        // Port: the width in the PC's own training window.
+        SetLineWidth(m_pInfoText, PortPcMenuOriginalLayout() ? 540 : 480);
+        m_pInfoText->SetLineSpacing(-7);
+        m_pInfoText->SetText(pText);
+    }
+}
+
+// Port copy of 0x003ca44c: ZHM3InventoryMenu::UpdateItemView (1180 bytes) (src/hitman3/gui/menu/elements/inventorymenu.cpp)
+//
+// The items turn lower the more lines the picture has, as the panel under them keeps
+// its size in pixels. The PS2's picture always has 448.
+void ZHM3InventoryMenu::UpdateItemView()
+{
+    V3 p0;
+    V3 p1;
+    V3 v0;
+    M33 m0;
+    float fCamY = 50.0f;
+    // Port: the lines of the PC's picture when the panel is drawn at its size.
+    float fLines = static_cast<float>(g_pSysInterface->m_lResolution[1]);
+    PortPcInventoryLines(&fLines);
+    float fResolutionOffset = (fLines - 448.0f) / 30.0f + -5.0f;
+    zmath::vset(p0, 0.0f, fCamY, 140.0f);
+    zmath::vset(p1, 0.0f, fResolutionOffset, 0.0f);
+    vsub(v0, p1, p0);
+    vnorm(v0);
+    createmat(m0, v0, 0);
+    if (m_pItemViewCamera) {
+        m_pItemViewCamera->SetMatPos(m0, p0);
+        m_pItemViewCamera->SetFOV(fCamY);
+    }
+    float fStep = static_cast<float>(g_pSysInterface->m_fActualTime - m_fSwitchTime) * 0.8f;
+    if (m_lDir != 0) {
+        for (uint32 i = 0; i < m_InventoryEntryList.Count(); i++) {
+            sInventoryEntry *pEntry = &m_InventoryEntryList[i];
+            int32 lDirSign = (m_lDir > 0) ? 1 : -1;
+            pEntry->m_fCurrentAngle += lDirSign * fStep;
+            if (m_lDir > 0 && pEntry->m_fNextAngle <= pEntry->m_fCurrentAngle || m_lDir < 0 && pEntry->m_fCurrentAngle <= pEntry->m_fNextAngle) {
+                for (uint32 j = 0; j < m_InventoryEntryList.Count(); j++) {
+                    V3 vSize;
+                    V3 vCen;
+                    pEntry = &m_InventoryEntryList[j];
+                    pEntry->m_fCurrentAngle = pEntry->m_fNextAngle;
+                    CalcCurrentPosition(pEntry->m_v3Position, m_fRadius, pEntry->m_fNextAngle);
+                    if (pEntry->m_p3DItem) {
+                        ZGUITool::GetCenSize(pEntry->m_p3DItem, vCen, vSize);
+                        vsub(pEntry->m_v3Position, vCen);
+                        pEntry->m_p3DItem->SetPos(pEntry->m_v3Position);
+                    }
+                }
+                m_lDir -= lDirSign;
+                m_bTurning = false;
+                m_fLastFrame = g_pSysInterface->m_fActualTime;
+                break;
+            }
+            CalcCurrentPosition(pEntry->m_v3Position, m_fRadius, pEntry->m_fCurrentAngle);
+            if (pEntry->m_p3DItem) {
+                V3 vSize;
+                V3 vCen;
+                ZGUITool::GetCenSize(pEntry->m_p3DItem, vCen, vSize);
+                vsub(pEntry->m_v3Position, vCen);
+                pEntry->m_p3DItem->SetPos(pEntry->m_v3Position);
+            }
+        }
+        if (!m_bTurning && m_lDir != 0)
+            SpinCircle(true);
+    } else {
+        float fElapsed = g_pSysInterface->m_fActualTime - m_fLastFrame;
+        sInventoryEntry *pEntry = &m_InventoryEntryList[m_lCurrentFocused];
+        m_fLastFrame = g_pSysInterface->m_fActualTime;
+        V3 vRotX;
+        vreset(vRotX);
+        if (pEntry->m_p3DItem) {
+            if (m_lCurrentFocused != m_lOldFocused) {
+                pEntry->m_p3DItem->GetMat(m_RotMat);
+                m_lOldFocused = m_lCurrentFocused;
+            }
+            zmath::vset(vRotX, 0.0f, fElapsed, 0.0f);
+            mrot(m_RotMat, vRotX);
+            pEntry->m_p3DItem->SetMat(m_RotMat);
+        }
+    }
+    if (!m_pItemViewCamera->IsActive())
+        m_pItemViewCamera->ActivateCam();
 }
 
 // Port copy of 0x003cac28: ZHM3InventoryMenu::UpdateItemInfo (2712 bytes) (src/hitman3/gui/menu/elements/inventorymenu.cpp)

@@ -376,7 +376,7 @@ ZHM3BriefingDetail::ZHM3BriefingDetail() {
 }
 
 // 0x003cefd8: ZHM3BriefingDetail::Setup (1912 bytes)
-ZGUIElementLink ZHM3BriefingDetail::Setup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent) {
+OBM_FN ZGUIElementLink ZHM3BriefingDetail::Setup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent) {
     ZGUIElementLink ElementLink = IGUIElement::Setup(v2Pos, pResourceManager, pParent);
     ZLevelLinking *pLevelLinking = GetHM3GameData()->GetLevelLinking();
     ZHM3BriefingControl *pControl = GetHM3GameData()->GetBriefingControl();
@@ -961,7 +961,7 @@ void ZHM3TrainingInfo::Update(bool bPushed) {
 }
 
 // 0x003d1758: ZHM3TrainingInfo::Invalidate (792 bytes)
-void ZHM3TrainingInfo::Invalidate() {
+OBM_FN void ZHM3TrainingInfo::Invalidate() {
     ZColorSet *pColorSetWhite = g_pGameData->GetMenuElements()->GetColorSet("White");
     ZStackArrayInsert<30, ZInfoDisplay::sInfoStruct, TIMETYPE> infoHistory = GetHM3GameData()->GetOSD()->GetInfoDisplay()->m_InfoHistory;
     ReleaseResources(m_pResourceManager);

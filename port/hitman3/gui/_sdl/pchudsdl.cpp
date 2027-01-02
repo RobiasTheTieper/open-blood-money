@@ -29,7 +29,7 @@ static const float MENU_WIDE_HEIGHT = 360.0f;
 
 bool PortAutoHudLayout()
 {
-    return !DISPLAY_FULLSCREEN_ONLY && Settings().bPcHudSize;
+    return !DISPLAY_FULLSCREEN_ONLY && Settings().bPcHudSize && !GpuOriginalUiScale();
 }
 
 // Fit the 640 x 360 interface, over the UI scale, inside the available picture. Keep the
@@ -227,14 +227,34 @@ static bool WindowIsPcPage(const char *pszName)
     return pszName && PortPcMenuPremissLayout() && PortMenuShows3DItems(pszName) && strcmp(pszName, "InventoryMenu") != 0;
 }
 
-// The page fills the 4:3 picture, inside the safe area.
+// The page fills the 4:3 picture, inside the safe area, or takes the PC's pixel size.
 static void PcPageScale(float *pfScaleX, float *pfScaleY)
 {
     const SDL_FPoint safe = GpuSafeUiScale();
-    const float fit = SDL_min(1.0f, SDL_min(safe.y, GpuView().fWidth * safe.x / GPU_TARGET_WIDTH));
+    float fit = SDL_min(1.0f, SDL_min(safe.y, GpuView().fWidth * safe.x / GPU_TARGET_WIDTH));
+    float fLeft, fWidth, fPixelsW, fPixelsH;
+    if (GpuOriginalUiScale() && InterfaceArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH))
+        fit = SDL_min(fit, PC_PAGE_HEIGHT / fPixelsH);
     *pfScaleX = fit * GPU_TARGET_WIDTH / PC_PAGE_WIDTH;
     *pfScaleY = fit * GPU_TARGET_HEIGHT / PC_PAGE_HEIGHT;
 }
+
+// The PC version's own windows (PortPcMenuOriginalLayout) are larger than the
+// 512 x 448 screen they are centred on.
+static bool PcWindowPage(IWindowInterface *pWindow, float *pfWidth, float *pfHeight)
+{
+    if (!pWindow || !PortPcMenuOriginalLayout())
+        return false;
+    const float *v2Size = pWindow->GetWindowSize();
+    if (!(v2Size[0] > GPU_TARGET_WIDTH))
+        return false;
+    *pfWidth = v2Size[0];
+    *pfHeight = SDL_max(v2Size[1], static_cast<float>(GPU_TARGET_HEIGHT));
+    return true;
+}
+
+// The lines of the front end's 768 that its menus use, about the middle.
+static const float PC_FRONT_END_HEIGHT = 540.0f;
 
 bool PortPcMenuPageScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY)
 {
@@ -314,6 +334,7 @@ bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfSca
     float fLeft, fWidth, fPixelsW, fPixelsH;
     float fScaleX = 1.0f, fScaleY = 1.0f;
     float fMaxScale = 1.0f;
+    float fPageWidth = GPU_TARGET_WIDTH;
     if (!items && !phone && Settings().bPcHudSize && InterfaceArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH)) {
         // A menu unit is a HUD unit, so a wide picture shows 360 of the page's
         // 448 lines. A window that needs more of them is fitted to the height.
@@ -323,14 +344,22 @@ bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfSca
             fMaxScale = GPU_TARGET_HEIGHT / MenuPageHeight(pTop);
         fScaleX = fWidth / fPixelsW;
         fScaleY = static_cast<float>(g_pSysInterface->m_lResolution[1]) / fPixelsH;
-        const float fit = SDL_max(1.0f, SDL_max(fScaleX, fScaleY) / fMaxScale);
+        float fit = SDL_max(1.0f, SDL_max(fScaleX, fScaleY) / fMaxScale);
+        float fPageHeight;
+        if (PcWindowPage(pTop, &fPageWidth, &fPageHeight)) {
+            // The PC's window is shown whole, whatever the UI scale is now.
+            if (fPageHeight > PC_PAGE_HEIGHT * 1.5f)
+                fPageHeight = PC_FRONT_END_HEIGHT;
+            fMaxScale = GPU_TARGET_HEIGHT / fPageHeight;
+            fit = SDL_max(1.0f, SDL_max(fScaleX * fPageWidth / GpuView().fWidth, fScaleY / fMaxScale));
+        }
         fScaleX /= fit;
         fScaleY /= fit;
     }
     // The XML cameras and their inverse touch hit test share this transform.
     if (inset) {
         const float fit = SDL_min(1.0f,
-            SDL_min(fMaxScale * safe.y / fScaleY, GpuView().fWidth * safe.x / (GPU_TARGET_WIDTH * fScaleX)));
+            SDL_min(fMaxScale * safe.y / fScaleY, GpuView().fWidth * safe.x / (fPageWidth * fScaleX)));
         fScaleX *= fit;
         fScaleY *= fit;
     }
@@ -338,6 +367,40 @@ bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfSca
         return false;
     *pfScaleX = fScaleX;
     *pfScaleY = fScaleY;
+    return true;
+}
+
+void PortPcInventoryLines(float *pfLines)
+{
+    float fLeft, fWidth, fPixelsW, fPixelsH;
+    if (GpuOriginalUiScale() && Settings().bPcHudSize && InterfaceArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH))
+        *pfLines = fPixelsH;
+}
+
+bool PortPcInventoryCameraTransform(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY, float *pfOffsetY)
+{
+    if (!pCamera || !GpuOriginalUiScale() || !Settings().bPcHudSize || !g_pGameData || !g_pGameData->GetMenuElements())
+        return false;
+    ZXMLGUISystem *pMenus = g_pGameData->GetMenuElements()->GetXMLGUISystem();
+    if (!pMenus || pMenus->GetNumOfWindows() <= 0)
+        return false;
+    if (pCamera != pMenus->*OBM_PRIVATE(XmlGuiMenuCam) &&
+        (pCamera != pMenus->*OBM_PRIVATE(XmlGuiBackgroundCam) || pMenus->*OBM_PRIVATE(XmlGuiGot3dBackground)))
+        return false;
+    IWindowInterface *pWindow = CameraWindow(pMenus, pCamera);
+    if (!pWindow || !pWindow->GetName() || strcmp(pWindow->GetName(), "InventoryMenu") != 0)
+        return false;
+    float fLeft, fWidth, fPixelsW, fPixelsH;
+    if (!InterfaceArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH))
+        return false;
+    const float fHeight = static_cast<float>(g_pSysInterface->m_lResolution[1]);
+    const float fSafeY = GpuSafeUiScale().y;
+    *pfScaleX = fWidth / fPixelsW;
+    *pfScaleY = fHeight / fPixelsH;
+    const float fFit = SDL_min(1.0f, SDL_min(1.0f / *pfScaleX, fSafeY / *pfScaleY));
+    *pfScaleX *= fFit;
+    *pfScaleY *= fFit;
+    *pfOffsetY = fHeight * 0.5f * (fSafeY - *pfScaleY);
     return true;
 }
 
@@ -365,8 +428,9 @@ bool PortMenuOverlayCover(const ZCAMERA *pCamera)
         return false;
     // The visible picture in the camera's logical units: the full width of a
     // wide window, and the menu scale undone around the screen's centre.
-    float fScaleX = 1.0f, fScaleY = 1.0f;
-    if (!PortPcMenuCameraScale(pCamera, &fScaleX, &fScaleY) || !(fScaleX > 0.0f) || !(fScaleY > 0.0f))
+    float fScaleX = 1.0f, fScaleY = 1.0f, fOffsetY = 0.0f;
+    if ((!PortPcInventoryCameraTransform(pCamera, &fScaleX, &fScaleY, &fOffsetY) && !PortPcMenuCameraScale(pCamera, &fScaleX, &fScaleY)) ||
+        !(fScaleX > 0.0f) || !(fScaleY > 0.0f))
         fScaleX = fScaleY = 1.0f;
     const float fResX = static_cast<float>(g_pSysInterface->m_lResolution[0]);
     const float fResY = static_cast<float>(g_pSysInterface->m_lResolution[1]);
@@ -375,8 +439,8 @@ bool PortMenuOverlayCover(const ZCAMERA *pCamera)
     const float fMargin = 8.0f;
     const float x0 = fResX * 0.5f + (fLeft - fResX * 0.5f) / fScaleX - fMargin;
     const float x1 = fResX * 0.5f + (fRight - fResX * 0.5f) / fScaleX + fMargin;
-    const float y0 = fResY * 0.5f - fResY * 0.5f / fScaleY - fMargin;
-    const float y1 = fResY * 0.5f + fResY * 0.5f / fScaleY + fMargin;
+    const float y0 = fResY * 0.5f - (fResY * 0.5f + fOffsetY) / fScaleY - fMargin;
+    const float y1 = fResY * 0.5f + (fResY * 0.5f - fOffsetY) / fScaleY + fMargin;
     float v3Parent[3];
     Layer.pParent->GetPos(v3Parent);
     Layer.pOverlayFrame->SetPos(x0 - v3Parent[0], y0 - v3Parent[1], 0.0f);
@@ -396,6 +460,21 @@ bool PortMenuCreditsBackdrop(const ZCAMERA *pCamera)
     IWindowInterface *pWindow = CameraWindow(pMenus, pCamera);
     const char *pszName = pWindow ? pWindow->GetName() : 0;
     return pszName && (!strcmp(pszName, "CreditsMenu") || !strcmp(pszName, "CreditsEndMenu"));
+}
+
+void PortPcMenuPageGrow(const ZCAMERA *pCamera, float *pfGrowX, float *pfGrowY)
+{
+    *pfGrowX = *pfGrowY = 1.0f;
+    if (!pCamera || !PortPcMenuOriginalLayout() || !g_pGameData || !g_pGameData->GetMenuElements())
+        return;
+    ZXMLGUISystem *pMenus = g_pGameData->GetMenuElements()->GetXMLGUISystem();
+    if (!pMenus || pMenus->GetNumOfWindows() <= 0)
+        return;
+    float fWidth, fHeight;
+    if (PcWindowPage(CameraWindow(pMenus, pCamera), &fWidth, &fHeight)) {
+        *pfGrowX = fWidth / GPU_TARGET_WIDTH;
+        *pfGrowY = fHeight / GPU_TARGET_HEIGHT;
+    }
 }
 
 bool PortPcMenuScale(float *pfScaleX, float *pfScaleY)

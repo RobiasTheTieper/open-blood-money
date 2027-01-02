@@ -15,6 +15,7 @@
 #include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/system/_sdl/disc.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
+#include "engine/drawing/old/_sdl/gpusdl.h"
 #include <SDL3/SDL.h>
 
 enum {
@@ -75,6 +76,23 @@ static const char *const s_apszPcDataSkipPs2Markers[] = {
     "Window=\"SaveConfirmationMenu\" LimitSaveDialog=\"LimitSaveDialog\"",
     "Name=\"InventoryRightArrow*\" MirrorY=\"True\" X=\"-121\"",
     "Name=\"NextButton\" Name=\"RightArrow\" Priority=\"10\" X=\"23\"",
+};
+
+// With the menus at the PC version's pixel size (GpuOriginalUiScale), the blocks
+// that lay out its windows: a PC block with one of these is taken and a PS2
+// block skipped. The front end's windows are 1024 x 768 there, the pause menu's
+// 640 x 480 and the end of a mission's 800 x 600. Its texts in the pause menu's
+// dialogs wrap at those.
+static const char *const s_apszPcLayoutMarkers[] = {
+    "<Template Name=\"Window\"",
+    "<Template Name=\"SaveLoadWindow\"",
+    "<Template Name=\"SoundSlider\"",
+    "<Template Name=\"DifficultySelectWindow\"",
+    "<Template Name=\"LevelList\"",
+    "Text=\"Dialog/RestartConfirmationSaveGameLoss\"",
+    "Text=\"Dialog/QuitGameConfirmation\"",
+    "Text=\"Dialog/QuitGameConfirmationDie\"",
+    "Text=\"Dialog/AreYouSureSaveGameLoss\"",
 };
 
 // PC templates the taken blocks use, defined in the PC block of templates
@@ -449,6 +467,75 @@ static const SMenuEdit s_aXenonDifficultyEdits[] = {
     { "<Template Name=\"DifficultyInfo\"", "<Template Name=\"DifficultyInfo\" X=\"226\" Y=\"184\" Type=\"TextBlock\" Width=\"285\" LineSpace=\"-7\" />" },
 };
 
+// With the PC's own windows (s_apszPcLayoutMarkers), the PS2 blocks' parts still
+// shown in them: the PC's places for the copyright text, the difficulty's text
+// (its own ends with the closed statistics upload) and the new profile's buttons.
+// The on-screen keyboard, which the PC does not have, stays in the middle.
+static const SMenuEdit s_aPcLayoutEdits[] = {
+    { "<GuiElement Type=\"TextBlock\" Text=\"Frontend/Copyright\" X=\"81\"",
+        "<GuiElement Type=\"TextBlock\" Text=\"Frontend/Copyright\" X=\"312\" Y=\"340\" Width=\"400\" LineSpace=\"-4\"/>" },
+    { "<Template Name=\"DifficultyInfo\"", "<Template Name=\"DifficultyInfo\" X=\"480\" Y=\"280\" Type=\"TextBlock\" Width=\"330\" />" },
+    { "<GuiElement X=\"84\" Y=\"325\"", "<GuiElement X=\"240\" Y=\"623\" Type=\"CloseWindow\" Text=\"Buttons/Back\" ColorSet=\"Profile\" />" },
+    { "<GuiElement X=\"426\" Y=\"325\"",
+        "<GuiElement X=\"782\" Y=\"623\" Type=\"CreateProfile\" Text=\"CreateProfile\" Window=\"CreateNewProfileCheckMenu\" EmptyProfileNameMenu=\"EmptyProfileNameMenu\" Alignment=\"Right\" ColorSet=\"Profile\" />" },
+    { "<GuiElement X=\"96\" Template=\"SaveLoadHeader\" Text=\"Headers/EnterProfileName\"",
+        "<GuiElement X=\"352\" Y=\"244\" Template=\"SaveLoadHeader\" Text=\"Headers/EnterProfileName\" />" },
+    { "<GuiElement Type=\"EnterProfileNameConsole\"",
+        "<GuiElement Type=\"EnterProfileNameConsole\" EmptyProfileNameMenu=\"EmptyProfileNameMenu\" NextMenu=\"CreateNewProfileCheckMenu\" X=\"332\" Y=\"234\" />" },
+    { "<GuiElement Template=\"SaveLoadLegend2\"", "<GuiElement Type=\"CloseWindow\" Text=\"Buttons/Back\" Font=\"Menu\" X=\"347\" Y=\"538\" />" },
+};
+
+// The PC blocks show no controller's Select; the port's legend (ZPadLegend) goes
+// in the same bars.
+static const char s_szPcLayoutLegend3[] =
+    "<Template Name=\"Legend3\">"
+    "<GuiElement Type=\"PadLegend\" Text=\"Buttons/Select2\" Font=\"Menu\" Template=\"BottomLeftPos\" />"
+    "</Template>";
+static const char s_szPcLayoutFrontendSaveLoadLegend[] =
+    "<Template Name=\"SaveLoadLegend\">"
+    "<GuiElement Type=\"PadLegend\" Text=\"Buttons/Select2\" Font=\"Menu\" X=\"240\" Y=\"623\" />"
+    "</Template>"
+    "<Template Name=\"SaveLoadDialogLegend\">";
+static const char s_szPcLayoutSaveAndCLegend[] =
+    "<Template Name=\"SaveLoadLegend\">"
+    "<GuiElement Type=\"PadLegend\" Text=\"Buttons/Select2\" Font=\"Menu\" X=\"128\" Y=\"573\" />"
+    "</Template>"
+    "<Template Name=\"SaveLoadDialogLegend\">";
+
+// The PC's briefing turns its pages with a click on the arrows. A controller's
+// button does it from the target, and on the briefing's text when the arrows listen
+// for it, as on the PS2. The legends name the button while there is more text.
+static const SMenuEdit s_aPcLayoutBriefingEdits[] = {
+    { "<GuiElement Type=\"DetailDown\" TargetName=\"BriefingDetail\"",
+        "<GuiElement Type=\"PadLegend\" TargetName=\"BriefingDetail\" Text=\"Buttons/FlipPage\" Font=\"Menu\" X=\"-88\" Y=\"240\" />"
+        "<GuiElement Type=\"DetailDown\" TargetName=\"BriefingDetail\" ButtonGraphic=\"DownButton\" Alignment=\"Right\" X=\"285\" Y=\"265\" ReceiveAllInput=\"False\" Link=\"False\" />" },
+    { "<GuiElement Type=\"DetailDown\" TargetName=\"DianaSpeech\"",
+        "<GuiElement Type=\"PadLegend\" TargetName=\"DianaSpeech\" Text=\"Buttons/FlipPage2\" Font=\"Menu\" Alignment=\"Right\" X=\"480\" Y=\"426\" />"
+        "<GuiElement Type=\"DetailDown\" TargetName=\"DianaSpeech\" ButtonGraphic=\"DownButtonDiana\" Alignment=\"Right\" X=\"465\" Y=\"410\" ReceiveAllInput=\"True\" Link=\"False\" />" },
+    { "<GuiElement Type=\"DetailUp\" TargetName=\"DianaSpeech\"",
+        "<GuiElement Type=\"DetailUp\" TargetName=\"DianaSpeech\" ButtonGraphic=\"UpButtonDiana\" Alignment=\"Left\" X=\"465\" Y=\"390\" ReceiveAllInput=\"True\" Link=\"False\" />" },
+};
+
+// The briefing's text has nothing but a Back that can be clicked. It took the focus,
+// and the button named for the next page closed the window instead.
+#define BRIEFING_TEXT_FRAME "Frame=\"BriefingCenter\" Priority=\"9\" X=\"92\" Y=\"118\" W=\"325\" H=\"260\" />"
+#define PC_BRIEFING_TEXT_FRAME "Frame=\"BriefingCenter\" Priority=\"9\" X=\"158\" Y=\"116\" W=\"323\" H=\"287\" />"
+static const char s_szBriefingTextLegend[] = BRIEFING_TEXT_FRAME
+    "<GuiElement Type=\"CloseWindow\" Text=\"Buttons/Back\" Font=\"Menu\" X=\"98\" Y=\"401\" TakeFocus=\"False\" />"
+    "<GuiElement Text=\"BriefingMoney\" X=\"216\" Y=\"401\" ColorSet=\"Yellow\" Type=\"ShowVar\" Alignment=\"Left\" />";
+static const char s_szPcLayoutBriefingTextLegend[] = PC_BRIEFING_TEXT_FRAME
+    "<GuiElement Type=\"CloseWindow\" Text=\"Buttons/Back\" Font=\"Menu\" X=\"155\" Y=\"426\" TakeFocus=\"False\" />"
+    "<GuiElement Text=\"BriefingMoney\" X=\"272\" Y=\"426\" ColorSet=\"Yellow\" Type=\"ShowVar\" Alignment=\"Left\" />";
+
+// The credits have their own size (textcreditsoverridesdl.cpp) and keep the PS2's
+// page.
+static const char s_szCreditsWindow[] = "<Window Name=\"CreditsMenu\" Template=\"Window\">";
+static const char s_szPcLayoutCreditsWindow[] = "<Window Name=\"CreditsMenu\" Template=\"Window\" W=\"512\" H=\"448\" LineSpace=\"3\">";
+static const SMenuEdit s_aPcLayoutIngameEdits[] = {
+    { "<Template Name=\"CreditsWindow\"",
+        "<Template Name=\"CreditsWindow\" X=\"0\" Y=\"0\" W=\"512\" H=\"448\" AlignV=\"Center\" AlignH=\"Center\" AlignMode=\"Border\" LineSpace=\"3\" />" },
+};
+
 // When skipping intros, LegalScreenMenu advances immediately to ProfileMenu
 // (skipping the copyright delay and PressStartMenu's Continue screen).
 static const char s_szSkipToProfileMenuTimer[] =
@@ -464,6 +551,10 @@ static bool s_bXenonWeaponSelect;
 // file being read is premiss.xml, whose PC blocks are then all taken.
 static bool s_bPcPremissLayout;
 static bool s_bTakePcBlocks;
+// The PC version's own windows, in the menu file being read and in the last one
+// read that has any.
+static bool s_bReadPcLayout;
+static bool s_bPcLayout;
 
 static bool StartsWith(const char *p, const char *pEnd, const char *pszText)
 {
@@ -563,6 +654,15 @@ static void FindBlocks(const char *pText, int32 lSize)
                 s_alBlockAction[alOpen[lDepth]] = bHasPc ? 1 : -1;
                 continue;
             }
+            if (s_bReadPcLayout && (bHasPc || bHasPs2)) {
+                bool bLayout = false;
+                for (const char *pszMarker : s_apszPcLayoutMarkers)
+                    bLayout = bLayout || Contains(pStart, p, pszMarker);
+                if (bLayout) {
+                    s_alBlockAction[alOpen[lDepth]] = bHasPc ? 1 : -1;
+                    continue;
+                }
+            }
             if (bHasPc) {
                 if (Contains(pStart, p, "Type=\"QuitGame\"") ||
                     (s_bPcDataMenus && bMouse && Contains(pStart, p, "Option=\"MouseSensitivity\"")))
@@ -659,11 +759,24 @@ static char *MoveKeyColumn(char *pBuffer, int32 *piSize)
     return ReplaceSpan(pBuffer, piSize, pFound, pFound + SDL_strlen(s_szKeyColumn), s_szKeyColumnPort, false);
 }
 
+// The menu files with windows the PC version sizes its own way.
+static bool FileHasPcLayout(const char *pBuffer, int32 lSize)
+{
+    const char *pEnd = pBuffer + lSize;
+    return FindText(pBuffer, pEnd, "Name=\"MainMenu\"") || FindText(pBuffer, pEnd, "Name=\"IngameMenu\"") ||
+        FindText(pBuffer, pEnd, "Name=\"HM3Briefing\"") || FindText(pBuffer, pEnd, "Name=\"SaveLoadDialogLegend\"");
+}
+
 static char *PortPcMenuPrepareEdits(char *pBuffer, int32 *piSize);
 
 char *PortPcMenuPrepare(char *pBuffer, int32 *piSize)
 {
-    char *pColumn = MoveKeyColumn(pBuffer, piSize);
+    s_bReadPcLayout = false;
+    if (FileHasPcLayout(pBuffer, *piSize)) {
+        s_bReadPcLayout = PcDataActive() && !DiscIsXbox360() && Settings().lVersion == GAME_VERSION_PC && GpuOriginalUiScale();
+        s_bPcLayout = s_bReadPcLayout;
+    }
+    char *pColumn = s_bReadPcLayout ? pBuffer : MoveKeyColumn(pBuffer, piSize);
     if (pColumn == pBuffer)
         return PortPcMenuPrepareEdits(pBuffer, piSize);
     char *pParsed = PortPcMenuPrepareEdits(pColumn, piSize);
@@ -688,7 +801,7 @@ static char *PortPcMenuPrepareEdits(char *pBuffer, int32 *piSize)
 
 static char *AdjustCheckBoxOffset(char *pBuffer, int32 *piSize)
 {
-    const char *pFound = FindText(pBuffer, pBuffer + *piSize, s_szPcCheckBoxOffset);
+    const char *pFound = s_bReadPcLayout ? 0 : FindText(pBuffer, pBuffer + *piSize, s_szPcCheckBoxOffset);
     if (!pFound)
         return pBuffer;
     return ReplaceSpan(pBuffer, piSize, pFound, pFound + SDL_strlen(s_szPcCheckBoxOffset), s_szPortCheckBoxOffset, false);
@@ -773,30 +886,62 @@ static char *AddQuitToLauncher(char *pBuffer, int32 *piSize, const char *pOrigin
     return pBuffer;
 }
 
-// Replaces a span [pszFirst .. pszLast + pszLastEnd] inside any <Platform PS2="True"> block.
-static char *ReplaceInPs2Platform(char *pBuffer, int32 *piSize, const char *pszFirst, const char *pszLast, const char *pszLastEnd,
-    const char *pszRepl, bool bOwned)
+static const char s_szPs2Platform[] = "<Platform PS2=\"True\">";
+static const char s_szPcPlatform[] = "<Platform PC=\"True\">";
+
+// Replaces a span [pszFirst .. pszLast + pszLastEnd] inside any block that starts with pszPlatform.
+static char *ReplaceInPlatform(char *pBuffer, int32 *piSize, const char *pszPlatform, const char *pszFirst, const char *pszLast,
+    const char *pszLastEnd, const char *pszRepl, bool bOwned)
 {
     const char *pEnd = pBuffer + *piSize;
-    const char *pPs2 = pBuffer;
-    while ((pPs2 = FindText(pPs2, pEnd, "<Platform PS2=\"True\">")) != 0) {
-        const char *pClose = FindText(pPs2, pEnd, "</Platform>");
+    const char *pBlock = pBuffer;
+    while ((pBlock = FindText(pBlock, pEnd, pszPlatform)) != 0) {
+        const char *pClose = FindText(pBlock, pEnd, "</Platform>");
         if (!pClose)
             break;
-        const char *pStart = FindText(pPs2, pClose, pszFirst);
+        const char *pStart = FindText(pBlock, pClose, pszFirst);
         const char *pTail = pStart ? FindText(pStart, pClose, pszLast) : 0;
         const char *pSpanEnd = pTail ? FindText(pTail, pClose, pszLastEnd) : 0;
         if (pStart && pSpanEnd)
             return ReplaceSpan(pBuffer, piSize, pStart, pSpanEnd + SDL_strlen(pszLastEnd), pszRepl, bOwned);
-        pPs2 = pClose + 1;
+        pBlock = pClose + 1;
     }
     return pBuffer;
 }
 
-static char *ApplyMenuEdits(char *pBuffer, int32 *piSize, const SMenuEdit *pEdits, size_t lCount, const char *pOriginal)
+static char *ReplaceInPs2Platform(char *pBuffer, int32 *piSize, const char *pszFirst, const char *pszLast, const char *pszLastEnd,
+    const char *pszRepl, bool bOwned)
+{
+    return ReplaceInPlatform(pBuffer, piSize, s_szPs2Platform, pszFirst, pszLast, pszLastEnd, pszRepl, bOwned);
+}
+
+static char *ApplyMenuEdits(char *pBuffer, int32 *piSize, const SMenuEdit *pEdits, size_t lCount, const char *pOriginal,
+    const char *pszPlatform = s_szPs2Platform)
 {
     for (size_t i = 0; i != lCount; i++)
-        pBuffer = ReplaceInPs2Platform(pBuffer, piSize, pEdits[i].pszFind, pEdits[i].pszFind, "/>", pEdits[i].pszReplace, pBuffer != pOriginal);
+        pBuffer = ReplaceInPlatform(pBuffer, piSize, pszPlatform, pEdits[i].pszFind, pEdits[i].pszFind, "/>", pEdits[i].pszReplace,
+            pBuffer != pOriginal);
+    return pBuffer;
+}
+
+// The port's own parts in the PC version's windows (s_bReadPcLayout).
+static char *PreparePcLayout(char *pBuffer, int32 *piSize, bool bFrontEnd, bool bInGame, const char *pOriginal)
+{
+    if (bFrontEnd) {
+        pBuffer = ApplyMenuEdits(pBuffer, piSize, s_aPcLayoutEdits, SDL_arraysize(s_aPcLayoutEdits), pOriginal);
+        if (const char *pCredits = FindText(pBuffer, pBuffer + *piSize, s_szCreditsWindow))
+            pBuffer = ReplaceSpan(pBuffer, piSize, pCredits, pCredits + sizeof(s_szCreditsWindow) - 1, s_szPcLayoutCreditsWindow,
+                pBuffer != pOriginal);
+    }
+    if (bInGame)
+        pBuffer = ApplyMenuEdits(pBuffer, piSize, s_aPcLayoutIngameEdits, SDL_arraysize(s_aPcLayoutIngameEdits), pOriginal, s_szPcPlatform);
+    if (bFrontEnd || bInGame)
+        pBuffer = ReplaceInPlatform(pBuffer, piSize, s_szPcPlatform, "<Template Name=\"Legend3\">", "<Template Name=\"Legend3\">",
+            "</Template>", s_szPcLayoutLegend3, pBuffer != pOriginal);
+    if (!bInGame)
+        pBuffer = ReplaceInPlatform(pBuffer, piSize, s_szPcPlatform, "<Template Name=\"SaveLoadDialogLegend\">",
+            "<Template Name=\"SaveLoadDialogLegend\">", ">", bFrontEnd ? s_szPcLayoutFrontendSaveLoadLegend : s_szPcLayoutSaveAndCLegend,
+            pBuffer != pOriginal);
     return pBuffer;
 }
 
@@ -866,7 +1011,8 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
         pCur = ReplaceInPs2Platform(pCur, piSize, "<Window Name=\"EnterProfileNameMenu\"",
             "<Window Name=\"EnterProfileNameMenu\"", "</Window>", s_szPcEnterProfileNameMenu, pCur != pBuffer);
         pEnd = pCur + *piSize;
-        if (const char *pWindow = FindText(pCur, pEnd, s_szMainMenuWindow)) {
+        const char *pWindow = s_bReadPcLayout ? 0 : FindText(pCur, pEnd, s_szMainMenuWindow);
+        if (pWindow) {
             // Only the PC and Xbox 360 fonts' menus are drawn at the size the
             // smaller gap is for.
             const bool bSpaced = TouchControlsActive() || !(PcDataActive() && Settings().lVersion == GAME_VERSION_PC);
@@ -897,6 +1043,18 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
     }
     if (!(PcDataActive() && Settings().lVersion == GAME_VERSION_PC))
         return pCur;
+    if (s_bReadPcLayout) {
+        // The briefing's blocks are all its windows' layout.
+        s_bTakePcBlocks = FindText(pCur, pEnd, "Name=\"HM3Briefing\"") != 0;
+        if (s_bTakePcBlocks) {
+            // Some of its blocks have a space before the bracket.
+            static const char szPcBlock[] = "<Platform PC=\"True\"";
+            pCur = ApplyMenuEdits(pCur, piSize, s_aPcLayoutBriefingEdits, SDL_arraysize(s_aPcLayoutBriefingEdits), pBuffer, szPcBlock);
+            return ReplaceInPlatform(pCur, piSize, szPcBlock, PC_BRIEFING_TEXT_FRAME, "<GuiElement Template=\"Legend2\"", "/>",
+                s_szPcLayoutBriefingTextLegend, pCur != pBuffer);
+        }
+        return PreparePcLayout(pCur, piSize, bFrontEnd, bInGame, pBuffer);
+    }
     // Touch keeps the larger windows and the rows further apart.
     const bool bXenonRows = DiscIsXbox360() && !TouchControlsActive();
     if (bInGame && bXenonRows) {
@@ -925,6 +1083,8 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
     if (FindText(pCur, pEnd, "Name=\"HM3Briefing\"") != 0) {
         pCur = ReplaceInPs2Platform(pCur, piSize, "<Template Name=\"Legend1\">", "<Template Name=\"Legend4\">", "</Template>",
             s_szPcBriefingLegends, pCur != pBuffer);
+        pCur = ReplaceInPs2Platform(pCur, piSize, BRIEFING_TEXT_FRAME, "<GuiElement Template=\"Legend2\"", "/>",
+            s_szBriefingTextLegend, pCur != pBuffer);
         // Buy Intel and Target Info share a 512-unit layout. The PC/360
         // panel is 140 wide, so leave a 3-unit gap to the centre (154..365)
         // on both sides. Shift its title too. Edit only the owned XML copy.
@@ -1081,4 +1241,9 @@ bool PortPcMenuXenonWeaponSelect()
 bool PortPcMenuPremissLayout()
 {
     return s_bPcPremissLayout;
+}
+
+bool PortPcMenuOriginalLayout()
+{
+    return s_bPcLayout;
 }

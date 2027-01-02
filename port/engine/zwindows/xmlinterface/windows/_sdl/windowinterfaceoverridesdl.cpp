@@ -9,12 +9,15 @@
 // picture's top left quarter filled the window: 47's head and nothing else. A
 // picture taller than its window is scaled to the window's height and centred
 // on it, so the whole picture shows as on the PC; the disc's pictures, made
-// for the window, are left as they are.
+// for the window, are left as they are. With the PC's own windows
+// (PortPcMenuOriginalLayout) the pictures still fill the screen, not only the
+// 1024 x 768 pixels the PC gave them.
 #include "engine/zwindows/xmlinterface/windows/windowinterface.h"
 #include "engine/zwindows/xmlinterface/system/resourcemanager.h"
 #include "engine/zwindows/xmlinterface/elements/colorset.h"
 #include "engine/zwindows/interface.h"
 #include "engine/zstdlib/zbasegeom.h"
+#include "engine/zwindows/xmlinterface/readers/_sdl/pcmenublockssdl.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
 
 // Port: fits a background picture taller than its window to the window's
@@ -73,7 +76,14 @@ void IWindowInterface::OpenWindow(ZResourceManager *pResourceManager, bool bPush
     } else {
         m_pWinGroupBackGround = pResourceManager->GetGraphic(v2Pos, &ColorSet, pBackgroundParent, m_sBackground.c_str(),
             ZResourceManager::ELEFT, -1);
-        // Port: a picture taller than the window is fitted to it and centred.
-        FitLargeBackground(m_pWinGroupBackGround, v2Pos, m_v2WindowSize);
+        // Port: a picture taller than the window is fitted to it and centred,
+        // and in the PC's front-end windows to the screen in their middle.
+        V2 v2Fit = { m_v2WindowSize[0], m_v2WindowSize[1] };
+        if (PortPcMenuOriginalLayout() && v2Fit[0] > 640.0f) {
+            v2Fit[0] = GPU_TARGET_WIDTH;
+            v2Fit[1] = GPU_TARGET_HEIGHT;
+        }
+        V2 v2FitPos = { v2Pos[0] + (m_v2WindowSize[0] - v2Fit[0]) * 0.5f, v2Pos[1] + (m_v2WindowSize[1] - v2Fit[1]) * 0.5f };
+        FitLargeBackground(m_pWinGroupBackGround, v2FitPos, v2Fit);
     }
 }

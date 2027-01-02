@@ -32,14 +32,19 @@ void GpuSetMinimumAspect(float fAspect);
 SDL_Window *GpuWindow();
 // Centred fraction of the game picture available to menus and HUD elements.
 SDL_FPoint GpuSafeUiScale();
+// The desktop's share of the full size (UI scale's percentage).
 float GpuDesktopUiScale();
+// Desktop draws the HUD, menus and credits at the PC version's pixel size: the
+// UI scale is Original PC, or Auto with the PC version's data.
+bool GpuOriginalUiScale();
 // Replaces a UI scale saved by v0.1.20 or earlier (UiScaleFromPixels), once
 // there is a window.
 void GpuUpdateUiScale();
 // The area the HUD is placed in: its left edge and width in logical screen
 // pixels (the 4:3 picture, or the whole widescreen picture with the HUD at the
-// screen edges). Desktop uses 720 logical lines over GpuDesktopUiScale; phones
-// and tablets follow the display density. False without a window size.
+// screen edges). Desktop uses 720 logical lines over GpuDesktopUiScale, or window
+// pixels with GpuOriginalUiScale; phones and tablets follow the display density.
+// False without a window size.
 bool GpuHudArea(float *pfLeft, float *pfWidth, float *pfPixelsW, float *pfPixelsH);
 // The render target's pixels per pixel of the window: the render scale, whatever
 // the HUD's. What the PC sizes in its own pixels (the blurs, the grain) is

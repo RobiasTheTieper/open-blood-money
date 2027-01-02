@@ -7,6 +7,9 @@
 #include "engine/debug/_sdl/debugstats.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/safeareasdl.h"
+#include "engine/system/_sdl/disc.h"
+#include "engine/system/_sdl/pcdata/pcdata.h"
+#include "engine/system/_sdl/touchcontrolssdl.h"
 #include "engine/system/_sdl/sysinterfacesdl.h"
 #include <zlib.h>
 #if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
@@ -161,7 +164,27 @@ float PortHudEdgeShift()
 float GpuDesktopUiScale()
 {
     const int32 percent = Settings().lUiScale;
-    return percent == UI_SCALE_AUTO ? 1.0f : static_cast<float>(SDL_min(percent, static_cast<int32>(UI_SCALE_MAX))) / 100.0f;
+    return percent <= UI_SCALE_AUTO ? 1.0f : static_cast<float>(SDL_min(percent, static_cast<int32>(UI_SCALE_MAX))) / 100.0f;
+}
+
+bool GpuOriginalUiScale()
+{
+    if (DISPLAY_FULLSCREEN_ONLY)
+        return false;
+    const int32 lUiScale = Settings().lUiScale;
+    // A browser on a phone keeps the larger menus to tap on.
+    return lUiScale == UI_SCALE_ORIGINAL ||
+        (lUiScale == UI_SCALE_AUTO && PcDataActive() && !DiscIsXbox360() && !TouchControlsActive());
+}
+
+// Window pixels to a pixel of the PC version, which draws one to one. A picture
+// taller than 1080 lines shows its interface as large as at 1080, as the PC
+// version run at 1080p and scaled up by the display does, and a Retina display
+// counts its points. At least the PC's lowest resolution, 640 x 480, is kept.
+static float PcPixelScale(SDL_Window *pWindow, float fPictureHeight)
+{
+    const float fDensity = pWindow ? SDL_GetWindowPixelDensity(pWindow) : 1.0f;
+    return SDL_min(SDL_max(SDL_max(fDensity, 1.0f), fPictureHeight / 1080.0f), fPictureHeight / HUD_MIN_SCALED_HEIGHT);
 }
 
 void GpuUpdateUiScale()
@@ -183,7 +206,7 @@ void GpuUpdateUiScale()
 static float HudPixelScale(SDL_Window *pWindow, float fPictureHeight)
 {
     if (!DISPLAY_FULLSCREEN_ONLY)
-        return fPictureHeight / 720.0f * GpuDesktopUiScale();
+        return GpuOriginalUiScale() ? PcPixelScale(pWindow, fPictureHeight) : fPictureHeight / 720.0f * GpuDesktopUiScale();
     // The player's UI scale replaces the automatic one, still keeping the
     // picture at least HUD_MIN_SCALED_HEIGHT HUD pixels high.
     const int32 lUiScale = Settings().lUiScale;

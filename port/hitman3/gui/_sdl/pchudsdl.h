@@ -13,7 +13,8 @@ class ZCAMERA;
 // camera's projection is scaled so that one unit is one window pixel
 // (PortPcHudCameraScale, applied in ZCameraViewEntrySDL::UpdateMatrices).
 
-// Desktop fits the HUD and menus to the picture.
+// Desktop fits the HUD and menus to the picture, rather than drawing them at the
+// PC's pixel size (GpuOriginalUiScale).
 bool PortAutoHudLayout();
 // True while the HUD uses the PC positioning code.
 bool PortPcHudSize();
@@ -44,6 +45,10 @@ bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfSca
 // weapon screens. The page is larger than the logical screen before it is scaled,
 // so nothing may be clipped to that screen.
 bool PortPcMenuPageScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY);
+// How much larger than the 512x448 logical screen the camera's window is before
+// it is scaled, about the centre: the PC version's own windows
+// (PortPcMenuOriginalLayout), and 1 for the others.
+void PortPcMenuPageGrow(const ZCAMERA *pCamera, float *pfGrowX, float *pfGrowY);
 // The dimmer a dialog puts over the layer under it (ZXMLGUISystem::AddOverlayFrame)
 // is the size of the window under it. For that layer's camera, stretch it over
 // the whole picture, wide windows and the menu scale included, and return true
@@ -54,6 +59,13 @@ bool PortMenuOverlayCover(const ZCAMERA *pCamera);
 // blacks out the level behind M13's end credits. Neither camera may be clipped
 // to the 512x448 screen while a credits window is open.
 bool PortMenuCreditsBackdrop(const ZCAMERA *pCamera);
+// The inventory's panel at the PC version's pixel size (GpuOriginalUiScale), kept at
+// the bottom of the picture: the scale about the screen's centre of the cameras that
+// draw it, and how far down it then moves, in logical pixels. The items above it
+// have their own camera, which looks lower the more lines the picture has; those
+// are left alone at the other scales (ZHM3InventoryMenu::UpdateItemView).
+bool PortPcInventoryCameraTransform(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY, float *pfOffsetY);
+void PortPcInventoryLines(float *pfLines);
 // The frame around the map and the map geometry use separate cameras.
 bool PortMapCameraTransform(const ZCAMERA *camera, float *scaleX, float *scaleY, float *offsetY);
 bool PortMapCameraScissor(const ZCAMERA *camera, int *left, int *right);

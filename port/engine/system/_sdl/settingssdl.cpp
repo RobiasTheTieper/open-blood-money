@@ -1209,6 +1209,10 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         return true;
     }
     if (SDL_strcasecmp(pszKey, "ui_scale") == 0) {
+        if (SDL_strcasecmp(pszValue, "original") == 0) {
+            pSettings->lUiScale = DISPLAY_FULLSCREEN_ONLY ? UI_SCALE_AUTO : UI_SCALE_ORIGINAL;
+            return true;
+        }
         const int lScale = SDL_strcasecmp(pszValue, "auto") == 0 ? static_cast<int>(UI_SCALE_AUTO) : SDL_atoi(pszValue);
         pSettings->lUiScale = lScale <= 0 ? static_cast<int>(UI_SCALE_AUTO)
                                           : SDL_clamp(lScale, static_cast<int>(UI_SCALE_MIN), static_cast<int>(UI_SCALE_MAX));
@@ -2272,6 +2276,8 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     ModJsonObjectSet(pDisplay, "hud_to_edges", ModJsonNewBool(S.bHudToEdges));
     if (S.lUiScale == UI_SCALE_AUTO)
         ModJsonObjectSet(pDisplay, "ui_scale", ModJsonNewString("auto"));
+    else if (S.lUiScale == UI_SCALE_ORIGINAL)
+        ModJsonObjectSet(pDisplay, "ui_scale", ModJsonNewString("original"));
     else
         ModJsonObjectSet(pDisplay, "ui_scale", ModJsonNewNumber(S.lUiScale));
     ModJsonObjectSet(pRoot, "display", pDisplay);

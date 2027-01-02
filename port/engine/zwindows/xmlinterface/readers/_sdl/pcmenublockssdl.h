@@ -27,5 +27,9 @@ bool PortPcMenuXenonWeaponSelect();
 // True when premiss.xml's screens took the PC version's 640x480 layout (the PC
 // installation's data).
 bool PortPcMenuPremissLayout();
+// True when the menus took the PC version's own windows, larger than the PS2's
+// 512 x 448 page: the PC installation's data with the menus at the PC's pixel
+// size (GpuOriginalUiScale). A UI scale changed in play keeps the windows read.
+bool PortPcMenuOriginalLayout();
 
 #endif

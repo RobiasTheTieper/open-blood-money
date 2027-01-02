@@ -1294,6 +1294,23 @@ static void TestOldUiScale() {
     CHECK(SettingsSave());
 }
 
+static void TestOriginalUiScale() {
+    Settings().lUiScale = UI_SCALE_ORIGINAL;
+    CHECK(SettingsSave());
+    Settings().lUiScale = UI_SCALE_AUTO;
+    CHECK(SettingsLoad());
+    CHECK(Settings().lUiScale == UI_SCALE_ORIGINAL);
+    // A percentage and Auto replace it in the file.
+    Settings().lUiScale = UI_SCALE_MIN;
+    CHECK(SettingsSave());
+    CHECK(SettingsLoad());
+    CHECK(Settings().lUiScale == UI_SCALE_MIN);
+    Settings().lUiScale = UI_SCALE_AUTO;
+    CHECK(SettingsSave());
+    CHECK(SettingsLoad());
+    CHECK(Settings().lUiScale == UI_SCALE_AUTO);
+}
+
 static void TestAllKeysRoundTripAndOneOffOverrides() {
     char szDir[USER_FILE_MAX_PATH];
     SubDir("config_roundtrip", szDir, sizeof(szDir));
@@ -1594,6 +1611,10 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(Settings().lUiScale == UI_SCALE_MAX);
     CHECK(SettingsSetByPath("display.ui_scale", "10", false));
     CHECK(Settings().lUiScale == UI_SCALE_MIN);
+    CHECK(SettingsSetByPath("display.ui_scale", "original", false));
+    CHECK(Settings().lUiScale == UI_SCALE_ORIGINAL);
+    CHECK(SettingsSetByPath("display.ui_scale", "-1", false));
+    CHECK(Settings().lUiScale == UI_SCALE_AUTO);
     CHECK(SettingsSetByPath("display.ui_scale", "auto", false));
     CHECK(Settings().lUiScale == UI_SCALE_AUTO);
     CHECK(Settings().lBrightness == 60);
@@ -2059,6 +2080,7 @@ int main(int argc, char **argv) {
     TestDamagedConfigAndSchemaVersion();
     TestAllKeysRoundTripAndOneOffOverrides();
     TestOldUiScale();
+    TestOriginalUiScale();
     TestLookInversions();
     TestTouchPresets();
     TestTouchOneOffOverrides();

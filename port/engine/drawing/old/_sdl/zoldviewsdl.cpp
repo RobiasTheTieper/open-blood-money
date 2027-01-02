@@ -234,9 +234,10 @@ void ZCameraViewEntrySDL::UpdateMatrices(ZOldViewBase *pViewBase, const ZCameraS
             pRow[0] = fHudScaleX * pRow[0] + fAddX * pRow[3];
             pRow[1] = fHudScaleY * pRow[1] + fAddY * pRow[3];
         }
-    } else if (PortPcMenuCameraScale(pCam, &fHudScaleX, &fHudScaleY) || PortMapCameraTransform(pCam, &fHudScaleX, &fHudScaleY, &fOffsetY)) {
+    } else if (PortPcInventoryCameraTransform(pCam, &fHudScaleX, &fHudScaleY, &fOffsetY) ||
+        PortPcMenuCameraScale(pCam, &fHudScaleX, &fHudScaleY) || PortMapCameraTransform(pCam, &fHudScaleX, &fHudScaleY, &fOffsetY)) {
         // PC-sized 2D menus: 1 menu unit = 1 square window pixel, centred about
-        // the screen centre (GS_SCREEN_CENTER, GS_SCREEN_CENTER).
+        // the screen centre (GS_SCREEN_CENTER, GS_SCREEN_CENTER), or at its bottom.
         const float fCx = GS_SCREEN_CENTER;
         const float fCy = GS_SCREEN_CENTER;
         const float fAddX = fCx * (1.0f - fHudScaleX) + 0.5f * fHudScaleX;
@@ -306,20 +307,28 @@ void ZCameraViewEntrySDL::CalcScissor(ZOldViewBase *pViewBase)
     m_lScissor[2] = static_cast<int32>(View[1] * lHeight + 0.5f) + pViewPort[1];
     m_lScissor[3] = static_cast<int32>((View[1] + View[3]) * lHeight + 0.5f) + pViewPort[1];
     float fMenuScaleX, fMenuScaleY;
+    float fMenuOffsetY = 0.0f;
     ZCAMERA *pCam = DrawEntry() ? DrawEntry()->m_pCamera : 0;
     // A layer under a dialog is dimmed across the whole picture, and the
     // credits' curtain and black background cover it.
     const bool bCovered = PortMenuOverlayCover(pCam) || PortMenuCreditsBackdrop(pCam);
-    if (!bScissorOverride && !bCovered && !PortPcMenuPageScale(pCam, &fMenuScaleX, &fMenuScaleY) &&
-        PortPcMenuCameraScale(pCam, &fMenuScaleX, &fMenuScaleY)) {
-        // Clip PC-scaled 2D menu cameras to the scaled 512x448 logical screen
-        // so off-screen scene template objects (e.g. "Hejsa") stay hidden.
+    if (!bScissorOverride && !bCovered &&
+        (PortPcInventoryCameraTransform(pCam, &fMenuScaleX, &fMenuScaleY, &fMenuOffsetY) ||
+            (!PortPcMenuPageScale(pCam, &fMenuScaleX, &fMenuScaleY) && PortPcMenuCameraScale(pCam, &fMenuScaleX, &fMenuScaleY)))) {
+        // Clip PC-scaled 2D menu cameras to the scaled 512x448 logical screen,
+        // or the PC's larger window, so off-screen scene template objects (e.g.
+        // "Hejsa") stay hidden.
+        float fGrowX, fGrowY;
+        PortPcMenuPageGrow(pCam, &fGrowX, &fGrowY);
+        fMenuScaleX *= fGrowX;
+        fMenuScaleY *= fGrowY;
         const float fCx = static_cast<float>(pViewPort[0] + pViewPort[2]) * 0.5f;
         const float fCy = static_cast<float>(pViewPort[1] + pViewPort[3]) * 0.5f;
+        const float fToY = fCy + fMenuOffsetY * static_cast<float>(pViewPort[3] - pViewPort[1]) / GPU_TARGET_HEIGHT;
         m_lScissor[0] = static_cast<int32>(fCx + (static_cast<float>(m_lScissor[0]) - fCx) * fMenuScaleX + 0.5f);
         m_lScissor[1] = static_cast<int32>(fCx + (static_cast<float>(m_lScissor[1]) - fCx) * fMenuScaleX + 0.5f);
-        m_lScissor[2] = static_cast<int32>(fCy + (static_cast<float>(m_lScissor[2]) - fCy) * fMenuScaleY + 0.5f);
-        m_lScissor[3] = static_cast<int32>(fCy + (static_cast<float>(m_lScissor[3]) - fCy) * fMenuScaleY + 0.5f);
+        m_lScissor[2] = static_cast<int32>(fToY + (static_cast<float>(m_lScissor[2]) - fCy) * fMenuScaleY + 0.5f);
+        m_lScissor[3] = static_cast<int32>(fToY + (static_cast<float>(m_lScissor[3]) - fCy) * fMenuScaleY + 0.5f);
     }
 }
 

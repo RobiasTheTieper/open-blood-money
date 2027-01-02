@@ -26,7 +26,15 @@ Resize the window or choose a fullscreen resolution to change the shape of the p
 
 ## UI scale
 
-**UI scale** in **Settings → Display** sets the size of the HUD, the menus and the credits. **Auto** keeps them the same proportion of the picture on desktop. The PC version's text stays sharp at every size. The desktop HUD and menus fit a 640 × 360 layout inside the picture, the size the Xbox 360 version shows them at. Narrower screens leave more vertical room and wider screens leave more horizontal room. Credits retain their 720-line layout. To make them smaller on desktop, choose 25 % to 100 % of the automatic size. The percentage keeps the same proportions at every resolution, and 100 % matches **Auto**. Up to v0.1.20 the percentage was of the PC game's pixel size. One above 100 % from such a version changes, the first time the game starts, to the percentage that shows the same size on your screen. Phones and tablets use the display density, or 50 % to 400 % of the PC game's pixel size with at least 480 lines of room. The configuration key is `display.ui_scale`, set to `"auto"` or a percentage.
+**UI scale** in **Settings → Display** sets the size of the HUD, the menus and the credits. The PC version's text stays sharp at every size. On desktop it has three kinds of size:
+
+- **Original** draws them as the PC game does, one pixel of a picture or letter to one pixel of the window. They get smaller as the resolution rises, up to 1080 lines; a larger screen shows them as large as 1080p does. With the PC game's files the menus also take the PC game's own places.
+- **25 % to 100 %** keep the same proportion of the picture at every resolution. 100 % fits a 640 × 360 layout inside the picture, the size the Xbox 360 version shows it at. Narrower screens leave more vertical room and wider screens leave more horizontal room. Credits retain their 720-line layout.
+- **Auto**, the default, is **Original** with the PC game's files and 100 % with an Xbox 360 or PS2 disc. The launcher shows **AUTO (PC)** for the first.
+
+If the HUD and menus are too small with the PC game's files, choose 100 %. A size changed during play resizes an open menu at once, but the menus take the other layout's places only when the next scene loads.
+
+Up to v0.1.20 the percentage was of the PC game's pixel size. One above 100 % from such a version changes, the first time the game starts, to the percentage that shows the same size on your screen. Phones and tablets use the display density, or 50 % to 400 % of the PC game's pixel size with at least 480 lines of room. The configuration key is `display.ui_scale`, set to `"auto"`, `"original"` or a percentage.
 
 ### Scopes and binoculars
 

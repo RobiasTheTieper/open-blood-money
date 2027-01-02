@@ -36,6 +36,7 @@
 #include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/system/_sdl/pcdata/pcpadglyphs.h"
 #include "hitman3/gui/_sdl/pclayoutsdl.h"
+#include "engine/drawing/old/_sdl/gpusdl.h"
 #include "hitman3/gui/_sdl/pchudsdl.h"
 
 #include <SDL3/SDL.h>
@@ -256,7 +257,8 @@ enum class ActionRow { Drop,
 
 static SDL_FPoint ActionRowOffset(const SActionPrompt &prompt, ActionRow row, float x, float y)
 {
-    if (!prompt.PortLabel())
+    // At the PC's pixel size the rows keep the PC's places.
+    if (!prompt.PortLabel() || GpuOriginalUiScale())
         return {};
     float width, height;
     PortPcHudResolution(&width, &height);
@@ -329,7 +331,7 @@ static bool PortDrawKeyLabel(ZActionMenuFade *pMenu, ZDrawBuffer *pDrawBuffer, Z
     if (bGlyph)
         lAlpha = static_cast<uint8>(lAlpha + lAlpha * (255 - lAlpha) / (2 * 255));
     // The standalone action buttons have more room than inline text.
-    const float size = bGlyph && !PortAutoHudLayout() ? 2.0f : 1.0f;
+    const float size = bGlyph && !PortAutoHudLayout() && !GpuOriginalUiScale() ? 2.0f : 1.0f;
     V2 scale = { size, size };
     pLabel->pKeyText->SetScale(scale, false);
     pLabel->pKeyText->SetAlpha(lAlpha);

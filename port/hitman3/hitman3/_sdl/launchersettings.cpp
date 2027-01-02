@@ -290,6 +290,48 @@ static void DrawRenderScaleRow()
         S.lRenderScale = s_RenderScales[lChoice];
 }
 
+// The row's positions: Original (desktop only), Auto, then UI_SCALE_MIN to
+// UI_SCALE_MAX a step apart.
+static void DrawUiScaleRow()
+{
+    enum {
+        POSITION_ORIGINAL,
+        POSITION_AUTO,
+        POSITION_MIN,
+        POSITION_MAX = POSITION_MIN + (UI_SCALE_MAX - UI_SCALE_MIN) / UI_SCALE_STEP
+    };
+    SSettingsSDL &S = Settings();
+    GpuUpdateUiScale();
+    char szValue[16];
+    int32 lPosition;
+    if (S.lUiScale == UI_SCALE_ORIGINAL) {
+        lPosition = POSITION_ORIGINAL;
+        SDL_strlcpy(szValue, "ORIGINAL", sizeof(szValue));
+    } else if (S.lUiScale == UI_SCALE_AUTO) {
+        const bool bPc = !DISPLAY_FULLSCREEN_ONLY && PcGameAvailable() && !Xbox360Source(S.szPcInstallPath) && !TouchControlsActive();
+        lPosition = POSITION_AUTO;
+        SDL_strlcpy(szValue, bPc ? "AUTO (PC)" : "AUTO", sizeof(szValue));
+    } else {
+        lPosition = POSITION_MIN + (S.lUiScale - UI_SCALE_MIN) / UI_SCALE_STEP;
+        // IntRow's format: the percent sign stays doubled.
+        SDL_snprintf(szValue, sizeof(szValue), "%d%%%%", S.lUiScale);
+    }
+    if (!IntRow("UI scale",
+            DISPLAY_FULLSCREEN_ONLY
+                ? "Auto follows the display density. 100% uses the PC game's pixel size."
+                : "The size of the HUD and menus. Original draws them as small as the PC game does, and as at 1080p on larger screens. A "
+                  "percentage fills the same share of the picture at every resolution; 100% is the Xbox 360's size. Auto is Original with "
+                  "the PC game's files and 100% otherwise.",
+            &lPosition, DISPLAY_FULLSCREEN_ONLY ? POSITION_AUTO : POSITION_ORIGINAL, POSITION_MAX, 1, szValue, 0, POSITION_AUTO))
+        return;
+    if (lPosition == POSITION_ORIGINAL)
+        S.lUiScale = UI_SCALE_ORIGINAL;
+    else if (lPosition == POSITION_AUTO)
+        S.lUiScale = UI_SCALE_AUTO;
+    else
+        S.lUiScale = UI_SCALE_MIN + (lPosition - POSITION_MIN) * UI_SCALE_STEP;
+}
+
 static void DrawDisplayTab()
 {
     SSettingsSDL &S = Settings();
@@ -340,16 +382,7 @@ static void DrawDisplayTab()
             "Wait for the display's refresh: no tearing, and at your display's rate each refresh shows one new frame. Off can "
             "drop or repeat frames now and then.",
             &S.bVSync);
-    GpuUpdateUiScale();
-    // 0 is Auto; the values from there are UI_SCALE_MIN to UI_SCALE_MAX.
-    const int32 lUiScaleWas = S.lUiScale;
-    if (IntRow("UI scale",
-            DISPLAY_FULLSCREEN_ONLY
-                ? "Auto follows the display density. 100% uses the PC game's pixel size."
-                : "The size of the HUD and menus. They fill the same share of the picture at every resolution. Auto is the full size.",
-            &S.lUiScale, UI_SCALE_AUTO, UI_SCALE_MAX, UI_SCALE_STEP, "%d%%", "AUTO", UI_SCALE_AUTO) &&
-        S.lUiScale > UI_SCALE_AUTO && S.lUiScale < UI_SCALE_MIN)
-        S.lUiScale = lUiScaleWas == UI_SCALE_AUTO ? static_cast<int32>(UI_SCALE_MIN) : static_cast<int32>(UI_SCALE_AUTO);
+    DrawUiScaleRow();
     IntRow("Brightness", "Adjust overall image brightness. The tick marks the default.", &S.lBrightness, BRIGHTNESS_MIN,
         BRIGHTNESS_MAX, 5, "%d%%", 0, BRIGHTNESS_DEFAULT);
     ChoiceRow("Launcher theme", "The launcher's colours. Automatic follows your system's light or dark mode.", &S.lLauncherTheme,
