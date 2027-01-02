@@ -116,6 +116,8 @@ Four PS2 callers of `InsertIconsInText` call this helper on the PC instead:
 
 On the PC, menu legends and navigator buttons therefore never show a prompt, with or without a
 pad. The localisation text "Buttons/Select2", which is `{ZW_SELECT} SELECT`, shows as " SELECT".
+The port shows the prompts, and a controller's Select in the main menu and the profile manager as on
+the Xbox 360 ([PC menu entries](../port/enhancements.md#pc-menu-entries)).
 
 Seven PC callers still expand tags:
 

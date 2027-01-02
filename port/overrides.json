@@ -174,7 +174,7 @@
         "port": "port/engine/zwindows/xmlinterface/readers/_sdl/guixmlreaderoverridesdl.cpp",
         "source_hash": "bd4edf6e8dc6e35f",
         "port_name": "PortGUIXMLReader2::PortStartElement",
-        "port_hash": "442c62b8c9f65edd"
+        "port_hash": "b7316fc48fcbc451"
       },
       "ZGUIXMLReader2::endElement": {
         "port": "port/engine/zwindows/xmlinterface/readers/_sdl/guixmlreaderoverridesdl.cpp",
@@ -399,7 +399,7 @@
       "ZOSD::InitElementPositions": {
         "port": "port/hitman3/gui/_sdl/hudlayoutoverridesdl.cpp",
         "source_hash": "0d7d4ca9f2d7124e",
-        "port_hash": "053c1dec3b339ecd"
+        "port_hash": "e585cc64caedd2b0"
       },
       "ZOSD::ActionGetItem": {
         "port": "port/hitman3/gui/_sdl/hudlayoutoverridesdl.cpp",
@@ -1149,7 +1149,12 @@
       "ZCHAROBJ::CreateGeometry": {
         "port": "port/engine/zwindows/_sdl/interfaceoverridesdl.cpp",
         "source_hash": "d5764e1dc5f7f7d1",
-        "port_hash": "9a30c814f27512ae"
+        "port_hash": "5da6313ac69c2a7d"
+      },
+      "ZCHAROBJ::GetCharPosition": {
+        "port": "port/engine/zwindows/_sdl/interfaceoverridesdl.cpp",
+        "source_hash": "70c0b9dc4bd11875",
+        "port_hash": "8b74c2139ba2f869"
       }
     },
     "src/hitman3/characters/zhitman3actions.cpp": {

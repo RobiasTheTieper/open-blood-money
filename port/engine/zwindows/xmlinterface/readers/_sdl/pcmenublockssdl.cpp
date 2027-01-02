@@ -14,6 +14,7 @@
 #include "engine/system/_sdl/sysinputsdl.h"
 #include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/system/_sdl/disc.h"
+#include "engine/system/_sdl/touchcontrolssdl.h"
 #include <SDL3/SDL.h>
 
 enum {
@@ -54,16 +55,15 @@ static const char *const s_apszPcDataBlockMarkers[] = {
 
 // PS2-only blocks skipped when playing PC data (version=pc): Extras (Urban Chaos
 // demo), Adjust Screen, Vibration / AutoAim / Controller Layout, Turn Speed,
-// ControlsMenu's PS2 Legend4, ProfileMenu's PS2 SaveLoadLegend, the inventory
-// bar's and the NEXT arrow's PS2 blocks, and the PS2 text-only / non-clickable
-// blocks replaced above in premiss/postmiss/saveandc.
+// ControlsMenu's PS2 Legend4, the inventory bar's and the NEXT arrow's PS2
+// blocks, and the PS2 text-only / non-clickable blocks replaced above in
+// premiss/postmiss/saveandc.
 static const char *const s_apszPcDataSkipPs2Markers[] = {
     "Window=\"ExtrasMenu\"",
     "Window=\"AdjustScreenMenu\"",
     "Option=\"Vibration\"",
     "Text=\"Options/TurnSpeed\"",
     "Template=\"Legend4\"",
-    "Template=\"SaveLoadLegend\"",
     "Type=\"TextBlock\" Text=\"Buttons/Back2\" Y=\"147\" X=\"15\"",
     "Type=\"StartMission\" Text=\"Buttons/Start\" Y=\"247\" X=\"335\"",
     "<Template Name=\"UDD_Options\">",
@@ -97,11 +97,102 @@ static const char *const s_apszButtonGraphics[] = {
 static const char s_szMainMenuAnchor[] = "Text=\"ExitProfile\"";
 static const char s_szExitGame[] = "\n\t\t<GuiElement Type=\"QuitGame\" Text=\"ExitGame\" Template=\"LeftPosX\" />";
 
-// The Xbox 360's main menu has its lines 44 of 720 apart, 27.4 of the 448 the
-// menus are laid out in here. The font is 17 to 18 high, so the window needs a
-// gap of 10 for that; the template's is 3.
+// The Xbox 360's main menu has its lines 44 of 720 apart, 22 of the units here
+// (PortPcMenuCameraScale). The font is 17 to 18 high, so the window needs a gap
+// of 5 for that; the template's is 3. Touch keeps the entries further apart.
 static const char s_szMainMenuWindow[] = "<Window Name=\"MainMenu\"";
-static const char s_szSpacedMainMenuWindow[] = "<Window Name=\"MainMenu\" LineSpace=\"10\"";
+static const char s_szSpacedMainMenuWindow[] = "<Window Name=\"MainMenu\" LineSpace=\"5\"";
+static const char s_szTouchMainMenuWindow[] = "<Window Name=\"MainMenu\" LineSpace=\"10\"";
+
+// The Xbox 360's places for the front end, in the PS2 windows. Its page is
+// 1280 x 720 and its fonts twice the size, so a menu unit here is two of its
+// pixels about the centre of the 512 x 448 page: x / 2 - 64 and y / 2 + 44.
+// The PS2's profile manager sits 32 higher, which put its title at the top edge
+// of a wide screen with the menus at the Xbox 360's size.
+struct SMenuEdit {
+    const char *pszFind; // up to the end of its tag
+    const char *pszReplace;
+};
+
+static const SMenuEdit s_aXenonMainMenuEdits[] = {
+    { "<Template Name=\"LeftPosX\" X=\"198\"", "<Template Name=\"LeftPosX\" X=\"191\" Alignment=\"Right\" />" },
+    { "<Template Name=\"RightPosX\" X=\"207\"", "<Template Name=\"RightPosX\" X=\"201\" />" },
+    { "<Template Name=\"BottomLeftPos\" Y=\"362\"", "<Template Name=\"BottomLeftPos\" Y=\"368\" Template=\"LeftPosX\" />" },
+    { "<Template Name=\"BottomRightPos\" Y=\"362\"", "<Template Name=\"BottomRightPos\" Y=\"368\" Template=\"RightPosX\" />" },
+    { "<Template Name=\"TopPos\" Type=\"TextBlock\" Text=\"\" Y=\"110\"", "<Template Name=\"TopPos\" Type=\"TextBlock\" Text=\"\" Y=\"92\" />" },
+    { "<Template Name=\"HeaderElement\" Type=\"Header\" Font=\"Header\" Template=\"LeftPosX\" Y=\"100\"",
+        "<Template Name=\"HeaderElement\" Type=\"Header\" Font=\"Header\" Template=\"LeftPosX\" Y=\"92\" />" },
+};
+
+// The profile manager's panel, in the front end and after a mission.
+static const SMenuEdit s_aXenonSaveLoadEdits[] = {
+    { "<Template Name=\"SaveLoadBackground\" Type=\"Frame\"",
+        "<Template Name=\"SaveLoadBackground\" Type=\"Frame\" Frame=\"SaveLoadBackground\" W=\"360\" H=\"240\" X=\"76\" Y=\"92\" />" },
+    { "<Template Name=\"SaveLoadLeftPos\" X=\"90\"", "<Template Name=\"SaveLoadLeftPos\" X=\"91\" />" },
+    { "<GuiElement Type=\"ProfileName\" Font=\"Menu\" X=\"430\" Y=\"50\"",
+        "<GuiElement Type=\"ProfileName\" Font=\"Menu\" X=\"431\" Y=\"84\" Alignment=\"Right\" />" },
+    { "<GuiElement Type=\"TextBlock\" Text=\"\" Y=\"80\"", "<GuiElement Type=\"TextBlock\" Text=\"\" Y=\"112\" />" },
+    { "<Template Name=\"SaveLoadTopLeftPos\" Template=\"SaveLoadLeftPos\" Y=\"110\"",
+        "<Template Name=\"SaveLoadTopLeftPos\" Template=\"SaveLoadLeftPos\" Y=\"134\" />" },
+    { "<Template Name=\"SaveLoadButtonTop\" Template=\"SaveLoadTopLeftPos\" Y=\"110\"",
+        "<Template Name=\"SaveLoadButtonTop\" Template=\"SaveLoadTopLeftPos\" Y=\"134\" ColorSet=\"Profile\" />" },
+    { "<Template Name=\"SaveLoadHeader\" Type=\"Header\" X=\"80\" Y=\"50\"",
+        "<Template Name=\"SaveLoadHeader\" Type=\"Header\" X=\"79\" Y=\"84\" Font=\"Header\" />" },
+    { "<Template Name=\"SaveLoadSubHeader\" X=\"98\" Y=\"77\"", "<Template Name=\"SaveLoadSubHeader\" X=\"99\" Y=\"109\" />" },
+    // The dialogs over it, between the panel's title bar and its lower edge,
+    // where the PS2's 250 would stand out at both.
+    { "<Template Name=\"SaveLoadDialog\" X=\"0\" Y=\"0\" W=\"350\" H=\"250\"",
+        "<Template Name=\"SaveLoadDialog\" X=\"0\" Y=\"0\" W=\"350\" H=\"208\" AlignV=\"Center\" AlignH=\"Center\" AlignMode=\"Border\" LineSpace=\"3\" Dialog=\"True\" Background=\"SaveLoadDialog\" Frame=\"True\"/>" },
+    { "<GuiElement Type=\"TextBlock\" Text=\"Buttons/Select2\" Font=\"Menu\" Y=\"243\" X=\"10\"",
+        "<GuiElement Type=\"TextBlock\" Text=\"Buttons/Select2\" Font=\"Menu\" Y=\"201\" X=\"10\" />" },
+};
+
+// The rows closer together in it, 36 of the Xbox 360's 720 apart; the PC's are 40.
+static const SMenuEdit s_aXenonSaveLoadRows[] = {
+    { "<Template Name=\"SaveLoadWindow\" Background=\"HitmanBackgroundFaded\"",
+        "<Template Name=\"SaveLoadWindow\" Background=\"HitmanBackgroundFaded\" X=\"0\" Y=\"0\" W=\"512\" H=\"448\" AlignV=\"Center\" AlignH=\"Center\" AlignMode=\"Border\" LineSpace=\"1\" />" },
+};
+
+// The Xbox 360's pause menu and its windows: 720 x 480 of its pixels, where the
+// PS2's are 400 x 300 of these units. Only with its disc.
+static const SMenuEdit s_aXenonIngameEdits[] = {
+    { "<Template Name=\"LeftPosX\" X=\"15\"", "<Template Name=\"LeftPosX\" X=\"12\" />" },
+    { "<Template Name=\"RightPosX\" X=\"385\"", "<Template Name=\"RightPosX\" X=\"350\" />" },
+    { "<Template Name=\"BottomLeftPos\" Y=\"293\"", "<Template Name=\"BottomLeftPos\" Y=\"232\" Template=\"LeftPosX\" />" },
+    { "<Template Name=\"BottomRightPos\" Y=\"293\"", "<Template Name=\"BottomRightPos\" Y=\"232\" Template=\"RightPosX\" Alignment=\"Right\" />" },
+    { "<Template Name=\"Window\" Background=\"IngameBackground\"",
+        "<Template Name=\"Window\" Background=\"IngameBackground\" Frame=\"True\" X=\"0\" Y=\"0\" W=\"360\" H=\"240\" AlignV=\"Center\" AlignH=\"Center\" AlignMode=\"Border\" LineSpace=\"2\" />" },
+    { "<Template Name=\"HeaderElement\" Type=\"Header\" Font=\"Header\" X=\"25\" Y=\"18\"",
+        "<Template Name=\"HeaderElement\" Type=\"Header\" Font=\"Header\" X=\"22\" Y=\"19\" ColorSet=\"IngameColorSet\" />" },
+    { "<Template Name=\"MoveCursor\" Type=\"TextBlock\" Text=\"\" Y=\"23\"", "<Template Name=\"MoveCursor\" Type=\"TextBlock\" Text=\"\" Y=\"25\" />" },
+    { "<Template Name=\"SaveLoadDialog\" X=\"0\" Y=\"0\" W=\"350\" H=\"250\"",
+        "<Template Name=\"SaveLoadDialog\" X=\"0\" Y=\"0\" W=\"350\" H=\"190\" AlignV=\"Center\" AlignH=\"Center\" AlignMode=\"Border\" LineSpace=\"3\" Dialog=\"True\" Background=\"SaveLoadDialog\" Frame=\"True\"/>" },
+    { "<GuiElement Type=\"TextBlock\" Text=\"Buttons/Select2\" Font=\"Menu\" Y=\"243\" X=\"10\"",
+        "<GuiElement Type=\"TextBlock\" Text=\"Buttons/Select2\" Font=\"Menu\" Y=\"183\" X=\"10\" />" },
+};
+
+// The keyboard configuration in them, a PC window of 13 rows, keeps the PS2's
+// size and places.
+static const char s_szKeyWindow[] = "<Window Name=\"ButtonConfiguration\" Template=\"Window\">";
+static const char s_szKeyWindowTall[] = "<Window Name=\"ButtonConfiguration\" Template=\"Window\" W=\"400\" H=\"300\">";
+static const char s_szKeyWindowLegend[] = "<GuiElement Template=\"ButtonConfigurationLegend\" />";
+static const char s_szKeyWindowTallLegend[] =
+    "<Navigation Navigation=\"Horizontal\">"
+    "<GuiElement Type=\"CloseWindow\" Text=\"Buttons/Back\" Font=\"Menu\" X=\"15\" Y=\"293\" />"
+    "<GuiElement Type=\"Cancel\" Text=\"Buttons/DiscardChanges\" Font=\"Menu\" X=\"385\" Y=\"293\" Alignment=\"Right\" />"
+    "<GuiElement Type=\"DefaultButton\" Text=\"Buttons/Default\" Font=\"Menu\" />"
+    "</Navigation>";
+
+// The profile manager's legends: the Xbox 360's Select alone (shown with a
+// controller, ZPadLegend), and Select with Back.
+static const char s_szXenonFrontendSaveLoadLegends[] =
+    "<Template Name=\"SaveLoadLegend\">"
+    "<GuiElement Type=\"PadLegend\" Text=\"Buttons/Select2\" Font=\"Menu\" Y=\"378\" X=\"91\" />"
+    "</Template>"
+    "<Template Name=\"SaveLoadLegend2\">"
+    "<GuiElement Type=\"TextBlock\" Text=\"Buttons/Select2\" Font=\"Menu\" Y=\"378\" X=\"91\" />"
+    "<GuiElement Type=\"TextBlock\" Text=\"Buttons/Back\" Font=\"Menu\" Y=\"378\" Alignment=\"Right\" X=\"421\" />"
+    "</Template>";
 
 // In frontend.xml the PC's CheckBoxOffset (X="23" Y="-16") is sized for the
 // 1024x768 template (ToggleOption OptionOffset="25"). In the 512x448 template
@@ -112,6 +203,8 @@ static const char s_szPortCheckBoxOffset[] = "<Template Name=\"CheckBoxOffset\" 
 
 // PC clickable Legend..Legend6 templates spliced into the <Platform PS2="True">
 // block (after BottomLeftPos/BottomRightPos are defined for 512x448 / 400x300).
+// The PC's Legend3 (the main menu's and the failed mission's) is empty; the
+// Xbox 360's Select stands there while the prompts are a controller's.
 static const char s_szPcFrontendLegends[] =
     "<Template Name=\"Legend\">"
     "<GuiElement Type=\"CloseWindow\" Text=\"Buttons/Back\" Font=\"Menu\" Template=\"BottomLeftPos\" />"
@@ -119,7 +212,9 @@ static const char s_szPcFrontendLegends[] =
     "<Template Name=\"Legend2\">"
     "<GuiElement Template=\"Legend\" />"
     "</Template>"
-    "<Template Name=\"Legend3\" />"
+    "<Template Name=\"Legend3\">"
+    "<GuiElement Type=\"PadLegend\" Text=\"Buttons/Select2\" Font=\"Menu\" Template=\"BottomLeftPos\" />"
+    "</Template>"
     "<Template Name=\"Legend4\">"
     "<Navigation Navigation=\"Horizontal\">"
     "<GuiElement Type=\"CloseWindowOptions\" SaveOptions=\"True\" Text=\"Buttons/Accept\" Font=\"Menu\" Template=\"BottomLeftPos\" />"
@@ -146,7 +241,9 @@ static const char s_szPcIngameLegends[] =
     "<Template Name=\"Legend2\">"
     "<GuiElement Template=\"Legend\" />"
     "</Template>"
-    "<Template Name=\"Legend3\" />"
+    "<Template Name=\"Legend3\">"
+    "<GuiElement Type=\"PadLegend\" Text=\"Buttons/Select2\" Font=\"Menu\" Template=\"BottomLeftPos\" />"
+    "</Template>"
     "<Template Name=\"Legend4\">"
     "<Navigation Navigation=\"Horizontal\">"
     "<GuiElement Type=\"CloseWindowOptions\" SaveOptions=\"True\" Text=\"Buttons/Accept\" Font=\"Menu\" Template=\"BottomLeftPos\" ColorSet=\"IngameColorSet\" />"
@@ -232,11 +329,15 @@ static const char s_szXenonPremissWeaponSelect[] =
 static const char s_szPcWeaponSelector[] = "X=\"41\" Y=\"90\" ColorSet=\"Green\" ButtonGraphic=\"WeaponIcon\"";
 static const char s_szPortWeaponSelector[] = "X=\"41\" Y=\"90\" ActivateDetails=\"Circle\" ColorSet=\"Green\" ButtonGraphic=\"WeaponIcon\"";
 
-struct SXenonPremissEdit {
-    const char *pszFind;
-    const char *pszReplace;
+// The training hints' panel, centred as the Xbox 360 has it (XENON Y="120" of
+// 720, its text at X="30" with Width="800").
+static const char s_szXenonTrainingWindow[] =
+    "<Window Name=\"TrainingBriefing\" Background=\"StandardDialog\" Frame=\"True\" X=\"0\" Y=\"104\" W=\"460\" H=\"240\" LineSpace=\"3\" AlignV=\"Top\" AlignH=\"Center\" AlignMode=\"Border\" >";
+static const SMenuEdit s_aXenonTrainingEdits[] = {
+    { "<GuiElement Type=\"TrainingInfo\"", "<GuiElement Type=\"TrainingInfo\" X=\"15\" Y=\"39\" Width=\"400\" Alignment=\"Left\" Font=\"Text\" Link=\"False\" />" },
 };
-static const SXenonPremissEdit s_aXenonPremissEdits[] = {
+
+static const SMenuEdit s_aXenonPremissEdits[] = {
     // The Kruger Schmidt header (XENON X="81" Y="26").
     { "<Template Name=\"GraphicTierPos\"", "<Template Name=\"GraphicTierPos\" Template=\"GraphicTier\" X=\"-42\" Y=\"16\" />" },
     { "<Template Name=\"HeaderLeftPos\"", "<Template Name=\"HeaderLeftPos\" X=\"32\" Y=\"85\" Template=\"HeaderGeneral\" />" },
@@ -296,9 +397,11 @@ static const char s_szPcPostmissBreakdownFooter[] =
 // PC clickable legends for saveandc.xml (512x448 PS2 coordinates).
 static const char s_szPcSaveAndCLegends[] =
     "<Template Name=\"SaveLoadDialogLegend\" />"
-    "<Template Name=\"SaveLoadLegend\" />"
+    "<Template Name=\"SaveLoadLegend\">"
+    "<GuiElement Type=\"PadLegend\" Text=\"Buttons/Select2\" Font=\"Menu\" Y=\"378\" X=\"91\" />"
+    "</Template>"
     "<Template Name=\"SaveLoadLegend2\">"
-    "<GuiElement Type=\"CloseWindow\" Text=\"Buttons/Back\" Font=\"Menu\" Y=\"323\" X=\"90\" />"
+    "<GuiElement Type=\"CloseWindow\" Text=\"Buttons/Back\" Font=\"Menu\" Y=\"378\" X=\"91\" />"
     "</Template>";
 
 // PC-style EnterProfileNameMenu using ZEnterProfileName (ZGUIEdit inline text
@@ -308,7 +411,7 @@ static const char s_szPcSaveAndCLegends[] =
 // controller/touch input. Back and Create Profile sit in the frame's bottom bar
 // as on the PC: its block puts them at (240, 623) and (782, 623) right-aligned,
 // 8 in from the left and 10 in from the right of its frame (232 to 792, bottom
-// 630); the PS2 frame (SaveLoadBackground) is 76 to 436 with its bottom at 303.
+// 630); the frame here (s_aXenonSaveLoadEdits) is 76 to 436 with its bottom at 332.
 static const char s_szPcEnterProfileNameMenu[] =
     "<Window Name=\"EnterProfileNameMenu\" Background=\"HitmanBackgroundFaded\" Template=\"SaveLoadWindow\" Navigation=\"Vertical\">"
     "<GuiElement Template=\"SaveLoadBackground\" />"
@@ -317,24 +420,34 @@ static const char s_szPcEnterProfileNameMenu[] =
     "<GuiElement Template=\"SaveLoadTop\" />"
     "<GuiElement Type=\"EnterProfileName\" InfoText=\"SaveLoad/EnterProfileName\" Cursor=\"OnlineKeyboardCursor00\" ColorSet=\"Profile\" Template=\"SaveLoadButtonTop\" CreateProfileMenu=\"CreateNewProfileCheckMenu\" EmptyProfileNameMenu=\"EmptyProfileNameMenu\" UseCharList=\"True\" TextLimit=\"20\" Name=\"EnterProfileName\" />"
     "<Navigation Navigation=\"Horizontal\">"
-    "<GuiElement X=\"84\" Y=\"296\" Type=\"CloseWindow\" Text=\"Buttons/Back\" ColorSet=\"Profile\" />"
-    "<GuiElement X=\"426\" Y=\"296\" Type=\"CreateProfile\" Text=\"CreateProfile\" Window=\"CreateNewProfileCheckMenu\" EmptyProfileNameMenu=\"EmptyProfileNameMenu\" Alignment=\"Right\" ColorSet=\"Profile\" />"
+    "<GuiElement X=\"84\" Y=\"325\" Type=\"CloseWindow\" Text=\"Buttons/Back\" ColorSet=\"Profile\" />"
+    "<GuiElement X=\"426\" Y=\"325\" Type=\"CreateProfile\" Text=\"CreateProfile\" Window=\"CreateNewProfileCheckMenu\" EmptyProfileNameMenu=\"EmptyProfileNameMenu\" Alignment=\"Right\" ColorSet=\"Profile\" />"
     "</Navigation>"
     "</Window>"
     "<Window Name=\"EnterProfileNamePadMenu\" Background=\"HitmanBackgroundFaded\" Template=\"Window\">"
     "<GuiElement Template=\"Top\" />"
     "<GuiElement X=\"96\" Template=\"SaveLoadHeader\" Text=\"Headers/EnterProfileName\" />"
-    "<GuiElement Type=\"EnterProfileNameConsole\" EmptyProfileNameMenu=\"EmptyProfileNameMenu\" NextMenu=\"CreateNewProfileCheckMenu\" X=\"76\" Y=\"40\" />"
+    "<GuiElement Type=\"EnterProfileNameConsole\" EmptyProfileNameMenu=\"EmptyProfileNameMenu\" NextMenu=\"CreateNewProfileCheckMenu\" X=\"76\" Y=\"74\" />"
     "<GuiElement Template=\"SaveLoadLegend2\" />"
     "</Window>";
 
 // The difficulty select's list with the PC block's spacing, in the PS2 window:
 // the PC puts the list 75 below the header (HeaderElement Y 151, BrowserY 226)
 // with 11 between rows (its Window template's LineSpace), where the PS2 has 30
-// (Y 100, BrowserY 130) and 3. The PC fonts are as many units high as the
-// PC's pixels, so the PC's numbers carry over.
-static const char s_szPcDifficultySelectWindow[] =
-    "<Template Name=\"DifficultySelectWindow\" Template=\"Window\" BrowserY=\"175\" LineSpace=\"11\" />";
+// (Y 100, BrowserY 130) and 3. The PC fonts are as many units high as the PC's
+// pixels, so the PC's numbers carry over, from the header's 92 here
+// (s_aXenonMainMenuEdits). The text beside the list moves with it.
+static const SMenuEdit s_aPcDifficultyEdits[] = {
+    { "<Template Name=\"DifficultySelectWindow\"", "<Template Name=\"DifficultySelectWindow\" Template=\"Window\" BrowserY=\"167\" LineSpace=\"11\" />" },
+    { "<Template Name=\"DifficultyInfo\"", "<Template Name=\"DifficultyInfo\" X=\"205\" Y=\"192\" Type=\"TextBlock\" Width=\"285\" LineSpace=\"-7\" />" },
+};
+
+// The same with the Xbox 360 disc, from its own block (BrowserY 141, text at
+// 580, 280).
+static const SMenuEdit s_aXenonDifficultyEdits[] = {
+    { "<Template Name=\"DifficultySelectWindow\"", "<Template Name=\"DifficultySelectWindow\" Template=\"Window\" BrowserY=\"114\" LineSpace=\"5\" />" },
+    { "<Template Name=\"DifficultyInfo\"", "<Template Name=\"DifficultyInfo\" X=\"226\" Y=\"184\" Type=\"TextBlock\" Width=\"285\" LineSpace=\"-7\" />" },
+};
 
 // When skipping intros, LegalScreenMenu advances immediately to ProfileMenu
 // (skipping the copyright delay and PressStartMenu's Continue screen).
@@ -585,9 +698,9 @@ static char *AddQuitToLauncher(char *pBuffer, int32 *piSize, const char *pOrigin
 {
     static const char szFrontendDialog[] = R"xml(<Window Name="QuitGameMenu" Template="SaveLoadDialog">
         <GuiElement Type="TextBlock" Text="Options/PC/AreYouSureExit" X="16" Y="50" Width="318" />
-        <GuiElement Type="QuitGame" Text="Yes" X="16" Y="112" TakeFocus="False" />
-        <GuiElement Type="CloseWindow" Text="No" X="16" Y="138" />
-        <GuiElement Type="QuitToLauncher" Text="%QUIT TO LAUNCHER" X="16" Y="164" TakeFocus="False" />
+        <GuiElement Type="QuitGame" Text="Yes" X="16" Y="98" TakeFocus="False" />
+        <GuiElement Type="CloseWindow" Text="No" X="16" Y="122" />
+        <GuiElement Type="QuitToLauncher" Text="%QUIT TO LAUNCHER" X="16" Y="146" TakeFocus="False" />
     </Window>)xml";
     // The pause and mission-failed menus' Quit Game dialogs: their horizontal
     // Yes / No row becomes one choice per line. Quit to main menu is the
@@ -680,6 +793,13 @@ static char *ReplaceInPs2Platform(char *pBuffer, int32 *piSize, const char *pszF
     return pBuffer;
 }
 
+static char *ApplyMenuEdits(char *pBuffer, int32 *piSize, const SMenuEdit *pEdits, size_t lCount, const char *pOriginal)
+{
+    for (size_t i = 0; i != lCount; i++)
+        pBuffer = ReplaceInPs2Platform(pBuffer, piSize, pEdits[i].pszFind, pEdits[i].pszFind, "/>", pEdits[i].pszReplace, pBuffer != pOriginal);
+    return pBuffer;
+}
+
 // Replaces PlayStation 2 Memory Card locale keys in save/load dialogs with the
 // PC SaveLoad equivalents (keeping all 512x448 dialog templates intact).
 static char *ReplaceMemoryCardStrings(char *pBuffer, int32 *piSize, bool bOwned, bool bInGame)
@@ -747,13 +867,22 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
             "<Window Name=\"EnterProfileNameMenu\"", "</Window>", s_szPcEnterProfileNameMenu, pCur != pBuffer);
         pEnd = pCur + *piSize;
         if (const char *pWindow = FindText(pCur, pEnd, s_szMainMenuWindow)) {
-            pCur = ReplaceSpan(pCur, piSize, pWindow, pWindow + sizeof(s_szMainMenuWindow) - 1, s_szSpacedMainMenuWindow, pCur != pBuffer);
+            // Only the PC and Xbox 360 fonts' menus are drawn at the size the
+            // smaller gap is for.
+            const bool bSpaced = TouchControlsActive() || !(PcDataActive() && Settings().lVersion == GAME_VERSION_PC);
+            pCur = ReplaceSpan(pCur, piSize, pWindow, pWindow + sizeof(s_szMainMenuWindow) - 1,
+                bSpaced ? s_szTouchMainMenuWindow : s_szSpacedMainMenuWindow, pCur != pBuffer);
             pEnd = pCur + *piSize;
         }
     }
     if (FindText(pCur, pEnd, "Name=\"TrainingBriefing\"") != 0) {
         pCur = ReplaceInPs2Platform(pCur, piSize, "<Template Name=\"TrainingLegend\">",
             "<Template Name=\"TrainingLegend\">", "</Template>", s_szPcTrainingLegend, pCur != pBuffer);
+        if (PcDataActive() && DiscIsXbox360() && Settings().lVersion == GAME_VERSION_PC) {
+            pCur = ReplaceInPs2Platform(pCur, piSize, "<Window Name=\"TrainingBriefing\"", "<Window Name=\"TrainingBriefing\"", ">",
+                s_szXenonTrainingWindow, pCur != pBuffer);
+            pCur = ApplyMenuEdits(pCur, piSize, s_aXenonTrainingEdits, SDL_arraysize(s_aXenonTrainingEdits), pBuffer);
+        }
         pEnd = pCur + *piSize;
     }
     if (bFrontEnd && Settings().bSkipIntros) {
@@ -768,9 +897,24 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
     }
     if (!(PcDataActive() && Settings().lVersion == GAME_VERSION_PC))
         return pCur;
+    // Touch keeps the larger windows and the rows further apart.
+    const bool bXenonRows = DiscIsXbox360() && !TouchControlsActive();
+    if (bInGame && bXenonRows) {
+        pCur = ApplyMenuEdits(pCur, piSize, s_aXenonIngameEdits, SDL_arraysize(s_aXenonIngameEdits), pBuffer);
+        if (const char *pLegend = FindText(pCur, pCur + *piSize, s_szKeyWindowLegend))
+            pCur = ReplaceSpan(pCur, piSize, pLegend, pLegend + sizeof(s_szKeyWindowLegend) - 1, s_szKeyWindowTallLegend, pCur != pBuffer);
+        if (const char *pWindow = FindText(pCur, pCur + *piSize, s_szKeyWindow))
+            pCur = ReplaceSpan(pCur, piSize, pWindow, pWindow + sizeof(s_szKeyWindow) - 1, s_szKeyWindowTall, pCur != pBuffer);
+    }
     if (bFrontEnd) {
-        pCur = ReplaceInPs2Platform(pCur, piSize, "<Template Name=\"DifficultySelectWindow\"",
-            "<Template Name=\"DifficultySelectWindow\"", "/>", s_szPcDifficultySelectWindow, pCur != pBuffer);
+        pCur = bXenonRows ? ApplyMenuEdits(pCur, piSize, s_aXenonDifficultyEdits, SDL_arraysize(s_aXenonDifficultyEdits), pBuffer)
+                          : ApplyMenuEdits(pCur, piSize, s_aPcDifficultyEdits, SDL_arraysize(s_aPcDifficultyEdits), pBuffer);
+        pCur = ApplyMenuEdits(pCur, piSize, s_aXenonMainMenuEdits, SDL_arraysize(s_aXenonMainMenuEdits), pBuffer);
+        pCur = ApplyMenuEdits(pCur, piSize, s_aXenonSaveLoadEdits, SDL_arraysize(s_aXenonSaveLoadEdits), pBuffer);
+        if (bXenonRows)
+            pCur = ApplyMenuEdits(pCur, piSize, s_aXenonSaveLoadRows, SDL_arraysize(s_aXenonSaveLoadRows), pBuffer);
+        pCur = ReplaceInPs2Platform(pCur, piSize, "<Template Name=\"SaveLoadLegend\">", "<Template Name=\"SaveLoadLegend2\">",
+            "</Template>", s_szXenonFrontendSaveLoadLegends, pCur != pBuffer);
         pEnd = pCur + *piSize;
     }
     if (bFrontEnd || bInGame) {
@@ -817,8 +961,7 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
             pCur = pXenon;
             // The other screens' titles, funds, first custom weapon and
             // legends, in the bars of the Xbox 360 art (its XENON positions).
-            for (const SXenonPremissEdit &Edit : s_aXenonPremissEdits)
-                pCur = ReplaceInPs2Platform(pCur, piSize, Edit.pszFind, Edit.pszFind, "/>", Edit.pszReplace, pCur != pBuffer);
+            pCur = ApplyMenuEdits(pCur, piSize, s_aXenonPremissEdits, SDL_arraysize(s_aXenonPremissEdits), pBuffer);
         }
         pCur = ReplaceInPs2Platform(pCur, piSize, "<GuiElement Text=\"Buttons/Back\" Type=\"TextBlock\"",
             "Type=\"CheckForNonConcealableWeapons\"", "/>", s_szPcPremissWsLegend, pCur != pBuffer);
@@ -835,6 +978,9 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
             "Type=\"LevelCompletedBeforeLoadNextScene\"", "/>", s_szPcPostmissBreakdownFooter, pCur != pBuffer);
     }
     if (FindText(pCur, pEnd, "Name=\"SaveLoadDialogLegend\"") != 0) {
+        pCur = ApplyMenuEdits(pCur, piSize, s_aXenonSaveLoadEdits, SDL_arraysize(s_aXenonSaveLoadEdits), pBuffer);
+        if (bXenonRows)
+            pCur = ApplyMenuEdits(pCur, piSize, s_aXenonSaveLoadRows, SDL_arraysize(s_aXenonSaveLoadRows), pBuffer);
         return ReplaceInPs2Platform(pCur, piSize, "<Template Name=\"SaveLoadDialogLegend\">",
             "<Template Name=\"SaveLoadLegend2\">", "</Template>", s_szPcSaveAndCLegends, pCur != pBuffer);
     }

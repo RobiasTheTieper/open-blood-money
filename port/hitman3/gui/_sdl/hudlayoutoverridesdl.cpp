@@ -15,6 +15,7 @@
 #include "engine/zwindows/zwinpic.h"
 #include "engine/zwindows/zlineobj.h"
 #include "engine/drawing/old/zdrawbuffer.h"
+#include "engine/system/_sdl/disc.h"
 #include "engine/system/sysinterface.h"
 #include "engine/globals/globals.h"
 #include "engine/zstdlib/zmath.h"
@@ -32,6 +33,10 @@ float PortOsdBarWidth()
     return PortPcHealthFrame() ? 8.0f : 6.0f;
 }
 
+// The Xbox 360's console border (m_fConsoleBorderSafe), in its 720 lines: its
+// help text in M00 starts 57 from the top.
+static const float XBOX_CONSOLE_BORDER = 48.0f;
+
 // Port copy of 0x003a3188: ZOSD::InitElementPositions (1160 bytes) (src/hitman3/gui/osd.cpp)
 //
 // PC 0x00660c00 (inlined into ZOSD::LoadInit2, 0x661a00). The PC moves the health
@@ -46,6 +51,11 @@ float PortOsdBarWidth()
 // the PC's HUD size, as the PC chose that width for screens 800 pixels and wider
 // (docs/development/pc-differences/gui-and-input.md).
 //
+// The Xbox 360 keeps the console's place for the objective and help text, 21
+// right of the centre's 17 left in M00, where it has no compass, and its console
+// border is 48 of its 720 lines. Its canvas is twice the HUD area's 640 x 360, so
+// the port halves those numbers with its disc.
+//
 // With the PC's HUD size W and H are the HUD area in window pixels, as on the PC
 // (DAT_0081f820 +0x84 and +0x88 there), instead of the game's 512 x 448
 // (pchudsdl.h).
@@ -57,7 +67,11 @@ void ZOSD::InitElementPositions()
     const float fBorder = bPcLayout ? 0.0f : m_fConsoleBorderSafe;
     float fYWideScreenExtra = 0.0f;
     int32 fLineSpace = -5;
-    m_bIsM00AndConsole = !bPcLayout && GetHM3GameData()->GetLevelLinking()->GetCurrentLevelNum() == LEVEL_M00;
+    // Port: the Xbox 360's place for the help text, halved for the HUD area.
+    const bool bXboxText = bPcLayout && DiscIsXbox360() && PortPcHudSize();
+    const float fTextScale = bXboxText ? 0.5f : 1.0f;
+    const float fTextBorder = bXboxText ? XBOX_CONSOLE_BORDER : fBorder;
+    m_bIsM00AndConsole = (!bPcLayout || bXboxText) && GetHM3GameData()->GetLevelLinking()->GetCurrentLevelNum() == LEVEL_M00;
     m_pSubtitles->SetAlignment(ALIGNFLAG_TOP | ALIGNFLAG_LEFT);
     m_pSubtitlesOutline->SetAlignment(ALIGNFLAG_TOP | ALIGNFLAG_LEFT);
     // Port: the PC's subtitles with its HUD size.
@@ -83,9 +97,9 @@ void ZOSD::InitElementPositions()
     m_SpriteElementDisguise.fScale[0] = m_OSDViewData.m_fPixelSizeX * PortOsdBarWidth();
     m_SpriteElementDisguise.fScale[1] = m_OSDViewData.m_fPixelSizeY * 38.0f;
     if (m_bIsM00AndConsole) {
-        zmath::vset(m_pInfoPos, fResX * 0.5f - 17.0f + 38.0f, fBorder + 9.0f, fYWideScreenExtra);
+        zmath::vset(m_pInfoPos, fResX * 0.5f + (-17.0f + 38.0f) * fTextScale, (fTextBorder + 9.0f) * fTextScale, fYWideScreenExtra);
     } else {
-        zmath::vset(m_pInfoPos, fResX * 0.5f - 17.0f, fBorder + 25.0f, fYWideScreenExtra);
+        zmath::vset(m_pInfoPos, fResX * 0.5f - 17.0f * fTextScale, (fTextBorder + 25.0f) * fTextScale, fYWideScreenExtra);
     }
     // Port: the PC's weapon display is 164 from the right margin instead of 124,
     // and its symbol 104 into it instead of 64.

@@ -4,6 +4,7 @@
 #include "engine/zwindows/xmlinterface/readers/guixmlreader2.h"
 #include "engine/zwindows/xmlinterface/system/menuelements.h"
 #include "engine/zwindows/xmlinterface/system/resourcemanager.h"
+#include "engine/zwindows/xmlinterface/elements/textblock.h"
 #include "engine/zwindows/xmlinterface/elements/toggle.h"
 #include "engine/zwindows/xmlinterface/elements/navigators.h"
 #include "engine/zwindows/xmlinterface/elements/buttongraphic.h"
@@ -18,6 +19,7 @@
 #include "engine/zwindows/xmlinterface/elements/xmlattributes.h"
 #include "openblood/crt.h"
 #include "engine/system/_sdl/inputportsdl.h"
+#include "engine/system/_sdl/touchcontrolssdl.h"
 #include "engine/zwindows/xmlinterface/readers/_sdl/pcmenublockssdl.h"
 #include "engine/system/_sdl/portoverride.h"
 #include "hitman3/hitman3/_sdl/launchersdl.h"
@@ -42,6 +44,53 @@ public:
         if (eEvent == m_iActivateButton)
             LauncherRequestReturn();
     }
+};
+
+// A controller's button prompt with nothing to click: the Xbox 360's "A Select"
+// under the main menu and the profile manager. The PC version has none there, so
+// it goes while the prompts are the keyboard's or the touch controls are in use,
+// and comes back when the controller is used again.
+class ZPadLegend : public ZTextBlock {
+public:
+    ZPadLegend() : m_bShown(true) {}
+
+    void Register(ZMenuElements *pMenuElements)
+    {
+        const int32 iIndex = pMenuElements->AddGUIBase(this, ZMenuElements::EGUI_ELEMENT);
+        if (iIndex != -1) {
+            m_iIndex = iIndex;
+            m_pColorSet = pMenuElements->GetColorSet("Default");
+        }
+    }
+
+    ZGUIElementLink Setup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent) override
+    {
+        m_bShown = true;
+        ZGUIElementLink link = ZTextBlock::Setup(v2Pos, pResourceManager, pParent);
+        Show();
+        return link;
+    }
+
+    void Update(bool bPushed) override
+    {
+        ZTextBlock::Update(bPushed);
+        Show();
+    }
+
+private:
+    void Show()
+    {
+        const bool bShow = !InputKeyboardPrompts() && !TouchControlsActive();
+        if (!m_pWinGroupText || bShow == m_bShown)
+            return;
+        m_bShown = bShow;
+        if (bShow)
+            SetText();
+        else
+            m_pWinGroupText->SetText("");
+    }
+
+    bool m_bShown;
 };
 
 // The main menu's and the pause menu's Options entry (an OpenWindow element
@@ -232,6 +281,10 @@ void PortGUIXMLReader2::PortStartElement(const char *name, const char **atts)
                     ZQuitToLauncher *pQuit = new ZQuitToLauncher();
                     pQuit->Register(m_pMenuElements);
                     pElement = pQuit;
+                } else if (!strcmp(pszType, "PadLegend")) {
+                    ZPadLegend *pLegend = new ZPadLegend();
+                    pLegend->Register(m_pMenuElements);
+                    pElement = pLegend;
                 } else if (!strcmp(pszType, "CheckBox")) {
                     ZPortCheckBox *pCheckBox = new ZPortCheckBox();
                     pCheckBox->Register(m_pMenuElements);

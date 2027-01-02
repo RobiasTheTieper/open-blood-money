@@ -7,6 +7,7 @@
 #include "engine/system/_sdl/portoverride.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/disc.h"
+#include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "engine/system/sysinterface.h"
 #include "engine/globals/globals.h"
@@ -21,6 +22,10 @@
 #include <SDL3/SDL.h>
 
 static const ZCAMERA *s_pHudCamera;
+
+// The lines of the 448-line menu page a 16:9 picture shows with the menus at the
+// HUD's size, the Xbox 360's: its 720, two to a menu unit.
+static const float MENU_WIDE_HEIGHT = 360.0f;
 
 bool PortAutoHudLayout()
 {
@@ -186,6 +191,32 @@ bool PortMenuIsBriefing(const char *name)
     return false;
 }
 
+// How much of the 448-line page a menu window fills, about its centre. The small
+// windows (the pause menu, the training hints and the dialogs) know their size.
+// The full-page ones here keep to the 360 lines the Xbox 360 shows
+// (s_aXenonMainMenuEdits and s_aXenonSaveLoadEdits, pcmenublockssdl.cpp); any
+// other may use the whole page.
+static float MenuPageHeight(IWindowInterface *pWindow)
+{
+    static const char *const windows[] = {
+        "LegalScreenMenu", "PressStartMenu", "ProfileMenu", "LoadSelectProfileMenu", "DeleteSelectProfileMenu",
+        "EnterProfileNameMenu", "EnterProfileNamePadMenu", "MainMenu", "OptionMenu", "SoundMenu", "GraphicMenu",
+        "ControlsMenu", "ButtonConfiguration", "DifficultySelectMenu", "SelectMissionMenu",
+        "SaveOptionsMenu", "SaveCompleteMenu"
+    };
+    if (!pWindow)
+        return GPU_TARGET_HEIGHT;
+    const float height = pWindow->GetWindowSize()[1];
+    if (height > 0.0f && height <= MENU_WIDE_HEIGHT)
+        return height;
+    const char *name = pWindow->GetName();
+    for (const char *window : windows) {
+        if (name && !strcmp(name, window))
+            return MENU_WIDE_HEIGHT;
+    }
+    return GPU_TARGET_HEIGHT;
+}
+
 // The PC version's 640x480 page of the pre-mission weapon screens
 // (PortPcMenuPremissLayout), centred on the 512x448 screen.
 static const float PC_PAGE_WIDTH = 640.0f;
@@ -282,22 +313,28 @@ bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfSca
         return false;
     float fLeft, fWidth, fPixelsW, fPixelsH;
     float fScaleX = 1.0f, fScaleY = 1.0f;
+    float fMaxScale = 1.0f;
     if (!items && !phone && Settings().bPcHudSize && InterfaceArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH)) {
-        // A 512 x 448 camera fills a 4:3 picture. Cap the two axes together
-        // so a square font texel stays square when the menu reaches full height.
+        // A menu unit is a HUD unit, so a wide picture shows 360 of the page's
+        // 448 lines. A window that needs more of them is fitted to the height.
+        // Both axes shrink together so a square font texel stays square. The
+        // PS2's fonts are made for its whole page.
+        if (PcDataActive() && Settings().lVersion == GAME_VERSION_PC)
+            fMaxScale = GPU_TARGET_HEIGHT / MenuPageHeight(pTop);
         fScaleX = fWidth / fPixelsW;
         fScaleY = static_cast<float>(g_pSysInterface->m_lResolution[1]) / fPixelsH;
-        const float fit = SDL_max(1.0f, SDL_max(fScaleX, fScaleY));
+        const float fit = SDL_max(1.0f, SDL_max(fScaleX, fScaleY) / fMaxScale);
         fScaleX /= fit;
         fScaleY /= fit;
     }
     // The XML cameras and their inverse touch hit test share this transform.
     if (inset) {
-        const float fit = SDL_min(1.0f, SDL_min(safe.y / fScaleY, GpuView().fWidth * safe.x / (GPU_TARGET_WIDTH * fScaleX)));
+        const float fit = SDL_min(1.0f,
+            SDL_min(fMaxScale * safe.y / fScaleY, GpuView().fWidth * safe.x / (GPU_TARGET_WIDTH * fScaleX)));
         fScaleX *= fit;
         fScaleY *= fit;
     }
-    if (fScaleX >= 0.999f && fScaleY >= 0.999f)
+    if (SDL_fabsf(fScaleX - 1.0f) < 0.001f && SDL_fabsf(fScaleY - 1.0f) < 0.001f)
         return false;
     *pfScaleX = fScaleX;
     *pfScaleY = fScaleY;

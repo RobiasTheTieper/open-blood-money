@@ -1092,7 +1092,7 @@ OBM_FN bool ZCHAROBJ::CreateGeometry() {
 }
 
 // 0x00205394: ZCHAROBJ::GetCharPosition (248 bytes)
-int32 ZCHAROBJ::GetCharPosition(int32 lIdx) {
+OBM_FN int32 ZCHAROBJ::GetCharPosition(int32 lIdx) {
     const char *szChar = m_szTextPtr.GetString();
     int32 i = 0;
     UTC4CHAR uChar;

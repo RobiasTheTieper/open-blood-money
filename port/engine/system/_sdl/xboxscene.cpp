@@ -815,6 +815,8 @@ void DecodeGeometry(SXboxScene &scene, const Bytes &original)
 
 void Font(Bytes &data, const Bytes &raw, size_t pos, size_t size, bool halfSize)
 {
+    // The kerning pairs after the glyphs keep their values: the text takes half
+    // of a halved font's kerning itself (ZCHAROBJ::CreateGeometry).
     size_t count = Word(raw, pos + 16), pairs = Word(raw, pos + 24);
     Check(count <= (size - 32) / 20 && pairs <= (size - 32 - count * 20) / 8);
     if (halfSize) {
@@ -853,10 +855,6 @@ void Font(Bytes &data, const Bytes &raw, size_t pos, size_t size, bool halfSize)
                 halves |= a ? XBOX_GLYPH_HALF_ADVANCE_Y : XBOX_GLYPH_HALF_ADVANCE_X;
         }
         data[pos + 19] = halves;
-    }
-    for (size_t i = 0; halfSize && i < pairs; ++i, pos += 8) {
-        int32 adjust = static_cast<int32>(Word(raw, pos + 4));
-        Put(data, pos + 4, adjust >> 1);
     }
 }
 
