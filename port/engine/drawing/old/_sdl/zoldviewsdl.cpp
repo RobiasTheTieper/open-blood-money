@@ -146,6 +146,7 @@ ZCameraViewEntrySDL::ZCameraViewEntrySDL()
     SDL_zero(m_RootToScreen);
     SDL_zero(m_RootToClip);
     SDL_zero(m_lScissor);
+    m_bExactScissor = false;
     m_fDrawDistanceScale = 1.0f;
     m_fFar = 0.0f;
     m_fSkyDepth = 0.0f;
@@ -311,10 +312,16 @@ void ZCameraViewEntrySDL::CalcScissor(ZOldViewBase *pViewBase)
     ZCAMERA *pCam = DrawEntry() ? DrawEntry()->m_pCamera : 0;
     // A layer under a dialog is dimmed across the whole picture, and the
     // credits' curtain and black background cover it.
-    const bool bCovered = PortMenuOverlayCover(pCam) || PortMenuCreditsBackdrop(pCam);
-    if (!bScissorOverride && !bCovered &&
-        (PortPcInventoryCameraTransform(pCam, &fMenuScaleX, &fMenuScaleY, &fMenuOffsetY) ||
-            (!PortPcMenuPageScale(pCam, &fMenuScaleX, &fMenuScaleY) && PortPcMenuCameraScale(pCam, &fMenuScaleX, &fMenuScaleY)))) {
+    m_bExactScissor = false;
+    if (PortMenuOverlayCover(pCam) || PortMenuCreditsBackdrop(pCam) || bScissorOverride)
+        return;
+    if (PortPcMenuIsWeaponPage(pCam)) {
+        m_bExactScissor = true;
+        PortPcWeaponPageScissor(pViewPort, m_lScissor);
+        return;
+    }
+    if (PortPcInventoryCameraTransform(pCam, &fMenuScaleX, &fMenuScaleY, &fMenuOffsetY) ||
+        PortPcMenuCameraScale(pCam, &fMenuScaleX, &fMenuScaleY)) {
         // Clip PC-scaled 2D menu cameras to the scaled 512x448 logical screen,
         // or the PC's larger window, so off-screen scene template objects (e.g.
         // "Hejsa") stay hidden.
@@ -361,6 +368,8 @@ void ZOldViewSDL::BeginCamera(ZCameraViewEntry *pCameraViewEntry)
 
 void ZOldViewSDL::UpdateDynamic()
 {
+    // The menu stays open through resizes and changes to the UI scale.
+    UpdateMenuViewport();
     ZOldViewBase::UpdateDynamic();
     for (uint32 i = 0; i != m_Cameras.TotalNrEntries();) {
         ZCameraViewEntry *pCameraViewEntry = m_Cameras[i++];
@@ -372,9 +381,10 @@ void ZOldViewSDL::UpdateDynamic()
 
 void ZOldViewSDL::SetCameraScissor(ZCameraViewEntrySDL *pCamera)
 {
-    // The map's masked viewport must not spill past the surround on wide screens.
+    // Neither the weapon page nor the map's masked viewport should expand
+    // past the 4:3 edges on wide screens.
     int left = pCamera->m_lScissor[0], right = pCamera->m_lScissor[1] + 1;
-    if (pCamera->DrawEntry() && PortMapCameraScissor(pCamera->DrawEntry()->m_pCamera, &left, &right))
+    if (pCamera->m_bExactScissor || (pCamera->DrawEntry() && PortMapCameraScissor(pCamera->DrawEntry()->m_pCamera, &left, &right)))
         DrawListSetScissorExact(DrawList(), left, pCamera->m_lScissor[2], right, pCamera->m_lScissor[3] + 1);
     else
         DrawListSetScissor(DrawList(), left, pCamera->m_lScissor[2], right, pCamera->m_lScissor[3] + 1);

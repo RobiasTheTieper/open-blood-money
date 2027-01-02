@@ -92,7 +92,7 @@ REF PortMouseHit(ZWINDOWS *pWindows, const float *v2MousePos)
         // The PC's 640x480 page and its own windows reach past the logical screen.
         float fGrowX, fGrowY;
         PortPcMenuPageGrow(pCamera, &fGrowX, &fGrowY);
-        const bool bPage = fGrowX > 1.0f || PortPcMenuPageScale(pCamera, &fMenuScaleX, &fMenuScaleY);
+        const bool bPage = fGrowX > 1.0f || PortPcMenuIsWeaponPage(pCamera);
         if (!bPage &&
             (vCameraMouse[0] < fResX * fViewport[0] || fResX * (fViewport[0] + fViewport[2]) < vCameraMouse[0] ||
                 fResY * (1.0f - fViewport[1]) < vCameraMouse[1] || vCameraMouse[1] < fResY * ((1.0f - fViewport[1]) - fViewport[3])))

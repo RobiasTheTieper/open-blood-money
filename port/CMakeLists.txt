@@ -431,6 +431,12 @@ ob_port_host_test(openblood_letters_test pc_letters_test.cpp
         engine/system/_sdl/pcdata/pcletters.cpp
     LIBS m)
 
+ob_port_host_test(openblood_menu_layout_test menu_layout_test.cpp
+    SOURCES
+        engine/zwindows/xmlinterface/readers/_sdl/pcmenublockssdl.cpp
+        hitman3/gui/_sdl/pchudsdl.cpp
+    LIBS m)
+
 ob_port_host_test(openblood_hd_fonts_test pc_hd_fonts_test.cpp
     SOURCES
         engine/system/_sdl/pcdata/pchdfonts.cpp

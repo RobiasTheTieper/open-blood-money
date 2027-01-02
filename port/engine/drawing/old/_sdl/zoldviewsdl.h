@@ -33,6 +33,7 @@ public:
     float m_RootToScreen[16];
     float m_RootToClip[16];
     int32 m_lScissor[4];
+    bool m_bExactScissor;
     float m_fDrawDistanceScale;
     // The camera's own far distance, 0 without perspective.
     float m_fFar;
@@ -76,6 +77,13 @@ void GsScreenToClip(float *pScreenToClip);
 float BiasToScale(uint8 lBias, uint32 lDrawMode);
 void ApplyDepthBias(float *pToScreen, const float *pSource, float fScale, float fDepthConstant);
 
+// A weapon or upgrade preview. Keep its menu coordinates for the life of
+// the view, including fractional positions in the Xbox 360 layout.
+struct SMenuViewportSDL {
+    float fLeft, fTop, fRight, fBottom;
+    bool Scaled(uint32 *pViewport) const;
+};
+
 class ZOldViewSDL : public ZOldViewBase {
 public:
     virtual bool ExitVsExitChck(SRenderExit *pView, const float *pCorners, const SRenderExit &exit) const;
@@ -85,6 +93,7 @@ public:
     virtual void CreateTables();
     virtual void BeginCamera(ZCameraViewEntry *pCameraViewEntry);
     virtual void UpdateDynamic();
+    void UpdateMenuViewport();
     virtual void Clear(ZCameraViewEntry *pCameraViewEntry);
     virtual bool Draw();
     virtual void CreatePostfilter();
@@ -155,6 +164,7 @@ public:
     uint32 m_lLastSortValue;
     uint32 m_lRGBAMask;
     bool m_bStaticShadowDisableAdd;
+    SMenuViewportSDL m_MenuViewport = {};
     ZPrimInstViewEntry m_PostEffectFixupPrimInstViewEntry;
 };
 

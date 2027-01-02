@@ -533,10 +533,6 @@ static const char s_szXenonBriefingTextLegend[] = XENON_BRIEFING_TEXT_FRAME
 #define XENON_PAGE_LEGEND(NAME, ENTRIES) \
     "<Template Name=\"" NAME "\"><Navigation Navigation=\"Horizontal\">" XENON_PAGE_BACK("Template=\"LegendPosY\"") ENTRIES "</Navigation></Template>"
 
-// The same with a pad button for the details, which the console had in its legend.
-static const char s_szXenonWeaponSelector[] = "<GuiElement Type=\"WeaponSelector\"";
-static const char s_szXenonPortWeaponSelector[] = "<GuiElement Type=\"WeaponSelector\" ActivateDetails=\"Circle\"";
-
 struct SMenuSpan {
     const char *pszFirst; // the span starts here
     const char *pszLast;  // and ends with the next pszEnd after this
@@ -545,6 +541,10 @@ struct SMenuSpan {
 };
 
 static const SMenuSpan s_aXenonPremissSpans[] = {
+    // The console's legend had the details button. Bind it on the Xbox 360
+    // selector itself. The PS2 selector earlier in the file already has it.
+    { "<GuiElement Type=\"WeaponSelector\"", "Type=\"WeaponSelector\"", "\"WeaponSelector\"",
+        "<GuiElement Type=\"WeaponSelector\" ActivateDetails=\"Circle\"" },
     // Lines of text and of weapons are three pixels apart, which a window's default of
     // three units is not.
     { "<Template Name=\"PreMission_WT\"", "<Template Name=\"PreMission_WT\"", " ", "<Template LineSpace=\"2\" " },
@@ -864,11 +864,17 @@ static bool FileHasPcLayout(const char *pBuffer, int32 lSize)
 
 static char *PortPcMenuPrepareEdits(char *pBuffer, int32 *piSize);
 
+// Only the PC HUD camera fits the original PC windows to the logical screen.
+static bool UsePcWindows()
+{
+    return PcDataActive() && !DiscIsXbox360() && Settings().lVersion == GAME_VERSION_PC && Settings().bPcHudSize && GpuOriginalUiScale();
+}
+
 char *PortPcMenuPrepare(char *pBuffer, int32 *piSize)
 {
     s_bReadPcLayout = false;
     if (FileHasPcLayout(pBuffer, *piSize)) {
-        s_bReadPcLayout = PcDataActive() && !DiscIsXbox360() && Settings().lVersion == GAME_VERSION_PC && GpuOriginalUiScale();
+        s_bReadPcLayout = UsePcWindows();
         s_bPcLayout = s_bReadPcLayout;
     }
     char *pColumn = s_bReadPcLayout ? pBuffer : MoveKeyColumn(pBuffer, piSize);
@@ -1235,6 +1241,17 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
     const char *pEnd = pCur + *piSize;
     const bool bFrontEnd = FindText(pCur, pEnd, "Name=\"MainMenu\"") != 0;
     const bool bInGame = FindText(pCur, pEnd, "Name=\"IngameMenu\"") != 0;
+    const bool bBriefing = FindText(pCur, pEnd, "Name=\"HM3Briefing\"") != 0;
+    const bool bPremiss = FindText(pCur, pEnd, "Name=\"WeaponSelectMenu\"") != 0;
+    const bool bPostmiss = FindText(pCur, pEnd, "Name=\"MissionBreakdown\"") != 0;
+    // A return to the launcher can change the data source. Reset each page
+    // when its file is read, before any platform-specific early return.
+    if (bBriefing)
+        s_bXenonBriefing = false;
+    if (bPremiss)
+        s_bXenonPremiss = s_bPcPremissLayout = false;
+    if (bPostmiss)
+        s_bXenonPostmiss = false;
     pCur = ReplaceMemoryCardStrings(pCur, piSize, false, bInGame);
     pEnd = pCur + *piSize;
     if (bFrontEnd) {
@@ -1275,7 +1292,7 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
         return pCur;
     if (s_bReadPcLayout) {
         // The briefing's blocks are all its windows' layout.
-        s_bTakePcBlocks = FindText(pCur, pEnd, "Name=\"HM3Briefing\"") != 0;
+        s_bTakePcBlocks = bBriefing;
         if (s_bTakePcBlocks) {
             // Some of its blocks have a space before the bracket.
             static const char szPcBlock[] = "<Platform PC=\"True\"";
@@ -1315,8 +1332,7 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
             bFrontEnd ? s_szPcFrontendLegends : s_szPcIngameLegends, pCur != pBuffer);
         return pCur;
     }
-    if (FindText(pCur, pEnd, "Name=\"HM3Briefing\"") != 0) {
-        s_bXenonBriefing = false;
+    if (bBriefing) {
         if (DiscIsXbox360() && Settings().bPcHudSize)
             return PrepareXenonBriefing(pCur, piSize, pBuffer);
         pCur = ReplaceInPs2Platform(pCur, piSize, "<Template Name=\"Legend1\">", "<Template Name=\"Legend4\">", "</Template>",
@@ -1339,9 +1355,8 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
         }
         return pCur;
     }
-    if (FindText(pCur, pEnd, "Name=\"WeaponSelectMenu\"") != 0) {
-        s_bXenonPremiss = false;
-        s_bPcPremissLayout = PcDataActive() && !DiscIsXbox360();
+    if (bPremiss) {
+        s_bPcPremissLayout = !DiscIsXbox360();
         if (s_bPcPremissLayout) {
             // The PC installation's art (the Kruger Schmidt title is 543 wide)
             // fits only the PC's 640x480 windows, so all the PC's blocks are
@@ -1350,17 +1365,13 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
             s_bTakePcBlocks = true;
             if (const char *pSelector = FindText(pCur, pEnd, s_szPcWeaponSelector))
                 pCur = ReplaceSpan(pCur, piSize, pSelector, pSelector + sizeof(s_szPcWeaponSelector) - 1, s_szPortWeaponSelector, pCur != pBuffer);
-            return GpuOriginalUiScale() ? pCur : WidenTexts(pCur, piSize, pBuffer);
+            return UsePcWindows() ? pCur : WidenTexts(pCur, piSize, pBuffer);
         }
         if (DiscIsXbox360()) {
             pCur = PrepareXenonPage(pCur, piSize, s_aXenonPremissSpans, SDL_arraysize(s_aXenonPremissSpans), pBuffer, &s_bXenonPremiss);
-            if (s_bXenonPremiss) {
-                pCur = ApplyMenuEdits(pCur, piSize, s_aXenonPremissSharedEdits, SDL_arraysize(s_aXenonPremissSharedEdits), pBuffer,
+            if (s_bXenonPremiss)
+                return ApplyMenuEdits(pCur, piSize, s_aXenonPremissSharedEdits, SDL_arraysize(s_aXenonPremissSharedEdits), pBuffer,
                     s_szXenonSharedPlatform);
-                if (const char *pSelector = FindText(pCur, pCur + *piSize, s_szXenonWeaponSelector))
-                    pCur = ReplaceSpan(pCur, piSize, pSelector, pSelector + sizeof(s_szXenonWeaponSelector) - 1, s_szXenonPortWeaponSelector, true);
-                return pCur;
-            }
         }
         pCur = ReplaceInPs2Platform(pCur, piSize, "<GuiElement Text=\"Buttons/Back\" Type=\"TextBlock\"",
             "Type=\"CheckForNonConcealableWeapons\"", "/>", s_szPcPremissWsLegend, pCur != pBuffer);
@@ -1372,8 +1383,7 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
             "<Template Name=\"ItemUpgradeLegend\">", "</Template>", s_szPcPremissUpgradeLegends, pCur != pBuffer);
         return pCur;
     }
-    if (FindText(pCur, pEnd, "Name=\"MissionBreakdown\"") != 0) {
-        s_bXenonPostmiss = false;
+    if (bPostmiss) {
         if (DiscIsXbox360()) {
             pCur = PrepareXenonPage(pCur, piSize, s_aXenonPostmissSpans, SDL_arraysize(s_aXenonPostmissSpans), pBuffer, &s_bXenonPostmiss);
             if (s_bXenonPostmiss)

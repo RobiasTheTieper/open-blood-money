@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_PORT_HITMAN3_GUI__SDL_PCHUDSDL_H
 #define OPENBLOOD_PORT_HITMAN3_GUI__SDL_PCHUDSDL_H
 
+#include "openblood/engine_types.h"
+
 class ZCAMERA;
 
 // The PC version's HUD size (pc_hud_size; docs/guide/enhancements.md#pc-hud-size).
@@ -41,10 +43,10 @@ bool PortPcHudCameraScale(const ZCAMERA *pCamera, float *pfLeft, float *pfTop, f
 // items (the inventory and the weapon and upgrade screens). All layouts are
 // additionally constrained to the safe area.
 bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY);
-// The part of the above for the PC version's 640x480 page of the pre-mission
-// weapon screens. The page is larger than the logical screen before it is scaled,
-// so nothing may be clipped to that screen.
-bool PortPcMenuPageScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY);
+// The PC weapon screens use a 640x480 page even when the other menus use
+// the PS2 layout. Clip to that page after fitting it to the picture.
+bool PortPcMenuIsWeaponPage(const ZCAMERA *pCamera);
+void PortPcWeaponPageScissor(const uint32 *pViewport, int32 *pScissor);
 // How much larger than the 512x448 logical screen the camera's window is before
 // it is scaled, about the centre: the PC version's own windows
 // (PortPcMenuOriginalLayout), and 1 for the others.

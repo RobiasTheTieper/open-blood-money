@@ -3,6 +3,7 @@
 #include "hitman3/gui/_sdl/hudanchorsdl.h"
 #include "hitman3/gui/_sdl/menuportsdl.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
+#include "engine/drawing/old/_sdl/zoldviewsdl.h"
 #include "engine/enginedata/gamedata.h"
 #include "engine/system/_sdl/portoverride.h"
 #include "engine/system/_sdl/settingssdl.h"
@@ -252,15 +253,33 @@ static bool WindowIsPcPage(const char *pszName)
 }
 
 // The page fills the 4:3 picture, inside the safe area, or takes the PC's pixel size.
-static void PcPageScale(float *pfScaleX, float *pfScaleY)
+static float PcPageFit()
 {
     const SDL_FPoint safe = GpuSafeUiScale();
     float fit = SDL_min(1.0f, SDL_min(safe.y, GpuView().fWidth * safe.x / GPU_TARGET_WIDTH));
     float fLeft, fWidth, fPixelsW, fPixelsH;
     if (GpuOriginalUiScale() && InterfaceArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH))
         fit = SDL_min(fit, PC_PAGE_HEIGHT / fPixelsH);
+    return fit;
+}
+
+static void PcPageScale(float *pfScaleX, float *pfScaleY)
+{
+    const float fit = PcPageFit();
     *pfScaleX = fit * GPU_TARGET_WIDTH / PC_PAGE_WIDTH;
     *pfScaleY = fit * GPU_TARGET_HEIGHT / PC_PAGE_HEIGHT;
+}
+
+void PortPcWeaponPageScissor(const uint32 *pViewport, int32 *pScissor)
+{
+    // At full size the page fills the 4:3 viewport. Scale both edges about
+    // its centre, keeping the scissor's right and bottom edges inclusive.
+    const float fit = PcPageFit();
+    for (int i = 0; i != 2; i++) {
+        const float centre = (pViewport[i] + pViewport[i + 2]) * 0.5f;
+        pScissor[2 * i] = static_cast<int32>(SDL_floorf(centre + (pScissor[2 * i] - centre) * fit));
+        pScissor[2 * i + 1] = static_cast<int32>(SDL_ceilf(centre + (pScissor[2 * i + 1] + 1 - centre) * fit)) - 1;
+    }
 }
 
 // The Xbox 360's own page (PortMenuIsXenonPage), in menu units. It is square, unlike
@@ -308,7 +327,7 @@ static bool PcWindowPage(IWindowInterface *pWindow, float *pfWidth, float *pfHei
 // The lines of the front end's 768 that its menus use, about the middle.
 static const float PC_FRONT_END_HEIGHT = 540.0f;
 
-bool PortPcMenuPageScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY)
+bool PortPcMenuIsWeaponPage(const ZCAMERA *pCamera)
 {
     if (!PortPcMenuPremissLayout() || !pCamera || !g_pGameData || !g_pGameData->GetMenuElements())
         return false;
@@ -318,17 +337,21 @@ bool PortPcMenuPageScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScale
     if (pCamera != pMenus->*OBM_PRIVATE(XmlGuiBackgroundCam) && pCamera != pMenus->*OBM_PRIVATE(XmlGuiMenuCam))
         return false;
     IWindowInterface *pWindow = CameraWindow(pMenus, pCamera);
-    if (!pWindow || !WindowIsPcPage(pWindow->GetName()))
-        return false;
-    PcPageScale(pfScaleX, pfScaleY);
-    return true;
+    return pWindow && WindowIsPcPage(pWindow->GetName());
 }
 
 // Port copy of ZMenu3DCam::SetViewPort (src/engine/zwindows/xmlinterface/system/menu3dcam.cpp, 0x002236c0).
 void ZMenu3DCam::SetViewPort(float *v2Position, float *v2Size)
 {
-    // Port: the weapon models' views on the PC's page and the Xbox 360's are scaled
-    // with it. Only the pre-mission weapon screens have them.
+    ZOldViewSDL *pView = static_cast<ZOldViewSDL *>(m_pIView);
+    pView->m_MenuViewport = { v2Position[0], v2Position[1], v2Position[0] + v2Size[0], v2Position[1] + v2Size[1] };
+    pView->UpdateMenuViewport();
+}
+
+bool SMenuViewportSDL::Scaled(uint32 *pViewport) const
+{
+    if (fRight <= fLeft || fBottom <= fTop)
+        return false;
     float fScaleX = 1.0f, fScaleY = 1.0f;
     if (PortPcMenuXenonPremiss())
         XenonPageScale(false, &fScaleX, &fScaleY);
@@ -336,18 +359,26 @@ void ZMenu3DCam::SetViewPort(float *v2Position, float *v2Size)
         PcPageScale(&fScaleX, &fScaleY);
     const float fCx = GPU_TARGET_WIDTH * 0.5f;
     const float fCy = GPU_TARGET_HEIGHT * 0.5f;
+    pViewport[0] = static_cast<int>(fCx + (fLeft - fCx) * fScaleX);
+    pViewport[1] = static_cast<int>(fCy + (fTop - fCy) * fScaleY);
+    pViewport[2] = static_cast<int>(fCx + (fRight - fCx) * fScaleX);
+    pViewport[3] = static_cast<int>(fCy + (fBottom - fCy) * fScaleY);
+    return true;
+}
+
+void ZOldViewSDL::UpdateMenuViewport()
+{
     uint32 aViewport[4];
-    aViewport[0] = static_cast<int>(fCx + (v2Position[0] - fCx) * fScaleX);
-    aViewport[1] = static_cast<int>(fCy + (v2Position[1] - fCy) * fScaleY);
-    aViewport[2] = static_cast<int>(fCx + (v2Size[0] + v2Position[0] - fCx) * fScaleX);
-    aViewport[3] = static_cast<int>(fCy + (v2Size[1] + v2Position[1] - fCy) * fScaleY);
-    m_pIView->SetViewport(aViewport);
+    if (m_MenuViewport.Scaled(aViewport) && SDL_memcmp(aViewport, Viewport(), sizeof(aViewport)))
+        SetViewport(aViewport);
 }
 
 bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY)
 {
-    if (PortPcMenuPageScale(pCamera, pfScaleX, pfScaleY))
+    if (PortPcMenuIsWeaponPage(pCamera)) {
+        PcPageScale(pfScaleX, pfScaleY);
         return true;
+    }
     const SDL_FPoint safe = GpuSafeUiScale();
     const bool inset = safe.x < 1.0f || safe.y < 1.0f;
     if (!pCamera || !g_pGameData || !g_pGameData->GetMenuElements())
