@@ -1,6 +1,7 @@
 #include "engine/system/_sdl/pcdata/pcletters.h"
 #include "engine/system/_sdl/pcdata/pctexture.h"
 #include "engine/system/_sdl/portbytes.h"
+#include "engine/system/_sdl/xbox360.h"
 #include "engine/zwindows/zttfont.h"
 #include <SDL3/SDL.h>
 
@@ -36,7 +37,10 @@ static bool CheckFind() {
         { 'a', lPage, { 4, 4 }, { 14, 16 }, { 10, 12 } },           // shares A's picture
         { 'C', lPage + 1, { 0, 0 }, { 20, 24 }, { 10, 12 } },       // twice the size of its metrics
         { 'D', lPage + 2, { 0, 0 }, { 10, 12 }, { 10, 12 }, {}, {}, 1 }, // an icon
-        { 'E', 40, { 0, 0 }, { 10, 12 }, { 10, 12 } }               // not a font page
+        { 'E', 40, { 0, 0 }, { 10, 12 }, { 10, 12 } },              // not a font page
+        // Halved Xbox 360 letters: odd sizes, and one whose picture is not twice its size.
+        { 'F', lPage + 3, { 0, 0 }, { 21, 25 }, { 11, 12 }, {}, {}, 0, XBOX_GLYPH_HALF_MARK | XBOX_GLYPH_HALF_END_X },
+        { 'G', lPage + 4, { 0, 0 }, { 10, 12 }, { 10, 12 }, {}, {}, 0, XBOX_GLYPH_HALF_MARK }
     };
     static uint32 alBuffer[256];
     char *pBuffer = reinterpret_cast<char *>(alBuffer);
@@ -55,7 +59,8 @@ static bool CheckFind() {
     SDL_memcpy(pBuffer + 80, aGlyphs, sizeof(aGlyphs));
     uint32 lCount = 0;
     SPcLetter *pLetters = PcLettersFind(pBuffer, sizeof(alBuffer), &lCount);
-    const SPcLetter aExpected[] = { { 7, 4, 4, 10, 12 }, { 7, 20, 4, 8, 12 }, { 8, 0, 0, 0, 0 }, { 9, 0, 0, 0, 0 } };
+    const SPcLetter aExpected[] = { { 7, 4, 4, 10, 12 }, { 7, 20, 4, 8, 12 }, { 8, 0, 0, 0, 0 }, { 9, 0, 0, 0, 0 },
+        { 10, 0, 0, 21, 25 }, { 11, 0, 0, 0, 0 } };
     const bool bOk = lCount == SDL_arraysize(aExpected) && !SDL_memcmp(pLetters, aExpected, sizeof(aExpected));
     SDL_free(pLetters);
     return bOk && !PcLettersFind(pBuffer, 8, &lCount) && !lCount;

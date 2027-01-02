@@ -1,8 +1,8 @@
 // Port replacements of ZWINOBJ::CalcPosScale
 // (src/engine/zwindows/interface.cpp, 0x00203fc0), whose PC release drops the
 // PS2's 0.05f half-texel TV offset (docs/development/pc-differences/README.md),
-// and of ZCHAROBJ::CreateGeometry, which places the Xbox 360 fonts' letters to
-// the half unit.
+// and of ZCHAROBJ::CreateGeometry and FormatText, which place the Xbox 360 fonts'
+// letters and break their lines to the half unit.
 #include "engine/zwindows/interface.h"
 #include "engine/system/sysinterface.h"
 #include "engine/zstdlib/zcameraspace.h"
@@ -15,7 +15,12 @@
 #include "engine/system/_sdl/xbox360.h"
 #include "engine/zwindows/zttfont.h"
 #include "engine/zstdlib/zstring.h"
+#include "engine/zwindows/zlineobj.h"
+#include "engine/zwindows/winsys.h"
+#include "engine/zwindows/xmlinterface/readers/_sdl/pcmenublockssdl.h"
 #include "engine/zwindows/zwindowspack.h"
+#include "engine/zstdlib/ccom.h"
+#include "openblood/crt.h"
 #include "engine/drawing/renderbase.h"
 #include "engine/drawing/zprimcontrolbase.h"
 #include "engine/enginedata/enginedatabase.h"
@@ -102,6 +107,113 @@ int32 ZCHAROBJ::GetCharPosition(int32 lIdx)
         uLastChar = (uChar == ' ') ? 0 : uChar;
     }
     return static_cast<int32>(fWidth + 0.5f);
+}
+
+// A letter's width in half units.
+static int32 GlyphWidthHalves(const SGlyph *pGlyph)
+{
+    const bool bOdd = DiscIsXbox360() && GlyphIsHalved(pGlyph) && (pGlyph->_pad & XBOX_GLYPH_HALF_ADVANCE_X);
+    return pGlyph->vAdvance[0] * 2 - (bOdd ? 1 : 0);
+}
+
+static int32 StringWidthHalves(const char *pszString, int32 iNumChars, ZFONT *pFont)
+{
+    int32 iWidth = 0;
+    const char *pszCurrent = pszString;
+    while (*pszCurrent && iNumChars-- != 0)
+        iWidth += GlyphWidthHalves(pFont->GetCharInfo(GetNextUTC4Char(pszCurrent)));
+    return iWidth;
+}
+
+// Port copy of 0x0020b194: FormatText (888 bytes) (src/engine/zwindows/zlineobj.cpp)
+//
+// Measured in half units: with every odd width of a halved Xbox 360 font rounded up,
+// a line that just fits its box lost its last word. Other fonts break as before.
+//
+// On a screen 512 wide, the PS2's and the port's, a text takes 0.8 of its width. The PC
+// (0x005522bd) leaves it at 1, and so do its own windows here.
+bool FormatText(zstring &sFormattedText, const char *pszInputText, int &iNumOfLines, ZFONT *pFont, int iWidth)
+{
+    if (iWidth != 0 && pszInputText != 0) {
+        const char *pText = pszInputText;
+        sFormattedText.clean();
+        iNumOfLines = 1;
+        ZWINDOWS *pSystem = static_cast<ZWINDOWS *>(
+            ZGEOM::RefToPtr(CComRead(g_pEngineData->GetSceneCom(), "rWindows")));
+        float fScale = 1.0f;
+        if (pSystem != 0 && !PortPcMenuOriginalLayout())
+            fScale = pSystem->GetBgScale();
+        int32 lMaxWidth = iWidth * 2;
+        lMaxWidth *= fScale;
+        while (pText != 0 && strlen(pText) != 0) {
+            int32 iWidth = lMaxWidth;
+            int32 iIndex = -1;
+            const char *pText2 = pText;
+            const char *pEndLetter;
+            uint32 iByteSize;
+            const char *p;
+            UTC4CHAR c;
+            bool bForceInsertLine;
+            while (iWidth >= 0) {
+                pEndLetter = pText2;
+                if (!*pEndLetter)
+                    break;
+                UTC4CHAR cchar = GetNextUTC4Char(pText2);
+                iIndex++;
+                if (cchar == '\n' || cchar == '\r') {
+                    iNumOfLines++;
+                    pEndLetter = pText2;
+                    break;
+                }
+                iWidth -= GlyphWidthHalves(pFont->GetCharInfo(cchar));
+            }
+            p = pEndLetter;
+            c = GetNextUTC4Char(p);
+            iByteSize = pEndLetter - pText;
+            if (iIndex < 0 && c != '\n' && c != '\r')
+                return false;
+            bForceInsertLine = false;
+            if (lMaxWidth < StringWidthHalves(pText, iIndex + 1, pFont)) {
+                iNumOfLines++;
+                int32 iLeftScan = 0;
+                const char *szEndOfLine = reinterpret_cast<const char *>(
+                    FindPrevUTF8Char(reinterpret_cast<const unsigned char *>(pText2) - 1, 5));
+                while (iLeftScan < 26 && iLeftScan < iIndex) {
+                    const char *pCurrentChar = reinterpret_cast<const char *>(
+                        FindPrevUTF8Char(reinterpret_cast<const unsigned char *>(szEndOfLine) - 1, 5));
+                    szEndOfLine = pCurrentChar;
+                    UTC4CHAR cchar = GetNextUTC4Char(pCurrentChar);
+                    if (cchar == 0 || cchar == '\n' || cchar == '\t' || cchar == ' ')
+                        break;
+                    iLeftScan++;
+                }
+                if (iLeftScan >= 26 || iLeftScan >= iIndex)
+                    bForceInsertLine = true;
+                else
+                    iByteSize = szEndOfLine - pText;
+            }
+            char *szLine = new char[iByteSize + 1];
+            memcpy(szLine, pText, iByteSize);
+            szLine[iByteSize] = 0;
+            sFormattedText += szLine;
+            delete[] szLine;
+            char cchar = pText[iByteSize];
+            if (cchar == '\n' || cchar == '\r' || cchar == '\t' || cchar == ' ') {
+                sFormattedText += "\n";
+                if (pText[iByteSize + 1] == '\n')
+                    pText += iByteSize + 2;
+                else
+                    pText += iByteSize + 1;
+            } else if (cchar != 0) {
+                if (bForceInsertLine)
+                    sFormattedText += "\n";
+                pText += iByteSize;
+            } else {
+                pText += iByteSize;
+            }
+        }
+    }
+    return true;
 }
 
 // Port copy of 0x00204e78: ZCHAROBJ::CreateGeometry (1308 bytes) (src/engine/zwindows/interface.cpp)

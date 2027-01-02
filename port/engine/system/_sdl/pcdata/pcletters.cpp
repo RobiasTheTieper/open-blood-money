@@ -1,6 +1,7 @@
 #include "engine/system/_sdl/pcdata/pcletters.h"
 #include "engine/system/_sdl/pcdata/pctexture.h"
 #include "engine/system/_sdl/portbytes.h"
+#include "engine/system/_sdl/xbox360.h"
 #include "engine/zwindows/zttfont.h"
 #include <SDL3/SDL.h>
 
@@ -47,6 +48,16 @@ uint32 Unique(SPcLetter *pLetters, uint32 lCount)
         }
     }
     return lKept;
+}
+
+// Whether a letter's picture has lSize texels: as many as its metrics, or twice
+// that in a halved Xbox 360 font (xbox360.h), whose odd sizes were rounded.
+bool HasPicture(const SGlyph &Glyph, uint32 lAxis, int32 lSize)
+{
+    const int32 lMetric = Glyph.vSize[lAxis];
+    if ((Glyph._pad & XBOX_GLYPH_HALF_MARK_MASK) != XBOX_GLYPH_HALF_MARK)
+        return lSize == lMetric;
+    return lSize > 0 && lSize >= lMetric * 2 - 1 && lSize <= lMetric * 2 + 1;
 }
 
 struct SFontBlock {
@@ -218,9 +229,9 @@ SPcLetter *PcLettersFind(const char *pPrims, size_t lSize, uint32 *plCount)
             Letter.lY = lY;
             // Icons, and the Xbox 360 demo's letters (twice the size of their
             // metrics, pchdfonts.cpp), are drawn as they are.
-            const bool bPlain = !Glyph.bIcon && lRight == lX + Glyph.vSize[0] && lBottom == lY + Glyph.vSize[1] && lRight <= SIDE && lBottom <= SIDE;
-            Letter.lWidth = bPlain ? Glyph.vSize[0] : 0;
-            Letter.lHeight = bPlain ? Glyph.vSize[1] : 0;
+            const bool bPlain = !Glyph.bIcon && HasPicture(Glyph, 0, lRight - lX) && HasPicture(Glyph, 1, lBottom - lY) && lRight <= SIDE && lBottom <= SIDE;
+            Letter.lWidth = bPlain ? static_cast<uint8>(lRight - lX) : 0;
+            Letter.lHeight = bPlain ? static_cast<uint8>(lBottom - lY) : 0;
         }
     }
     SDL_qsort(pLetters, lCount, sizeof(SPcLetter), CompareLetters);

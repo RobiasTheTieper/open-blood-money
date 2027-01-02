@@ -925,7 +925,7 @@
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
         "source_hash": "eb0978692a1088cd",
         "port_name": "PortHM3Objectives::PortSetup",
-        "port_hash": "7020f41d2cb9aeac"
+        "port_hash": "3ab1fb09ba47943e"
       },
       "ZHM3ObjectivesBrief::Setup": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
@@ -936,7 +936,7 @@
       "ZHM3InfoList::Setup": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
         "source_hash": "c7ba4476d5d8ae8a",
-        "port_hash": "608a9d0aeccc5cfd"
+        "port_hash": "22eeb400ea3cc7d8"
       },
       "ZHM3BriefingDetail::Setup": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
@@ -948,7 +948,7 @@
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
         "source_hash": "a887fea9ceea3c99",
         "port_name": "PortHM3HintDetail::PortSetup",
-        "port_hash": "dd6016431dae96cd"
+        "port_hash": "94e35efcd5d54c56"
       },
       "ZHM3TrainingInfo::Invalidate": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
@@ -975,7 +975,7 @@
       "ZHM3InventoryMenu::UpdateItemInfo": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
         "source_hash": "6356d8cd7aab3953",
-        "port_hash": "5f98ba084df81ee3"
+        "port_hash": "23c6310ac392547f"
       }
     },
     "src/engine/zwindows/xmlinterface/elements/xmlslider.cpp": {
@@ -1002,7 +1002,7 @@
       "ZWeaponSelector::SetupGraphics": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
         "source_hash": "15956ab2b0f79c1f",
-        "port_hash": "e35b11def09644b5"
+        "port_hash": "5f1b52639061f84e"
       },
       "ZWeaponSelector::Update": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
@@ -1014,12 +1014,24 @@
       "ZUpgradeSelector::Setup": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
         "source_hash": "e9d1f240a9fade08",
-        "port_hash": "2aeddbefc1fa1eb8"
+        "port_hash": "d3d7cad1b23404cf"
       },
       "ZUpgradeSelector::Click": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
         "source_hash": "f266e9f86158cc64",
         "port_hash": "245c072dea746a10"
+      },
+      "ZUpgradeSelector::SWeaponUpgrade::Setup": {
+        "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
+        "source_hash": "a8648ec7339c7035",
+        "port_hash": "8c27f4fa132f0921"
+      }
+    },
+    "src/hitman3/gui/menu/elements/upgradeinfo.cpp": {
+      "ZUpgradeInfo::Setup": {
+        "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
+        "source_hash": "0ec9eb1352f29bf2",
+        "port_hash": "908732b34156df27"
       }
     },
     "src/engine/zwindows/xmlinterface/elements/navigator.cpp": {
@@ -1111,7 +1123,7 @@
       "IWindowInterface::OpenWindow": {
         "port": "port/engine/zwindows/xmlinterface/windows/_sdl/windowinterfaceoverridesdl.cpp",
         "source_hash": "e20af65cfe0da6ba",
-        "port_hash": "2dc118264ac946c2"
+        "port_hash": "cda6ca50dc1ad336"
       }
     },
     "src/engine/zwindows/xmlinterface/system/resourcemanager.cpp": {
@@ -1179,6 +1191,13 @@
         "port_hash": "8b74c2139ba2f869"
       }
     },
+    "src/engine/zwindows/zlineobj.cpp": {
+      "FormatText": {
+        "port": "port/engine/zwindows/_sdl/interfaceoverridesdl.cpp",
+        "source_hash": "6ae6f9763438e5b0",
+        "port_hash": "ea2b28a8b9862eb8"
+      }
+    },
     "src/hitman3/characters/zhitman3actions.cpp": {
       "ZHitmanActionStrangulate::Update": {
         "port": "port/hitman3/characters/_sdl/strangleoverridesdl.cpp",
@@ -1236,7 +1255,7 @@
       "ZMenu3DCam::SetViewPort": {
         "port": "port/hitman3/gui/_sdl/pchudsdl.cpp",
         "source_hash": "61c5c36382b4da7c",
-        "port_hash": "cfc2fbac54053209"
+        "port_hash": "b440a6b93bc617ce"
       }
     }
   },

@@ -85,6 +85,6 @@ void IWindowInterface::OpenWindow(ZResourceManager *pResourceManager, bool bPush
             v2Fit[1] = GPU_TARGET_HEIGHT;
         }
         V2 v2FitPos = { v2Pos[0] + (m_v2WindowSize[0] - v2Fit[0]) * 0.5f, v2Pos[1] + (m_v2WindowSize[1] - v2Fit[1]) * 0.5f };
-        FitLargeBackground(m_pWinGroupBackGround, v2FitPos, v2Fit, PortPcMenuXenonBriefing() && PortMenuIsBriefing(GetName()));
+        FitLargeBackground(m_pWinGroupBackGround, v2FitPos, v2Fit, PortMenuIsXenonPage(GetName()));
     }
 }

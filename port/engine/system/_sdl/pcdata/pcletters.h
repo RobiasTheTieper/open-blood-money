@@ -4,9 +4,9 @@
 #include "openblood/engine_types.h"
 #include <stddef.h>
 
-// The PC version's letters, enlarged without blur. Its fonts are pictures 12
-// to 52 texels high, made to be drawn one texel to a pixel. The HUD and menus
-// follow the picture's height, so the letters are drawn larger than that.
+// The PC version's letters and the Xbox 360's, enlarged without blur. Their fonts
+// are pictures 12 to 58 texels high, made to be drawn one texel to a pixel. The HUD
+// and menus follow the picture's height, so the letters are drawn larger than that.
 //
 // Each letter is resampled once to SCALE times its size, away from the
 // neighbours it touches in the font page, with GUTTER texels around it for its
@@ -36,7 +36,7 @@ struct SPcLetterPage {
     uint8 *pField; // lWidth x lHeight coverage bytes
 };
 
-// The letters of every font in a converted PC primitive buffer, SDL_malloc'd
+// The letters of every font in a converted PC or Xbox 360 primitive buffer, SDL_malloc'd
 // and sorted by page, row and column, or 0. *plCount is their number.
 SPcLetter *PcLettersFind(const char *pPrims, size_t lSize, uint32 *plCount);
 // The enlarged page for lCount letters of one page of RGBA8 texels, or 0 when

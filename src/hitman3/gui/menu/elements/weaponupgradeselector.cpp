@@ -306,7 +306,7 @@ void LowerPrio(ZWINGROUP *pWingroup, uint8 iLower) {
 }
 
 // 0x003c77a8: ZUpgradeSelector::SWeaponUpgrade::Setup (760 bytes)
-void ZUpgradeSelector::SWeaponUpgrade::Setup(float *v2Pos, zstring Background, zstring Icon,
+OBM_FN void ZUpgradeSelector::SWeaponUpgrade::Setup(float *v2Pos, zstring Background, zstring Icon,
     ZResourceManager *pResourceManager, ZWINGROUP *pParent,
     zstring Tier, bool bAddRedOverlay) {
     if (!m_pParent) {

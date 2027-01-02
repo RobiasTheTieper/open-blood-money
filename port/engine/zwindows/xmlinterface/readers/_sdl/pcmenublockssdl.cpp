@@ -52,6 +52,7 @@ static const char *const s_apszPcDataBlockMarkers[] = {
     "Window=\"SaveGameCheckMenu\" LimitSaveDialog=\"LimitSaveDialog\"",
     "Name=\"InventoryRightArrow*\" MirrorY=\"True\" X=\"-25\"",
     "Name=\"NextButton\" Name=\"RightArrow\" Priority=\"10\" X=\"27\"",
+    "<Template Name=\"BreakDownR\"",
 };
 
 // PS2-only blocks skipped when playing PC data (version=pc): Extras (Urban Chaos
@@ -76,6 +77,7 @@ static const char *const s_apszPcDataSkipPs2Markers[] = {
     "Window=\"SaveConfirmationMenu\" LimitSaveDialog=\"LimitSaveDialog\"",
     "Name=\"InventoryRightArrow*\" MirrorY=\"True\" X=\"-121\"",
     "Name=\"NextButton\" Name=\"RightArrow\" Priority=\"10\" X=\"23\"",
+    "<Template Name=\"BreakDownR\"",
 };
 
 // With the menus at the PC version's pixel size (GpuOriginalUiScale), the blocks
@@ -188,6 +190,12 @@ static const SMenuEdit s_aXenonIngameEdits[] = {
     { "<GuiElement Type=\"TextBlock\" Text=\"Buttons/Select2\" Font=\"Menu\" Y=\"243\" X=\"10\"",
         "<GuiElement Type=\"TextBlock\" Text=\"Buttons/Select2\" Font=\"Menu\" Y=\"183\" X=\"10\" />" },
 };
+
+// The saves used, near the bottom of the Xbox 360's 480-line window: its place is
+// in no platform's block. The PC's and the PS2's are beside the title.
+static const char s_szXenonSaveCount[] = "Template=\"RightPosX\" Alignment=\"Right\" Y=\"415\"";
+static const char s_szXenonSaveCountRows[] = "Template=\"RightPosX\" Alignment=\"Right\" Y=\"207\"";
+static const char s_szXenonSaveCountTouch[] = "Template=\"RightPosX\" Alignment=\"Right\" Y=\"259\"";
 
 // The keyboard configuration in them, a PC window of 13 rows, keeps the PS2's
 // size and places.
@@ -321,28 +329,6 @@ static const char s_szPcPremissWsLegend[] =
     "<GuiElement Text=\"Buttons/Upgrade\" Type=\"OpenWindow\" Name=\"Upgrade\" MoveButton=\"Left\" MoveFocus=\"WeaponSelector\" Window=\"CustomWeaponMenu\" Y=\"380\" Template=\"WSLegend\" />"
     "<GuiElement Text=\"Buttons/StartMissionPC\" Type=\"CheckForNonConcealableWeapons\" Window=\"NonConcealableDialog\" Name=\"StartMission\" MoveButton=\"Left\" MoveFocus=\"WeaponSelector\" Template=\"WSLegend\" Scene=\"NextScene\" />";
 
-// The Xbox 360 weapon selection art (1280x720) places its panels further
-// apart than the PS2 art. Its XENON layout in 512x448 units, as the art is
-// fitted at 16:9 (x * 0.533 - 85, y * 0.622): the selector starts left of
-// the 4:3 area, the legend sits under the selected-weapons panel.
-static const char s_szXenonPremissWeaponSelect[] =
-    "<ButtonGraphicDefinition Name=\"WeaponIcon\" TextOffsetX=\"208\" TextOffsetY=\"16\">"
-    "<GraphicElement Name=\"WeaponIcon\" AnimateAlpha=\"True\" Priority=\"13\" X=\"102\" Y=\"-6\"><Type Value=\"Focus\" /></GraphicElement>"
-    "<GraphicElement Name=\"WeaponSelected\" AnimateAlpha=\"True\" Priority=\"14\" X=\"97\" Y=\"-7\"><Type Value=\"Focus\" /></GraphicElement>"
-    "<GraphicElement Name=\"WeaponIcon\" AnimateAlpha=\"False\" Priority=\"12\" X=\"102\" Y=\"-6\"><Type Value=\"Normal\" /></GraphicElement>"
-    "</ButtonGraphicDefinition>"
-    "<Template Name=\"WSLegend\" Alignment=\"Right\" X=\"512\" />"
-    "<Window Name=\"WeaponSelectMenu\" Background=\"WSBackground\" Template=\"PreMission_WT\" >"
-    "<GuiElement Type=\"Header\" Font=\"Header\" X=\"71\" Y=\"49\" />"
-    "<GuiElement Type=\"TextBlock\" Text=\"Weapons\" ColorSet=\"Green\" X=\"166\" Y=\"68\" />"
-    "<GuiElement Type=\"TextBlock\" Text=\"SelectedWeapons\" ColorSet=\"Green\" X=\"374\" Y=\"93\" />"
-    "<GuiElement Type=\"SelectedWeapons\" X=\"365\" Y=\"118\" LineSpace=\"-4\"/>"
-    "<GuiElement Type=\"WeaponSelector\" Name=\"WeaponSelector\" RightFocus=\"StartMission\" X=\"-38\" Y=\"85\" ColorSet=\"Green\" ButtonGraphic=\"WeaponIcon\" ButtonGraphicUp=\"ButtonGraphicUp\" ButtonGraphicDown=\"ButtonGraphicDown\" ActivateDetails=\"Circle\" HeaderOffset=\"208\" ArrowX=\"277\" ArrowY=\"305\" />"
-    "<GuiElement Text=\"Buttons/Back\" Type=\"CloseWindow\" MoveButton=\"Left\" MoveFocus=\"WeaponSelector\" Y=\"314\" Template=\"WSLegend\" />"
-    "<GuiElement Text=\"Buttons/Upgrade\" Type=\"OpenWindow\" Name=\"Upgrade\" MoveButton=\"Left\" MoveFocus=\"WeaponSelector\" Window=\"CustomWeaponMenu\" Y=\"334\" Template=\"WSLegend\" />"
-    "<GuiElement Text=\"Buttons/StartMissionPC\" Type=\"CheckForNonConcealableWeapons\" Window=\"NonConcealableDialog\" Name=\"StartMission\" MoveButton=\"Left\" MoveFocus=\"WeaponSelector\" Template=\"WSLegend\" Scene=\"NextScene\" />"
-    "</Window>";
-
 // The PC block's weapon list, and the same with the pad's details button.
 static const char s_szPcWeaponSelector[] = "X=\"41\" Y=\"90\" ColorSet=\"Green\" ButtonGraphic=\"WeaponIcon\"";
 static const char s_szPortWeaponSelector[] = "X=\"41\" Y=\"90\" ActivateDetails=\"Circle\" ColorSet=\"Green\" ButtonGraphic=\"WeaponIcon\"";
@@ -353,16 +339,6 @@ static const char s_szXenonTrainingWindow[] =
     "<Window Name=\"TrainingBriefing\" Background=\"StandardDialog\" Frame=\"True\" X=\"0\" Y=\"104\" W=\"460\" H=\"240\" LineSpace=\"3\" AlignV=\"Top\" AlignH=\"Center\" AlignMode=\"Border\" >";
 static const SMenuEdit s_aXenonTrainingEdits[] = {
     { "<GuiElement Type=\"TrainingInfo\"", "<GuiElement Type=\"TrainingInfo\" X=\"15\" Y=\"39\" Width=\"400\" Alignment=\"Left\" Font=\"Text\" Link=\"False\" />" },
-};
-
-static const SMenuEdit s_aXenonPremissEdits[] = {
-    // The Kruger Schmidt header (XENON X="81" Y="26").
-    { "<Template Name=\"GraphicTierPos\"", "<Template Name=\"GraphicTierPos\" Template=\"GraphicTier\" X=\"-42\" Y=\"16\" />" },
-    { "<Template Name=\"HeaderLeftPos\"", "<Template Name=\"HeaderLeftPos\" X=\"32\" Y=\"85\" Template=\"HeaderGeneral\" />" },
-    { "<Template Name=\"LegendPosY\"", "<Template Name=\"LegendPosY\" Y=\"408\" />" },
-    { "<GuiElement Text=\"HitmanMoney\"", "<GuiElement Text=\"HitmanMoney\" Type=\"ShowVar\" X=\"281\" Template=\"HeaderLeftPos\" />" },
-    { "<GuiElement Template=\"OpenUpgradeScreen\" UpgradeType=\"Custom_Pistol\"",
-        "<GuiElement Template=\"OpenUpgradeScreen\" UpgradeType=\"Custom_Pistol\" Text=\"HandGun\" Y=\"88\" ButtonGraphic=\"Custom_Pistol\" />" },
 };
 
 static const char s_szPcPremissDetailsLegend[] =
@@ -545,6 +521,91 @@ static const char s_szXenonBriefingLegends[] =
 static const char s_szXenonBriefingTextLegend[] = XENON_BRIEFING_TEXT_FRAME
     "<GuiElement Type=\"CloseWindow\" Text=\"Buttons/Back\" Font=\"Menu\" X=\"120\" Y=\"321\" TakeFocus=\"False\" />" XENON_BRIEFING_MONEY;
 
+// The Xbox 360's weapon screens and results (premiss.xml and postmiss.xml), on the
+// same page. The parts below are its button legends, which were text beside a
+// controller's buttons, as entries the mouse can use. Their places are the
+// console's, but the two between the first and the last of an upgrade page's four.
+#define XENON_PAGE_BACK(Y) "<GuiElement Text=\"Buttons/Back\" Type=\"CloseWindow\" X=\"120\" " Y " />"
+#define XENON_PAGE_START \
+    "<GuiElement Text=\"Buttons/StartMissionPC\" Type=\"CheckForNonConcealableWeapons\" Window=\"NonConcealableDialog\" Scene=\"NextScene\" X=\"520\" Template=\"LegendPosY\" Alignment=\"Right\" />"
+#define XENON_PAGE_DISCARD(X) \
+    "<GuiElement Text=\"Buttons/Discard2\" Cancel=\"True\" Type=\"CloseWindow\" X=\"" X "\" Template=\"LegendPosY\" Alignment=\"Center\" />"
+#define XENON_PAGE_LEGEND(NAME, ENTRIES) \
+    "<Template Name=\"" NAME "\"><Navigation Navigation=\"Horizontal\">" XENON_PAGE_BACK("Template=\"LegendPosY\"") ENTRIES "</Navigation></Template>"
+
+// The same with a pad button for the details, which the console had in its legend.
+static const char s_szXenonWeaponSelector[] = "<GuiElement Type=\"WeaponSelector\"";
+static const char s_szXenonPortWeaponSelector[] = "<GuiElement Type=\"WeaponSelector\" ActivateDetails=\"Circle\"";
+
+struct SMenuSpan {
+    const char *pszFirst; // the span starts here
+    const char *pszLast;  // and ends with the next pszEnd after this
+    const char *pszEnd;
+    const char *pszReplace;
+};
+
+static const SMenuSpan s_aXenonPremissSpans[] = {
+    // Lines of text and of weapons are three pixels apart, which a window's default of
+    // three units is not.
+    { "<Template Name=\"PreMission_WT\"", "<Template Name=\"PreMission_WT\"", " ", "<Template LineSpace=\"2\" " },
+    // The game's code adds its own numbers to these two places. From here the five
+    // upgrades are behind the openings of the artwork, and the chosen one's name is on
+    // its line.
+    { "<Template Name=\"UpgradeSelectorPos\" X=\"176\"", "<Template Name=\"UpgradeSelectorPos\" X=\"176\"", "\"176\"",
+        "<Template Name=\"UpgradeSelectorPos\" X=\"45\"" },
+    { "<Template Name=\"UpgradeInfoPos\" X=\"90\" Y=\"195\"", "<Template Name=\"UpgradeInfoPos\" X=\"90\" Y=\"195\"", "\"195\"",
+        "<Template Name=\"UpgradeInfoPos\" X=\"90\" Y=\"178\" ViewPortPosY=\"36\"" },
+    { "<Template Name=\"WeaponSelectLegend\">", "<Template Name=\"WeaponSelectLegend\">", "</Template>",
+        "<Template Name=\"WeaponSelectLegend\">"
+        "<GuiElement Text=\"Buttons/Back\" Type=\"CloseWindow\" MoveButton=\"Left\" MoveFocus=\"WeaponSelector\" Y=\"252\" Template=\"WSL\" />"
+        "<GuiElement Text=\"Buttons/Upgrade\" Type=\"OpenWindow\" Name=\"Upgrade\" MoveButton=\"Left\" MoveFocus=\"WeaponSelector\" Window=\"CustomWeaponMenu\" Template=\"WSL\" />"
+        "<GuiElement Text=\"Buttons/StartMissionPC\" Type=\"CheckForNonConcealableWeapons\" Window=\"NonConcealableDialog\" Name=\"StartMission\" MoveButton=\"Left\" MoveFocus=\"WeaponSelector\" Template=\"WSL\" Scene=\"NextScene\" />"
+        "</Template>" },
+    { "<Template Name=\"WeaponDetailsLegend\">", "<Template Name=\"WeaponDetailsLegend\">", "</Template>",
+        XENON_PAGE_LEGEND("WeaponDetailsLegend",
+            "<GuiElement Text=\"Buttons/Reset\" Type=\"ResetWeaponDetails\" X=\"520\" Template=\"LegendPosY\" Alignment=\"Right\" />") },
+    { "<Template Name=\"CustomWeaponLegend\">", "<Template Name=\"CustomWeaponLegend\">", "</Template>",
+        XENON_PAGE_LEGEND("CustomWeaponLegend", XENON_PAGE_START) },
+    { "<Template Name=\"UpgradeLegend\">", "<Template Name=\"ItemUpgradeLegend\">", "</Template>",
+        XENON_PAGE_LEGEND("UpgradeLegend", XENON_PAGE_DISCARD("310") XENON_PAGE_START)
+            XENON_PAGE_LEGEND("CustomUpgradeLegend",
+                XENON_PAGE_DISCARD("235") "<GuiElement Text=\"Buttons/Details\" Type=\"OpenWindow\" Window=\"WeaponDetailsMenu\" X=\"345\" Template=\"LegendPosY\" Alignment=\"Center\" />" XENON_PAGE_START)
+                XENON_PAGE_LEGEND("ItemUpgradeLegend", XENON_PAGE_DISCARD("310") XENON_PAGE_START) },
+    { "<GuiElement X=\"7.5\" Y=\"194\" Type=\"TextBlock\" Text=\"Buttons/Back2\"", "Type=\"StartMission\"", "/>",
+        "<Navigation Navigation=\"Horizontal\">"
+        "<GuiElement X=\"8\" Y=\"194\" Type=\"CloseWindow\" Text=\"Buttons/Back\" />"
+        "<GuiElement X=\"288\" Y=\"194\" Type=\"StartMission\" Text=\"Buttons/Start\" Alignment=\"Right\" Scene=\"NextScene\" />"
+        "</Navigation>" },
+    { "<Template Name=\"UDD_Options\">", "<Template Name=\"UDD_Options\">", "</Template>",
+        "<Template Name=\"UDD_Options\"><Navigation Navigation=\"Horizontal\">"
+        "<GuiElement Type=\"CloseWindow\" Text=\"Buttons/Cancel2\" X=\"15\" Y=\"169\" />"
+        "<GuiElement Type=\"BuyUpgrade\" Text=\"Buttons/BuyAll\" Alignment=\"Right\" X=\"335\" Y=\"169\" />"
+        "</Navigation></Template>" },
+};
+// Its Back is in a block of three consoles.
+static const char s_szXenonSharedPlatform[] = "<Platform XBOX=\"True\" XENON=\"True\" PS2=\"True\">";
+static const SMenuEdit s_aXenonPremissSharedEdits[] = {
+    { "<GuiElement Type=\"TextBlock\" Text=\"Buttons/Back2\" Y=\"194\" X=\"7.5\"", "<GuiElement Type=\"CloseWindow\" Text=\"Buttons/Back\" Y=\"194\" X=\"8\" />" },
+};
+
+#define XENON_RESULTS_LEGEND(FIRST, LAST) \
+    "<Navigation Navigation=\"Horizontal\"><GuiElement X=\"75\" Y=\"319.5\" " FIRST " TakeFocus=\"False\" />" \
+    "<GuiElement X=\"555\" Y=\"319.5\" Text=\"LevelStats/LS_CONTINUE\" " LAST " Alignment=\"Right\" /></Navigation>"
+#define XENON_RESULTS_BACK "Type=\"CloseWindow\" Text=\"LevelStats/LS_BACK\""
+static const SMenuSpan s_aXenonPostmissSpans[] = {
+    { "<GuiElement X=\"75\" Y=\"319.5\" Type=\"OpenWindow\" Text=\"Buttons/RestartMission\"", "Window=\"LevelPerformance2\"", "/>",
+        XENON_RESULTS_LEGEND("Type=\"OpenWindow\" Text=\"Buttons/RestartMission\" Window=\"RestartConfirmation\" Template=\"Left\"",
+            "Type=\"OpenWindow\" Window=\"LevelPerformance2\"") },
+    { "<GuiElement X=\"75\" Y=\"319.5\" Type=\"CloseWindow\" Text=\"LevelStats/LS_BACK\"", "Window=\"MissionBreakdown\"", "/>",
+        XENON_RESULTS_LEGEND(XENON_RESULTS_BACK, "Type=\"OpenWindow\" Window=\"MissionBreakdown\"") },
+    { "<GuiElement X=\"75\" Y=\"319.5\" Type=\"TextBlock\" Text=\"LevelStats/LS_BACK\"", "Type=\"LevelCompletedBeforeLoadNextScene\"", "/>",
+        XENON_RESULTS_LEGEND(XENON_RESULTS_BACK, "Type=\"LevelCompletedBeforeLoadNextScene\" Window=\"Bribes\"") },
+    { "<GuiElement X=\"75\" Y=\"319.5\" Type=\"TextBlock\" Text=\"LevelStats/LS_BACK\"", "Type=\"ZBribesNavigator\"", "/>",
+        XENON_RESULTS_LEGEND(XENON_RESULTS_BACK, "Type=\"ZBribesNavigator\"") },
+    { "<GuiElement Type=\"TextBlock\" Text=\"Buttons/Select2\"", "<GuiElement Type=\"TextBlock\" Text=\"Buttons/Select2\"", "/>",
+        "<GuiElement Type=\"PadLegend\" Text=\"Buttons/Select2\" Font=\"Menu\" Y=\"119\" X=\"5\" />" },
+};
+
 // The credits have their own size (textcreditsoverridesdl.cpp) and keep the PS2's
 // page.
 static const char s_szCreditsWindow[] = "<Window Name=\"CreditsMenu\" Template=\"Window\">";
@@ -564,7 +625,6 @@ static char *PortPcMenuPrepareBlocks(char *pBuffer, int32 *piSize);
 static int32 s_lBlock;
 static int32 s_lForcedDepth;
 static bool s_bPcDataMenus;
-static bool s_bXenonWeaponSelect;
 // premiss.xml's screens in the PC version's 640x480 layout, and whether the
 // file being read is premiss.xml, whose PC blocks are then all taken.
 static bool s_bPcPremissLayout;
@@ -573,10 +633,12 @@ static bool s_bTakePcBlocks;
 // read that has any.
 static bool s_bReadPcLayout;
 static bool s_bPcLayout;
-// The Xbox 360's own briefing, in the menu file being read and in the last
-// briefing read.
+// The Xbox 360's own page, in the menu file being read, in the last briefing read,
+// and in the last weapon screens and results read.
 static bool s_bTakeXenonBlocks;
 static bool s_bXenonBriefing;
+static bool s_bXenonPremiss;
+static bool s_bXenonPostmiss;
 
 static bool StartsWith(const char *p, const char *pEnd, const char *pszText)
 {
@@ -958,14 +1020,22 @@ static char *ApplyMenuEdits(char *pBuffer, int32 *piSize, const SMenuEdit *pEdit
     return pBuffer;
 }
 
-// A copy of the briefing with its places and sizes halved, from the Xbox 360's pixels
+// A copy of a menu file with its places and sizes halved, from the Xbox 360's pixels
 // to menu units, or pBuffer when there is no memory for it. The PS2's blocks are
-// in those units, and so are the arrows of the port's training hints: the left one
-// every platform shares and the PC's right one.
+// in those units, and so are the arrows of the port's training hints (the left one
+// every platform shares and the PC's right one) and the PC's eye beside a weapon.
 static char *HalveXenonSizes(char *pBuffer, int32 *piSize, bool bOwned)
 {
     static const char *const names[] = {
-        "X", "Y", "W", "H", "Width", "LineSpace", "TextOffsetX", "TextOffsetY", "BrowserX", "BrowserY"
+        "X", "Y", "W", "H", "Width", "LineSpace", "TextOffsetX", "TextOffsetY", "BrowserX", "BrowserY",
+        "HeaderOffset", "ArrowX", "ArrowY", "UpgradeInfoOffset", "ViewPortSizeX", "ViewPortSizeY"
+    };
+    // Parts left as they are, with the end of each.
+    static const SMenuEdit units[] = {
+        { s_szPs2Block, "</Platform>" },
+        { "<Template Name=\"PrevButton\"", "/>" },
+        { "<Template Name=\"NextButton\"", "/>" },
+        { "<ButtonGraphicDefinition Name=\"ButtonGraphicUpgrade\"", "</ButtonGraphicDefinition>" },
     };
     const char *pEnd = pBuffer + *piSize;
     // Half a number has at most two more characters (".5").
@@ -974,9 +1044,13 @@ static char *HalveXenonSizes(char *pBuffer, int32 *piSize, bool bOwned)
         return pBuffer;
     char *pOut = pCopy;
     for (const char *p = pBuffer; p < pEnd;) {
-        const bool bPs2Block = StartsWith(p, pEnd, s_szPs2Block);
-        if (bPs2Block || StartsWith(p, pEnd, "<Template Name=\"PrevButton\"") || StartsWith(p, pEnd, "<Template Name=\"NextButton\"")) {
-            const char *pClose = FindText(p, pEnd, bPs2Block ? "</Platform>" : "/>");
+        const char *pszUnitsEnd = 0;
+        for (const SMenuEdit &part : units) {
+            if (StartsWith(p, pEnd, part.pszFind))
+                pszUnitsEnd = part.pszReplace;
+        }
+        if (pszUnitsEnd) {
+            const char *pClose = FindText(p, pEnd, pszUnitsEnd);
             if (!pClose)
                 pClose = pEnd;
             SDL_memcpy(pOut, p, static_cast<size_t>(pClose - p));
@@ -1005,7 +1079,12 @@ static char *HalveXenonSizes(char *pBuffer, int32 *piSize, bool bOwned)
             SDL_memcpy(pOut, p, lName + 2);
             pOut += lName + 2;
             const int lPixels = SDL_atoi(szNumber);
-            SDL_snprintf(szNumber, sizeof(szNumber), lPixels % 2 ? "%.1f" : "%.0f", lPixels * 0.5);
+            // A text breaks into lines at Width, a whole number. On a screen 512 wide
+            // the game takes 0.8 of it (ZWINDOWS::GetBgScale), on the console's all.
+            if (!SDL_strcmp(pszName, "Width"))
+                SDL_snprintf(szNumber, sizeof(szNumber), "%d", (lPixels * 5 + 7) / 8);
+            else
+                SDL_snprintf(szNumber, sizeof(szNumber), lPixels % 2 ? "%.1f" : "%.0f", lPixels * 0.5);
             const size_t lHalf = SDL_strlen(szNumber);
             SDL_memcpy(pOut, szNumber, lHalf);
             pOut += lHalf;
@@ -1017,6 +1096,26 @@ static char *HalveXenonSizes(char *pBuffer, int32 *piSize, bool bOwned)
     if (bOwned)
         SDL_free(pBuffer);
     return pCopy;
+}
+
+// The PC's weapon screens keep their layout at every UI scale. The texts in them break
+// at their full width, as on the PC, also where the game takes 0.8 of it (FormatText,
+// interfaceoverridesdl.cpp).
+static char *WidenTexts(char *pBuffer, int32 *piSize, const char *pOriginal)
+{
+    static const char szWidth[] = " Width=\"";
+    size_t lPos = 0;
+    while (const char *pFound = FindText(pBuffer + lPos, pBuffer + *piSize, szWidth)) {
+        const char *pNumber = pFound + sizeof(szWidth) - 1;
+        lPos = static_cast<size_t>(pNumber - pBuffer);
+        const char *pQuote = FindText(pNumber, pBuffer + *piSize, "\"");
+        if (!pQuote || pQuote - pNumber > 6)
+            continue;
+        char szNumber[16];
+        SDL_snprintf(szNumber, sizeof(szNumber), "%d", (SDL_atoi(pNumber) * 5 + 2) / 4);
+        pBuffer = ReplaceSpan(pBuffer, piSize, pNumber, pQuote, szNumber, pBuffer != pOriginal);
+    }
+    return pBuffer;
 }
 
 // The Xbox 360's briefing with the port's own parts: legends that can be clicked and
@@ -1036,6 +1135,22 @@ static char *PrepareXenonBriefing(char *pBuffer, int32 *piSize, const char *pOri
         s_szXenonBriefingTextLegend, true);
     return ReplaceInPlatform(pCur, piSize, s_szXenonPlatform, "<GuiElement Type=\"GamePausedTextblock\"",
         "<GuiElement Type=\"GamePausedTextblock\"", "/>", "", true);
+}
+
+// The Xbox 360's weapon screens or results with the port's own parts. Sets *pbTaken
+// when its blocks are to be read.
+static char *PrepareXenonPage(char *pBuffer, int32 *piSize, const SMenuSpan *pSpans, size_t lCount, const char *pOriginal, bool *pbTaken)
+{
+    *pbTaken = false;
+    char *pCur = HalveXenonSizes(pBuffer, piSize, pBuffer != pOriginal);
+    if (pCur == pBuffer)
+        return pBuffer;
+    s_bTakeXenonBlocks = true;
+    *pbTaken = true;
+    for (size_t i = 0; i != lCount; i++)
+        pCur = ReplaceInPlatform(pCur, piSize, s_szXenonPlatform, pSpans[i].pszFirst, pSpans[i].pszLast, pSpans[i].pszEnd,
+            pSpans[i].pszReplace, true);
+    return pCur;
 }
 
 // The port's own parts in the PC version's windows (s_bReadPcLayout).
@@ -1172,6 +1287,11 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
     }
     // Touch keeps the larger windows and the rows further apart.
     const bool bXenonRows = DiscIsXbox360() && !TouchControlsActive();
+    if (bInGame) {
+        if (const char *pCount = FindText(pCur, pCur + *piSize, s_szXenonSaveCount))
+            pCur = ReplaceSpan(pCur, piSize, pCount, pCount + sizeof(s_szXenonSaveCount) - 1,
+                bXenonRows ? s_szXenonSaveCountRows : s_szXenonSaveCountTouch, pCur != pBuffer);
+    }
     if (bInGame && bXenonRows) {
         pCur = ApplyMenuEdits(pCur, piSize, s_aXenonIngameEdits, SDL_arraysize(s_aXenonIngameEdits), pBuffer);
         if (const char *pLegend = FindText(pCur, pCur + *piSize, s_szKeyWindowLegend))
@@ -1220,7 +1340,7 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
         return pCur;
     }
     if (FindText(pCur, pEnd, "Name=\"WeaponSelectMenu\"") != 0) {
-        s_bXenonWeaponSelect = false;
+        s_bXenonPremiss = false;
         s_bPcPremissLayout = PcDataActive() && !DiscIsXbox360();
         if (s_bPcPremissLayout) {
             // The PC installation's art (the Kruger Schmidt title is 543 wide)
@@ -1230,16 +1350,17 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
             s_bTakePcBlocks = true;
             if (const char *pSelector = FindText(pCur, pEnd, s_szPcWeaponSelector))
                 pCur = ReplaceSpan(pCur, piSize, pSelector, pSelector + sizeof(s_szPcWeaponSelector) - 1, s_szPortWeaponSelector, pCur != pBuffer);
-            return pCur;
+            return GpuOriginalUiScale() ? pCur : WidenTexts(pCur, piSize, pBuffer);
         }
         if (DiscIsXbox360()) {
-            char *pXenon = ReplaceInPs2Platform(pCur, piSize, "<ButtonGraphicDefinition Name=\"WeaponIcon\"",
-                "<Window Name=\"WeaponSelectMenu\"", "</Window>", s_szXenonPremissWeaponSelect, pCur != pBuffer);
-            s_bXenonWeaponSelect = pXenon != pCur;
-            pCur = pXenon;
-            // The other screens' titles, funds, first custom weapon and
-            // legends, in the bars of the Xbox 360 art (its XENON positions).
-            pCur = ApplyMenuEdits(pCur, piSize, s_aXenonPremissEdits, SDL_arraysize(s_aXenonPremissEdits), pBuffer);
+            pCur = PrepareXenonPage(pCur, piSize, s_aXenonPremissSpans, SDL_arraysize(s_aXenonPremissSpans), pBuffer, &s_bXenonPremiss);
+            if (s_bXenonPremiss) {
+                pCur = ApplyMenuEdits(pCur, piSize, s_aXenonPremissSharedEdits, SDL_arraysize(s_aXenonPremissSharedEdits), pBuffer,
+                    s_szXenonSharedPlatform);
+                if (const char *pSelector = FindText(pCur, pCur + *piSize, s_szXenonWeaponSelector))
+                    pCur = ReplaceSpan(pCur, piSize, pSelector, pSelector + sizeof(s_szXenonWeaponSelector) - 1, s_szXenonPortWeaponSelector, true);
+                return pCur;
+            }
         }
         pCur = ReplaceInPs2Platform(pCur, piSize, "<GuiElement Text=\"Buttons/Back\" Type=\"TextBlock\"",
             "Type=\"CheckForNonConcealableWeapons\"", "/>", s_szPcPremissWsLegend, pCur != pBuffer);
@@ -1252,6 +1373,12 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
         return pCur;
     }
     if (FindText(pCur, pEnd, "Name=\"MissionBreakdown\"") != 0) {
+        s_bXenonPostmiss = false;
+        if (DiscIsXbox360()) {
+            pCur = PrepareXenonPage(pCur, piSize, s_aXenonPostmissSpans, SDL_arraysize(s_aXenonPostmissSpans), pBuffer, &s_bXenonPostmiss);
+            if (s_bXenonPostmiss)
+                return pCur;
+        }
         return ReplaceInPs2Platform(pCur, piSize, "<GuiElement X=\"140\" Y=\"420\" Type=\"TextBlock\" Text=\"LevelStats/LS_BACK\"",
             "Type=\"LevelCompletedBeforeLoadNextScene\"", "/>", s_szPcPostmissBreakdownFooter, pCur != pBuffer);
     }
@@ -1351,9 +1478,14 @@ bool PortPcMenuElementEnd()
     return true;
 }
 
-bool PortPcMenuXenonWeaponSelect()
+bool PortPcMenuXenonPremiss()
 {
-    return s_bXenonWeaponSelect;
+    return s_bXenonPremiss;
+}
+
+bool PortPcMenuXenonPostmiss()
+{
+    return s_bXenonPostmiss;
 }
 
 bool PortPcMenuPremissLayout()

@@ -13,9 +13,14 @@
 // (PortPcMenuOriginalLayout): in the disc's they run past the DETAILS panel, the
 // screen's edge and the 460-wide training window
 // (docs/development/port/enhancements.md).
+//
+// The Xbox 360's own pages (PortMenuIsXenonPage) are laid out for a shorter screen. The
+// places the game's code adds to them are fitted to that disc's artwork here.
 #include "hitman3/gui/menu/elements/briefingmenu.h"
 #include "hitman3/gui/menu/elements/inventorymenu.h"
 #include "hitman3/gui/menu/elements/textslider.h"
+#include "hitman3/gui/menu/elements/upgradeinfo.h"
+#include "hitman3/gui/menu/elements/weaponupgradeselector.h"
 #include "hitman3/levelcontrol/levelcontrolbase.h"
 #include "hitman3/levelcontrol/levellinking.h"
 #include "hitman3/characters/zhitman3.h"
@@ -35,7 +40,9 @@
 #include "engine/zwindows/xmlinterface/windows/windowinterface.h"
 #include "engine/zwindows/zbutton.h"
 #include "engine/zwindows/interface.h"
+#include "engine/zwindows/zlineobj.h"
 #include "engine/zwindows/winsys.h"
+#include "engine/zstdlib/ccom.h"
 #include "engine/geomsbase/zgroup.h"
 #include "engine/geomsbase/zcamera.h"
 #include "engine/drawing/renderbase.h"
@@ -47,7 +54,6 @@
 #include "engine/zwindows/xmlinterface/readers/_sdl/pcmenublockssdl.h"
 #include "hitman3/gui/_sdl/pchudsdl.h"
 #include "hitman3/gui/_sdl/pclayoutsdl.h"
-#include "engine/system/_sdl/disc.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
 
 // The copied game code below switches on enums without every value, as the game does.
@@ -95,6 +101,13 @@ struct PortHM3HintDetail : ZHM3HintDetail {
         OBM_SYMBOL(_ZN14ZHM3HintDetail5SetupEPfP16ZResourceManagerP9ZWINGROUP);
 };
 
+// The width to set for a text that breaks at lWidth units. Outside the PC's own windows
+// the game takes 0.8 of what is set (FormatText, interfaceoverridesdl.cpp).
+static int32 FullLineWidth(int32 lWidth)
+{
+    return PortPcMenuOriginalLayout() ? lWidth : (lWidth * 5 + 2) / 4;
+}
+
 // The PC fonts need slightly tighter spacing to fit the 325-unit briefing
 // panel. GetLineObj resets this on reuse, including for the shadow.
 static void FitBriefingColumn(ZWINGROUP *group)
@@ -124,7 +137,9 @@ ZGUIElementLink PortHM3Objectives::PortSetup(float *v2Pos, ZResourceManager *pRe
     // Port: the PC layout's row spacing, indent and column.
     const bool bPcLayout = PortPcLayout();
     const bool bXenon = PortPcMenuXenonBriefing();
-    const bool fitColumns = !bXenon && bPcLayout && (DiscIsXbox360() || TouchControlsActive());
+    // The PC's columns are its own window's; in the disc's narrower one they run
+    // past the panel.
+    const bool fitColumns = !bXenon && bPcLayout && (!PortPcMenuOriginalLayout() || TouchControlsActive());
     const int32 lRowSpacing = bXenon ? XENON_ROW_SPACING : bPcLayout ? 18
                                                                      : 16;
     zstring szLocaleKey;
@@ -237,8 +252,9 @@ ZGUIElementLink PortHM3ObjectivesBrief::PortSetup(float *v2Pos, ZResourceManager
 //
 // PC 0x00685370: the list is at x + 70 (the short list at x + 10; PS2 x + 0), starts
 // at y - 55 (the short list at y - 46; PS2 - 55 and - 45), has rows 18 apart (PS2
-// 16) and lines 260 wide (PS2 330). The capitals go through zstring::to_upper,
-// which pc_fixes replaces (zstringoverridesdl.cpp).
+// 16) and lines 260 wide (PS2 330, of which the game takes 0.8). Its x belongs to its
+// own window. The capitals go through zstring::to_upper, which pc_fixes replaces
+// (zstringoverridesdl.cpp).
 ZGUIElementLink ZHM3InfoList::Setup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent)
 {
     ZGUIElementLink ElementLink = ZNavigator::Setup(v2Pos, pResourceManager, pParent);
@@ -250,7 +266,8 @@ ZGUIElementLink ZHM3InfoList::Setup(float *v2Pos, ZResourceManager *pResourceMan
     const bool bXenon = PortPcMenuXenonBriefing();
     const int32 lRowSpacing = bXenon ? XENON_ROW_SPACING : bPcLayout ? 18
                                                                      : 16;
-    const float fXOffset = bXenon ? (m_bShortList ? 8.0f : 38.0f) : !bPcLayout ? 0.0f
+    const bool bPcWindow = PortPcMenuOriginalLayout();
+    const float fXOffset = bXenon ? (m_bShortList ? 8.0f : 38.0f) : !bPcWindow ? 0.0f
         : m_bShortList                                                         ? 10.0f
                                                                                : 70.0f;
     GetHM3GameData()->GetOSD()->GetInfoDisplay()->ShowExclamationMark(false, 10.0f, false);
@@ -285,8 +302,8 @@ ZGUIElementLink ZHM3InfoList::Setup(float *v2Pos, ZResourceManager *pResourceMan
         }
         m_apInfoText[iCurrentInfoIdx] = pResourceManager->GetTextGroup(v2LocalPos, pColorSet, pParent, 1 << ZWINOBJ::TYPE_Background, ZResourceManager::FT_MENU, true, ZResourceManager::ELEFT);
         m_apInfoText[iCurrentInfoIdx]->SetLineSpacing(-8);
-        SetLineWidth(m_apInfoText[iCurrentInfoIdx], bXenon ? 350 : bPcLayout ? 260
-                                                                             : 330);
+        SetLineWidth(m_apInfoText[iCurrentInfoIdx], bXenon ? FullLineWidth(350) : bPcWindow ? 260
+                                                                                            : 330);
         zstring szTmp = infoStruct.pText;
         szTmp.to_upper();
         m_apInfoText[iCurrentInfoIdx]->SetText(szTmp.c_str());
@@ -421,7 +438,7 @@ ZGUIElementLink PortHM3HintDetail::PortSetup(float *v2Pos, ZResourceManager *pRe
     else
         szLocaleKey.format("/%s/MissionObjectives/Hints/%s", pLevelLinking->GetCurrentLevelName(), szIntelNumber.c_str());
     // Port: the text's width on the Xbox 360's page.
-    SetLineWidth(m_pText, PortPcMenuXenonBriefing() ? 250 : 200);
+    SetLineWidth(m_pText, PortPcMenuXenonBriefing() ? FullLineWidth(250) : 200);
     SetLineSpace(m_pText, -5);
     m_pText->SetText(g_pEngineData->m_pLocaleResources->GetResourceText("", szLocaleKey.c_str()));
     return ElementLink;
@@ -750,7 +767,7 @@ void ZHM3InventoryMenu::UpdateItemInfo()
                 v2OffsetPos[1] = 36.0f;
                 v2add(v2LocalPos, m_v2DefaultPos, v2OffsetPos);
                 // Port: the PC layout's width.
-                SetLineWidth(m_pDescription, PortPcLayout() ? 300 : 360);
+                SetLineWidth(m_pDescription, PortPcLayout() ? FullLineWidth(300) : 360);
                 SetLineSpace(m_pDescription, -4);
                 m_pDescription->SetPos(v2LocalPos[0], v2LocalPos[1], 0.0f);
                 if (pEntry->m_eItemType == eHM3Binoculars) {
@@ -778,6 +795,142 @@ void ZHM3InventoryMenu::UpdateItemInfo()
             break;
         }
     }
+}
+
+void LowerPrio(ZWINGROUP *pWingroup, uint8 iLower);
+
+// Port copy of 0x003c77a8: ZUpgradeSelector::SWeaponUpgrade::Setup (760 bytes) (src/hitman3/gui/menu/elements/weaponupgradeselector.cpp)
+//
+// The number and the tier's squares show through openings in the artwork. The Xbox
+// 360's are closer to the picture.
+void ZUpgradeSelector::SWeaponUpgrade::Setup(float *v2Pos, zstring Background, zstring Icon,
+    ZResourceManager *pResourceManager, ZWINGROUP *pParent, zstring Tier, bool bAddRedOverlay)
+{
+    const bool bXenon = PortPcMenuXenonPremiss();
+    if (!m_pParent) {
+        m_pParent = pResourceManager->GetWingroup(pParent);
+        V3 v3Pos;
+        zmath::vset(v3Pos, v2Pos[0], v2Pos[1]);
+        m_pParent->SetPos(v3Pos);
+    }
+    ZColorSet ColorSet;
+    if (!m_pText) {
+        V2 v2TextPos = { bXenon ? 50.0f : 52.0f, bXenon ? 9.0f : -2.0f };
+        m_pText = pResourceManager->GetTextGroup(v2TextPos, &ColorSet, m_pParent, 1 << ZWINOBJ::TYPE_Normal,
+            ZResourceManager::FT_MENU, false, ZResourceManager::ECENTER);
+        for (ZBaseGeom *pBaseGeom = m_pText->m_pGroupFirst; pBaseGeom; pBaseGeom = pBaseGeom->Next()) {
+            ZGEOM *pGeom = pBaseGeom->m_pExtraGeom;
+            if (IsGeomType<ZLINEOBJ>(pGeom))
+                static_cast<ZWINOBJ *>(pGeom)->SetPriority(8);
+        }
+        LowerPrio(m_pText, 6);
+    } else {
+        m_pText->Hide(false);
+    }
+    V2 v2ObjPos = { 0.0f, 0.0f };
+    pResourceManager->ReleaseGraphic(m_apGraphic[BACKGROUND]);
+    pResourceManager->ReleaseGraphic(m_apGraphic[ICON]);
+    pResourceManager->ReleaseGraphic(m_apGraphic[TIER]);
+    pResourceManager->ReleaseGraphic(m_apGraphic[RED_OVERLAY]);
+    m_apGraphic[BACKGROUND] = pResourceManager->GetGraphic(v2ObjPos, &ColorSet, m_pParent, Background.c_str(),
+        ZResourceManager::ELEFT, -1);
+    LowerPrio(m_apGraphic[BACKGROUND], 7);
+    m_apGraphic[ICON] = pResourceManager->GetGraphic(v2ObjPos, &ColorSet, m_pParent, Icon.c_str(),
+        ZResourceManager::ELEFT, -1);
+    LowerPrio(m_apGraphic[ICON], 7);
+    if (!m_apGraphic[FRAME]) {
+        m_apGraphic[FRAME] = pResourceManager->GetGraphic(v2ObjPos, &ColorSet, m_pParent, "FrameGray*",
+            ZResourceManager::ELEFT, -1);
+    }
+    LowerPrio(m_apGraphic[FRAME], 9);
+    m_apGraphic[RED_OVERLAY] = 0;
+    if (bAddRedOverlay) {
+        m_apGraphic[RED_OVERLAY] = pResourceManager->GetGraphic(v2ObjPos, &ColorSet, m_pParent, "RedOverlay*",
+            ZResourceManager::ELEFT, -1);
+    }
+    LowerPrio(m_apGraphic[RED_OVERLAY], 9);
+    v2ObjPos[1] = bXenon ? 52.0f : 63.0f;
+    v2ObjPos[0] = 22.0f;
+    m_apGraphic[TIER] = pResourceManager->GetGraphic(v2ObjPos, &ColorSet, m_pParent, Tier.c_str(),
+        ZResourceManager::ELEFT, -1);
+    LowerPrio(m_apGraphic[TIER], 7);
+}
+
+// Port copy of 0x003c5a80: ZUpgradeInfo::Setup (1088 bytes) (src/hitman3/gui/menu/elements/upgradeinfo.cpp)
+//
+// Below the name the lines are three quarters as far apart on the Xbox 360's page: the
+// price is then on the dotted line of its artwork.
+ZGUIElementLink ZUpgradeInfo::Setup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent)
+{
+    m_pResourceManager = pResourceManager;
+    m_pParent = pResourceManager->GetWingroup(pParent);
+    m_pParent->SetPos(v2Pos[0], v2Pos[1], 0.0f);
+
+    V2 av2Pos[NUM_OF_TEXTOBJ];
+    av2Pos[NAME][0] = 60.0f;
+    av2Pos[NAME][1] = 30.0f;
+    av2Pos[DESCRIPTION_HEADER][0] = static_cast<float>(m_iUpgradeInfoOffset);
+    av2Pos[DESCRIPTION_HEADER][1] = 30.0f;
+    av2Pos[TIER][0] = 410.0f;
+    av2Pos[TIER][1] = 30.0f;
+    av2Pos[INFO1][0] = static_cast<float>(m_iUpgradeInfoOffset);
+    av2Pos[INFO1][1] = 53.0f;
+    av2Pos[INFO2][0] = static_cast<float>(m_iUpgradeInfoOffset);
+    av2Pos[INFO2][1] = 73.0f;
+    av2Pos[INF03][0] = static_cast<float>(m_iUpgradeInfoOffset);
+    av2Pos[INF03][1] = 93.0f;
+    av2Pos[INFO4][0] = static_cast<float>(m_iUpgradeInfoOffset);
+    av2Pos[INFO4][1] = 113.0f;
+    av2Pos[INFO5][0] = static_cast<float>(m_iUpgradeInfoOffset);
+    av2Pos[INFO5][1] = 133.0f;
+    av2Pos[INFO6][0] = static_cast<float>(m_iUpgradeInfoOffset);
+    av2Pos[INFO6][1] = 133.0f;
+    av2Pos[INFO7][0] = 110.0f;
+    av2Pos[INFO7][1] = 90.0f;
+    if (PortPcMenuXenonPremiss()) {
+        for (V2 &v2Text : av2Pos)
+            v2Text[1] = 30.0f + (v2Text[1] - 30.0f) * 0.75f;
+    }
+
+    for (int i = 0; i < NUM_OF_TEXTOBJ; ++i) {
+        ZColorSet *pColorSet = m_pColorSet;
+        ZResourceManager::EAlignment eAlignment = ZResourceManager::ELEFT;
+        if (i < static_cast<unsigned int>(INFO1))
+            pColorSet = m_pHeaderColorSet;
+        if (i == INFO7) {
+            pColorSet = m_pNonBuyableColorSet;
+            eAlignment = ZResourceManager::ECENTER;
+        }
+        m_apText[i] = pResourceManager->GetTextGroup(av2Pos[i], pColorSet, m_pParent, 1 << ZWINOBJ::TYPE_Normal, m_eFontType, m_bShadow, eAlignment);
+    }
+
+    m_iUpgradeInFocus = m_pUpgradeInterface->m_iFocus;
+    m_iUpgradeState = m_pUpgradeInterface->m_pWeaponUpgrade->GetState(m_iUpgradeInFocus);
+
+    zstring s3dGroup = m_pUpgradeInterface->m_pWeaponUpgrade->Get3dGroup();
+    REF rGroup = CComRead(g_pEngineData->GetSceneCom(), s3dGroup.c_str());
+    m_pUpgradeGroup = static_cast<ZGROUP *>(ZGEOM::RefToPtr(rGroup));
+    m_pUpgradeCam = m_pResourceManager->GetMenu3DCam();
+
+    V3 v3ParentPos;
+    pParent->GetPos(v3ParentPos);
+    V2 v2ViewPortPos = {
+        v3ParentPos[0] + v2Pos[0] + m_v2ViewPortPos[0],
+        v3ParentPos[1] + v2Pos[1] + m_v2ViewPortPos[1],
+    };
+    m_pUpgradeCam->SetViewPort(v2ViewPortPos, m_v2ViewPortSize);
+    m_pUpgradeCam->ClearBackground(m_bShowViewSpace);
+    m_pUpgradeCam->m_pCamera->GetPos(m_v3CamPos);
+    m_pUpgradeCam->m_pCamera->GetMat(m_v3CamM33);
+
+    m_apText[INFO7]->SetText(g_pEngineData->m_pLocaleResources->GetResourceText("AllLevels/Interface", "NotAvailable"));
+    zstring sText;
+    g_pGameData->InsertIconsInText(sText, g_pEngineData->m_pLocaleResources->GetResourceText("AllLevels/Interface", "UpgradeDescription"), false);
+    m_apText[DESCRIPTION_HEADER]->SetText(sText.c_str());
+
+    SetupTextGraphic();
+
+    return ZGUIElementLink(400.0f, 150.0f);
 }
 
 // The training hint's PREVIOUS and NEXT. Their window releases their buttons

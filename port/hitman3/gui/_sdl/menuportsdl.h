@@ -32,6 +32,9 @@ ZButtonConfigurationList *PortButtonConfigurationList();
 // (pchudsdl.cpp).
 bool PortMenuShows3DItems(const char *pszWindowName);
 bool PortMenuIsBriefing(const char *pszWindowName);
+// The windows on the Xbox 360's own 640x360 page: its briefing, its weapon screens and
+// its results, when their menu files took its layout (pcmenublockssdl.h).
+bool PortMenuIsXenonPage(const char *pszWindowName);
 bool PortMapAreasOpen();
 void PortMapAreaTap(float x, float y);
 // The menu mouse: the geom under a position in screen pixels.

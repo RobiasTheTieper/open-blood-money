@@ -289,10 +289,10 @@ static bool WideMenuScene(const char *pszScene)
     return false;
 }
 
-// Prepares the PC fonts' letters for drawing larger than their pictures.
+// Prepares the PC and Xbox 360 fonts' letters for drawing larger than their pictures.
 void ZRenderDllSDL::InstallPcLetters()
 {
-    if (!PcDataActive() || DiscIsXbox360())
+    if (!PcDataActive())
         return;
     uint32 lLetters = 0;
     SPcLetter *pLetters = PcLettersFind(m_pPrimBuffer, m_pPrimBufferEnd - m_pPrimBuffer, &lLetters);

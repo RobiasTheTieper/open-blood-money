@@ -258,17 +258,20 @@ OBM_PRIVATE_MEMBER(ControlRight, ZCONTROL, REF, m_rRightControl);
 // pcmenublockssdl.cpp). The PC puts the button 290 right of the row (PC
 // 0x683680, +const 290) in its own, wider layout (the selector at x 41 and the
 // selected weapons at 430), which the PC installation's data uses here too. The
-// Xbox 360 art's left panel is wider (s_szXenonPremissWeaponSelect), so the eye
-// goes right of the names. In the PS2 layout (21 and 348) 290 is inside the
-// selected-weapons panel, so the eye goes 247 right of the row, between the
-// weapon names and the panel.
+// Xbox 360's left panel is wider, so the eye goes right of the names. In the PS2
+// layout (21 and 348) 290 is inside the selected-weapons panel, so the eye goes
+// 247 right of the row, between the weapon names and the panel.
 static const float WEAPON_DETAIL_BUTTON_X = 247.0f;
-static const float WEAPON_DETAIL_BUTTON_X_XENON = 325.0f;
+static const float WEAPON_DETAIL_BUTTON_X_XENON = 305.0f;
 static const float WEAPON_DETAIL_BUTTON_X_PC = 290.0f;
 // The eye graphic is 11 above its button and the name is TextOffsetY below
 // the row. This centres the eye on the name.
 static const float WEAPON_DETAIL_BUTTON_Y = -2.0f;
 static const int32 WEAPON_DETAIL_BUTTON_ID = 1000;
+
+// The rows of the selector. The Xbox 360's panel is less tall, in menu units.
+static const int32 WEAPON_ROW = 35;
+static const int32 WEAPON_ROW_XENON = 28;
 
 // The selector whose detail buttons were last shown or hidden, and how.
 static const ZWeaponSelector *s_pDetailSelector;
@@ -296,6 +299,8 @@ void ZWeaponSelector::SetupGraphics()
     s_pDetailSelector = 0;
     SetupHeader(ECUSTOM_HEADER, false, 0);
     SetupHeader(ESTANDARD_HEADER, false, 0);
+    const bool bXenon = PortPcMenuXenonPremiss();
+    const int32 lRowHeight = bXenon ? WEAPON_ROW_XENON : WEAPON_ROW;
     int iRow = 0;
     m_iNumOfButtonsDisplayed = 0;
     std::vectorS<SRow, 128> &rows = m_vecRows;
@@ -306,11 +311,11 @@ void ZWeaponSelector::SetupGraphics()
             switch (Row.eContent) {
             case ECUSTOM_HEADER:
             case ESTANDARD_HEADER:
-                SetupHeader(Row.eContent, true, iRow * 35);
+                SetupHeader(Row.eContent, true, iRow * lRowHeight);
                 break;
             case EITEM: {
                 EHM3ItemType eItem = Row.eHM3Item;
-                V2 v2Pos = { m_v2CurrentPos[0], m_v2CurrentPos[1] - 1.0f + static_cast<float>(iRow * 35) };
+                V2 v2Pos = { m_v2CurrentPos[0], m_v2CurrentPos[1] - 1.0f + static_cast<float>(iRow * lRowHeight) };
                 m_apButtons[m_iNumOfButtonsDisplayed] =
                     m_pResourceManager->GetButton(v2Pos, m_pColorSet, m_pParent, GenerateSubId(eItem), 0, 0,
                         m_eAlignment, m_pButtonGraphic, CONTROLSTATE_NORMAL | CONTROLSTATE_FOCUS, m_eFontType, m_bShadow, false);
@@ -327,9 +332,9 @@ void ZWeaponSelector::SetupGraphics()
                     V2 v2TextOffset = { 0.0f, 0.0f };
                     if (m_pButtonGraphic)
                         m_pButtonGraphic->GetTextOffSet(v2TextOffset);
-                    const float fDetailX = PortPcMenuXenonWeaponSelect() ? WEAPON_DETAIL_BUTTON_X_XENON
-                        : PortPcMenuPremissLayout()                      ? WEAPON_DETAIL_BUTTON_X_PC
-                                                                         : WEAPON_DETAIL_BUTTON_X;
+                    const float fDetailX = bXenon   ? WEAPON_DETAIL_BUTTON_X_XENON
+                        : PortPcMenuPremissLayout() ? WEAPON_DETAIL_BUTTON_X_PC
+                                                    : WEAPON_DETAIL_BUTTON_X;
                     V2 v2DetailPos = { m_v2CurrentPos[0] + fDetailX, v2Pos[1] + v2TextOffset[1] + WEAPON_DETAIL_BUTTON_Y };
                     m_apDetailButtons[m_iNumOfButtonsDisplayed] = m_pResourceManager->GetButton(v2DetailPos, m_pColorSet,
                         m_pParent, GenerateSubId(eItem + WEAPON_DETAIL_BUTTON_ID), 0, 0, ZResourceManager::ERIGHT,
@@ -456,7 +461,9 @@ ZGUIElementLink ZUpgradeSelector::Setup(float *v2Pos, ZResourceManager *pResourc
     m_pBackground->SetPos(v3BackgroundPos[0] + v2Pos[0] - 52.0f, v3BackgroundPos[1] + v2Pos[1], 0.0f);
     m_pWeaponUpgrade->Setup();
     v2copy(m_v2CurrentPos, v2Pos);
-    V2 v2ButtonPos = { 235.0f, 98.0f };
+    // Port: the Xbox 360's panel is less tall.
+    const bool bXenon = PortPcMenuXenonPremiss();
+    V2 v2ButtonPos = { 235.0f, bXenon ? 84.0f : 98.0f };
     m_pButton = pResourceManager->GetButton(v2ButtonPos, m_pColorSet, m_pParent, m_iIndex, 0, 0,
         ZResourceManager::ELEFT, 0, CONTROLSTATE_NORMAL | CONTROLSTATE_FOCUS, ZResourceManager::FT_MENU, false, false);
     V2 v2WhiteBorderPos = { 224.0f, 0.0f };
@@ -464,13 +471,17 @@ ZGUIElementLink ZUpgradeSelector::Setup(float *v2Pos, ZResourceManager *pResourc
         ZResourceManager::ELEFT, -1);
     // Port: the PC's 27 and 519 belong to the PC's layout of the upgrade window
     // (UpgradeSelectorPos X 43 against the PS2's -20), which the PC
-    // installation's data uses. The arrows are at the PS2's 44 and 476 otherwise.
+    // installation's data uses. The Xbox 360's artwork has a place for each beside
+    // the panel. The arrows are at the PS2's 44 and 476 otherwise.
     const bool bPcPage = PortPcMenuPremissLayout();
-    V2 v2ArrowPos = { bPcPage ? 27.0f : 44.0f, 25.0f };
+    V2 v2ArrowPos = { bXenon ? 5.0f : bPcPage ? 27.0f
+                                              : 44.0f,
+        25.0f };
     ZButtonGraphic *pButtonGraphic = g_pGameData->m_pMenuElements->GetButtonGraphic("ArrowLeft");
     m_pLeftButton = pResourceManager->GetButton(v2ArrowPos, m_pColorSet, m_pParent, GenerateSubId(1), 0, 0,
         ZResourceManager::ELEFT, pButtonGraphic, CONTROLSTATE_NORMAL | CONTROLSTATE_FOCUS, ZResourceManager::FT_MENU, true, false);
-    v2ArrowPos[0] = bPcPage ? 519.0f : 476.0f;
+    v2ArrowPos[0] = bXenon ? 516.0f : bPcPage ? 519.0f
+                                              : 476.0f;
     v2ArrowPos[1] = 25.0f;
     pButtonGraphic = g_pGameData->m_pMenuElements->GetButtonGraphic("ArrowRight");
     m_pRightButton = pResourceManager->GetButton(v2ArrowPos, m_pColorSet, m_pParent, GenerateSubId(2), 0, 0,

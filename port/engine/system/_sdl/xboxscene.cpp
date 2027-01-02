@@ -14,8 +14,7 @@ using Handles = std::set<std::pair<size_t, size_t> >;
 
 struct SXboxScene {
     Bytes geometry, properties, buffer;
-    std::map<size_t, float> pictureScaleY;
-    bool postMission = false;
+    std::set<size_t> pictures;
     bool newspaper = false;
     std::set<size_t> filters, filterCollections, filterAnims;
     Handles cloth;
@@ -219,6 +218,7 @@ struct Geometry {
     std::vector<size_t> types = { 0x100021 };
     std::set<size_t> keyboards;
     std::set<size_t> menuArrows;
+    std::set<size_t> compasses;
 };
 
 void Properties(SXboxScene &scene, const Geometry &geometry, const Bytes &raw)
@@ -289,14 +289,12 @@ void Properties(SXboxScene &scene, const Geometry &geometry, const Bytes &raw)
                 // PrevButton and NextButton use the original 32x32 canvas.
                 // Halving it shifts the triangle above the label baseline.
                 const bool arrow = width == 32 && height == 32 && geometry.menuArrows.count(geom);
-                if (handle && !page && !arrow && (width != 1280 || height != 720)) {
-                    // The results panels and noise/violence meters use the
-                    // 1280x720 layout. Their 640x480 counterparts keep
-                    // two thirds of the height. Other icons are 2x assets.
-                    const bool panel = scene.postMission && ((width == 860 && height == 465) || (width == 836 && (height == 444 || height == 443)) || (width == 54 && height == 42));
-                    scene.pictureScaleY[handle] = panel ? 2.0f / 3.0f : 0.5f;
+                // So does the map's compass, whose letters stand around 64x64.
+                const bool compass = width == 64 && height == 64 && geometry.compasses.count(geom);
+                if (handle && !page && !arrow && !compass && (width != 1280 || height != 720)) {
+                    scene.pictures.insert(handle);
                     Put(data, fields[1], (width + 1) / 2);
-                    Put(data, fields[2], panel ? (height * 2 + 2) / 3 : (height + 1) / 2);
+                    Put(data, fields[2], (height + 1) / 2);
                 }
             } else if (kind == 0x200458 || kind == 0x2000f6 || kind == 0x20011c) {
                 Check(values.size() >= 2);
@@ -766,6 +764,8 @@ void DecodeGeometry(SXboxScene &scene, const Bytes &original)
         const char *label = reinterpret_cast<const char *>(original.data() + name);
         if (!SDL_strncmp(label, "RightArrow#", 11) || !SDL_strncmp(label, "LeftArrow#", 10))
             geometry.menuArrows.insert(i + 2);
+        if (!SDL_strcmp(label, "Compass"))
+            geometry.compasses.insert(i + 2);
         if (!SDL_strcmp(label, "OnlineBackgroundKeyboardNormal"))
             geometry.keyboards.insert(i + 2);
         Restore(buf, original, name, end);
@@ -903,16 +903,15 @@ void Cloth(Bytes &data, const Bytes &raw, Block b, size_t visible)
 
 void Pictures(Bytes &data, const Blocks &blocks, const SXboxScene &scene)
 {
-    for (const auto &picture : scene.pictureScaleY) {
-        Block b = blocks.at(picture.first);
-        const float scaleY = picture.second;
+    for (size_t handle : scene.pictures) {
+        Block b = blocks.at(handle);
         size_t count = LittleShort(data, b.start);
         Check(4 + 40 * count <= b.size);
         Range(data, b.start, 4 + 40 * count);
         for (size_t pos = b.start + 4; pos < b.start + 4 + 40 * count; pos += 40) {
             for (size_t field : { 0, 4, 28, 32 }) {
                 uint8 *p = data.data() + pos + field;
-                PortWriteF32LE(p, PortReadF32LE(p) * (field == 4 || field == 32 ? scaleY : 0.5f));
+                PortWriteF32LE(p, PortReadF32LE(p) * 0.5f);
             }
         }
     }
@@ -1194,7 +1193,6 @@ void LoadScene(const SZipArchive *archive, SXboxScene &scene)
     int32 gms = ZipArchiveFindSuffix(archive, ".gms");
     if (gms < 0)
         return;
-    scene.postMission = PortEndsWithNoCase(ZipArchiveName(archive, gms), "_postmission.gms");
     scene.newspaper = PortEndsWithNoCase(ZipArchiveName(archive, gms), "_news.gms");
     scene.geometry = ReadRaw(archive, gms);
     scene.properties = ReadRaw(archive, ZipArchiveFindSuffix(archive, ".prp"));

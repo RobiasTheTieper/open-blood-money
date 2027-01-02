@@ -540,6 +540,8 @@ void ModFrontSetText(const char *key, const char *text)
 // menus have square units (PortPcMenuCameraScale).
 static double MenuUnit(bool wide)
 {
+    if (wide && DiscIsXbox360() && Settings().bPcHudSize)
+        return 1; // the disc's own page (PrepareXenonBriefing)
     if (wide && (DiscIsXbox360() || TouchControlsActive()))
         return 14. / 9;
     return Settings().bPcHudSize ? 1 : 7. / 6;

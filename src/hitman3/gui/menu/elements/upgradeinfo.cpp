@@ -15,6 +15,7 @@
 #include "engine/zstdlib/zmath.h"
 #include "hitman3/gui/guitool.h"
 #include "openblood/crt.h"
+#include "openblood/replaceable.h"
 
 // 0x003c592c: ZUpgradeInfo::ZUpgradeInfo (156 bytes)
 ZUpgradeInfo::ZUpgradeInfo() {
@@ -51,7 +52,7 @@ void ZUpgradeInfo::Update(bool bPushed) {
 }
 
 // 0x003c5a80: ZUpgradeInfo::Setup (1088 bytes)
-ZGUIElementLink ZUpgradeInfo::Setup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent) {
+OBM_FN ZGUIElementLink ZUpgradeInfo::Setup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent) {
     m_pResourceManager = pResourceManager;
     m_pParent = pResourceManager->GetWingroup(pParent);
     m_pParent->SetPos(v2Pos[0], v2Pos[1], 0.0f);

@@ -191,6 +191,30 @@ bool PortMenuIsBriefing(const char *name)
     return false;
 }
 
+static bool NameIsIn(const char *name, const char *const *windows, size_t count)
+{
+    for (size_t i = 0; name && i != count; i++) {
+        if (!strcmp(name, windows[i]))
+            return true;
+    }
+    return false;
+}
+
+bool PortMenuIsXenonPage(const char *name)
+{
+    static const char *const premiss[] = {
+        "WeaponSelectMenu", "WeaponDetailsMenu", "CustomWeaponMenu", "WeaponUpgradeMenu", "ItemUpgradeMenu",
+        "ImprovedEquippedDialog", "NonConcealableDialog", "UpgradeDependencyDialog"
+    };
+    static const char *const postmiss[] = {
+        "LevelPerformance", "LevelPerformance2", "MissionBreakdown", "ObjectivsDetail", "HighScores", "Bribes",
+        "RestartConfirmation"
+    };
+    return (PortPcMenuXenonBriefing() && PortMenuIsBriefing(name)) ||
+        (PortPcMenuXenonPremiss() && NameIsIn(name, premiss, SDL_arraysize(premiss))) ||
+        (PortPcMenuXenonPostmiss() && NameIsIn(name, postmiss, SDL_arraysize(postmiss)));
+}
+
 // How much of the 448-line page a menu window fills, about its centre. The small
 // windows (the pause menu, the training hints and the dialogs) know their size.
 // The full-page ones here keep to the 360 lines the Xbox 360 shows
@@ -239,27 +263,45 @@ static void PcPageScale(float *pfScaleX, float *pfScaleY)
     *pfScaleY = fit * GPU_TARGET_HEIGHT / PC_PAGE_HEIGHT;
 }
 
-static bool WindowIsXenonBriefing(IWindowInterface *pWindow)
+// The Xbox 360's own page (PortMenuIsXenonPage), in menu units. It is square, unlike
+// the 512x448 screen it is centred on.
+static const float XENON_PAGE_WIDTH = 640.0f;
+static const float XENON_PAGE_HEIGHT = 360.0f;
+
+static bool WindowIsXenonPage(IWindowInterface *pWindow)
 {
-    return pWindow && PortPcMenuXenonBriefing() && PortMenuIsBriefing(pWindow->GetName());
+    return pWindow && PortMenuIsXenonPage(pWindow->GetName());
+}
+
+// The whole page, as large as the picture and the UI scale allow. On a touch screen
+// only the artwork fills the outer margin: a briefing's Back is at y=321 of 360, 147
+// from the middle with its height, and the other screens' at 327, 158 from it.
+static void XenonPageScale(bool bBriefing, float *pfScaleX, float *pfScaleY)
+{
+    const float fSquare = (3.0f / 4.0f) * GPU_TARGET_WIDTH / GPU_TARGET_HEIGHT;
+    const SDL_FPoint safe = GpuSafeUiScale();
+    float fLines = XENON_PAGE_HEIGHT / safe.y;
+    float fLeft, fWidth, fPixelsW, fPixelsH;
+    if (TouchControlsActive())
+        fLines = SDL_max(XENON_PAGE_HEIGHT, (bBriefing ? 147.0f : 158.0f) * 2.0f / safe.y);
+    else if (Settings().bPcHudSize && InterfaceArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH))
+        fLines = SDL_max(fLines, fPixelsH);
+    *pfScaleY = SDL_min(GPU_TARGET_HEIGHT / fLines, GpuView().fWidth * safe.x / (XENON_PAGE_WIDTH * fSquare));
+    *pfScaleX = *pfScaleY * fSquare;
 }
 
 // The PC version's own windows (PortPcMenuOriginalLayout) are larger than the
-// 512 x 448 screen they are centred on, and the Xbox 360's briefing is wider.
+// 512 x 448 screen they are centred on, and the Xbox 360's pages are wider.
 static bool PcWindowPage(IWindowInterface *pWindow, float *pfWidth, float *pfHeight)
 {
-    if (WindowIsXenonBriefing(pWindow)) {
-        *pfWidth = pWindow->GetWindowSize()[0];
-        *pfHeight = pWindow->GetWindowSize()[1];
-        return true;
-    }
-    if (!pWindow || !PortPcMenuOriginalLayout())
+    if (!pWindow)
         return false;
+    const bool bXenon = WindowIsXenonPage(pWindow);
     const float *v2Size = pWindow->GetWindowSize();
-    if (!(v2Size[0] > GPU_TARGET_WIDTH))
+    if (!(bXenon || PortPcMenuOriginalLayout()) || !(v2Size[0] > GPU_TARGET_WIDTH))
         return false;
     *pfWidth = v2Size[0];
-    *pfHeight = SDL_max(v2Size[1], static_cast<float>(GPU_TARGET_HEIGHT));
+    *pfHeight = bXenon ? v2Size[1] : SDL_max(v2Size[1], static_cast<float>(GPU_TARGET_HEIGHT));
     return true;
 }
 
@@ -285,10 +327,12 @@ bool PortPcMenuPageScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScale
 // Port copy of ZMenu3DCam::SetViewPort (src/engine/zwindows/xmlinterface/system/menu3dcam.cpp, 0x002236c0).
 void ZMenu3DCam::SetViewPort(float *v2Position, float *v2Size)
 {
-    // Port: the weapon models' views on the PC's page shrink with it. Only the
-    // pre-mission weapon screens have them.
+    // Port: the weapon models' views on the PC's page and the Xbox 360's are scaled
+    // with it. Only the pre-mission weapon screens have them.
     float fScaleX = 1.0f, fScaleY = 1.0f;
-    if (PortPcMenuPremissLayout())
+    if (PortPcMenuXenonPremiss())
+        XenonPageScale(false, &fScaleX, &fScaleY);
+    else if (PortPcMenuPremissLayout())
         PcPageScale(&fScaleX, &fScaleY);
     const float fCx = GPU_TARGET_WIDTH * 0.5f;
     const float fCy = GPU_TARGET_HEIGHT * 0.5f;
@@ -321,20 +365,14 @@ bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfSca
     IWindowInterface *pTop = CameraWindow(pMenus, pCamera);
     const char *name = pTop ? pTop->GetName() : 0;
     const float safeWidth = GpuView().fWidth * safe.x / GPU_TARGET_WIDTH;
-    if (WindowIsXenonBriefing(pTop) && TouchControlsActive()) {
-        // As large as the screen has room for. Only the artwork fills the outer
-        // margin: Back is at y=321 of 360, 147 from the middle with its height.
-        const float fSquare = (3.0f / 4.0f) * GPU_TARGET_WIDTH / GPU_TARGET_HEIGHT;
-        const float fLines = pTop->GetWindowSize()[1];
-        *pfScaleY = SDL_min(SDL_min(GPU_TARGET_HEIGHT / fLines, safe.y * GPU_TARGET_HEIGHT * 0.5f / 147.0f),
-            GpuView().fWidth * safe.x / (pTop->GetWindowSize()[0] * fSquare));
-        *pfScaleX = *pfScaleY * fSquare;
+    if (WindowIsXenonPage(pTop)) {
+        XenonPageScale(PortMenuIsBriefing(name), pfScaleX, pfScaleY);
         return true;
     }
     // Without its own layout (pc_hud_size off) the Xbox 360's briefing artwork is
     // 16:9 behind the PS2's page, as on touch screens. Fit the 512x448 template
     // into that aspect, including the background and tap transform.
-    if (PortMenuIsBriefing(name) && !WindowIsXenonBriefing(pTop) && GpuView().bWide && (DiscIsXbox360() || TouchControlsActive())) {
+    if (PortMenuIsBriefing(name) && GpuView().bWide && (DiscIsXbox360() || TouchControlsActive())) {
         // Only the artwork fills the outer margin. Back is at y=401 of 448.
         const float wide = (16.0f / 9.0f) / (4.0f / 3.0f);
         *pfScaleY = SDL_min(1.0f, SDL_min(safe.y / 0.875f, safeWidth / wide));
@@ -486,7 +524,8 @@ bool PortMenuCreditsBackdrop(const ZCAMERA *pCamera)
 void PortPcMenuPageGrow(const ZCAMERA *pCamera, float *pfGrowX, float *pfGrowY)
 {
     *pfGrowX = *pfGrowY = 1.0f;
-    if (!pCamera || !(PortPcMenuOriginalLayout() || PortPcMenuXenonBriefing()) || !g_pGameData || !g_pGameData->GetMenuElements())
+    if (!pCamera || !(PortPcMenuOriginalLayout() || PortPcMenuXenonBriefing() || PortPcMenuXenonPremiss() || PortPcMenuXenonPostmiss()) ||
+        !g_pGameData || !g_pGameData->GetMenuElements())
         return;
     ZXMLGUISystem *pMenus = g_pGameData->GetMenuElements()->GetXMLGUISystem();
     if (!pMenus || pMenus->GetNumOfWindows() <= 0)

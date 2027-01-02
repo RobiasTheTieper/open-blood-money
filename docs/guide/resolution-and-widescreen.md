@@ -26,7 +26,7 @@ Resize the window or choose a fullscreen resolution to change the shape of the p
 
 ## UI scale
 
-**UI scale** in **Settings → Display** sets the size of the HUD, the menus and the credits. The PC version's text stays sharp at every size. On desktop it has three kinds of size:
+**UI scale** in **Settings → Display** sets the size of the HUD, the menus and the credits. The text of the PC version and of the Xbox 360 disc stays sharp at every size. On desktop it has three kinds of size:
 
 - **Original** draws them as the PC game does, one pixel of a picture or letter to one pixel of the window. They get smaller as the resolution rises, up to 1080 lines; a larger screen shows them as large as 1080p does. With the PC game's files the menus also take the PC game's own places.
 - **25 % to 100 %** keep the same proportion of the picture at every resolution. 100 % fits a 640 × 360 layout inside the picture, the size the Xbox 360 version shows it at. Narrower screens leave more vertical room and wider screens leave more horizontal room. Credits retain their 720-line layout.

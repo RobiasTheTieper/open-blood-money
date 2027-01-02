@@ -604,7 +604,7 @@ layout](../port/enhancements.md#pc-hud-and-menu-layout)).
     `<Platform PC XBOX XENON>` block of `premiss.xml` on both discs; the PS2 block's
     `WeaponSelector` element has no `ButtonGraphicUpgrade`.
   - **Port:** with `pc_mouse` the buttons are created and linked as on the PC, 290 right of the
-    row in the PC installation's layout, 325 in the Xbox 360's and 247 in the PS2's (where 290
+    row in the PC installation's layout, 305 in the Xbox 360's and 247 in the PS2's (where 290
     is inside the selected-weapons panel), and hidden
     and unlinked from the rows while the pad is in use.
 - **`ZUpgradeSelector::Setup`** (PS2 0x3c69e0, PC 0x67f760).

@@ -21,9 +21,10 @@ int32 PortPcMenuBlock();
 bool PortPcMenuElementStart(const char *pszName, const char *pszNameAttribute);
 // At the matching element end: true if that element was included this way.
 bool PortPcMenuElementEnd();
-// True when premiss.xml's weapon selection took the Xbox 360 art's layout
-// (s_szXenonPremissWeaponSelect).
-bool PortPcMenuXenonWeaponSelect();
+// True when premiss.xml's weapon screens, and postmiss.xml's results, took the Xbox
+// 360's own layout, on the same page as its briefing (PortPcMenuXenonBriefing).
+bool PortPcMenuXenonPremiss();
+bool PortPcMenuXenonPostmiss();
 // True when premiss.xml's screens took the PC version's 640x480 layout (the PC
 // installation's data).
 bool PortPcMenuPremissLayout();

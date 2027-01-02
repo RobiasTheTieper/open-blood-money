@@ -7,6 +7,7 @@
 #include "common/zstl/zstlstring.h"
 #include "engine/geomsextend/zfactoryproducer.h"
 #include "openblood/crt.h"
+#include "openblood/replaceable.h"
 
 // 0x0020b0e8: GetCharWidth (60 bytes)
 int32 GetCharWidth(const char *&pChar, ZFONT *pFont) {
@@ -31,7 +32,7 @@ int32 GetStringWidth(const char *pszString, int32 iNumChars, ZFONT *pFont) {
 }
 
 // 0x0020b194: FormatText (888 bytes)
-bool FormatText(zstring &sFormattedText, const char *pszInputText, int &iNumOfLines, ZFONT *pFont, int iWidth) {
+OBM_FN bool FormatText(zstring &sFormattedText, const char *pszInputText, int &iNumOfLines, ZFONT *pFont, int iWidth) {
     if (iWidth != 0 && pszInputText != 0) {
         const char *pText = pszInputText;
         sFormattedText.clean();
