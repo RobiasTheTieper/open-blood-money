@@ -618,8 +618,13 @@ SDL_GPUTexture *TextureLettersForDraw(SDrawListSDL *pList, ZTextureSDL *pTexture
         return 0;
     // Loading the page tells whether a pack or mod replaces it.
     bool bLinear;
-    if (TexturePackActive())
+    if (TexturePackActive()) {
         TextureForDraw(pList, pTexture, &bLinear);
+        // The page may have taken the last upload. The letters wait for a later
+        // frame: a refused upload would free their picture.
+        if (pList->pTextureUploads->lNrPending == TEXTURE_MAX_UPLOADS)
+            return 0;
+    }
     SPcLetterPage *pPage = pTexture->m_pLetterPage;
     if (!pTexture->m_bPackReplaced) {
         const uint64 lStart = SDL_GetPerformanceCounter();

@@ -90,6 +90,8 @@ static void ProfileLayout() {
     CHECK(!PortPcMenuOriginalLayout());
     CHECK(PortPcMenuBlock() == 0);
     CHECK(PortPcMenuBlock() == 0);
+    // Neither do the prompts, which ask this.
+    CHECK(!PortPcPixelSize());
 
     // The PC weapon art still needs its own page, and its text now goes
     // through the PS2 formatter's 0.8 width multiplier.
@@ -98,6 +100,36 @@ static void ProfileLayout() {
     Read(weapons, out, sizeof(out));
     CHECK(PortPcMenuPremissLayout());
     CHECK(SDL_strstr(out, R"(Width="100")"));
+}
+
+static void ResultsLayout() {
+    // The results are read without the files that have the PC's windows, after
+    // a mission in which the UI scale may have changed.
+    char results[] =
+        R"(<Platform PS2="True"><Window Name="MissionBreakdown" W="640"/></Platform>)"
+        R"(<Platform PC="True"><Window Name="MissionBreakdown" W="1024"/></Platform>)";
+    s_bXbox = false;
+    s_bOriginal = false;
+    Settings().bPcHudSize = true;
+    Read(s_Frontend);
+    CHECK(!PortPcMenuOriginalLayout());
+    Read(results);
+    CHECK(!PortPcMenuOriginalLayout());
+    const int32 blocks[] = { PortPcMenuBlock(), PortPcMenuBlock() };
+    s_bOriginal = true;
+    Read(results);
+    CHECK(PortPcMenuOriginalLayout());
+    // The blocks taken do not depend on it.
+    CHECK(PortPcMenuBlock() == blocks[0]);
+    CHECK(PortPcMenuBlock() == blocks[1]);
+    s_bOriginal = false;
+    Read(results);
+    CHECK(!PortPcMenuOriginalLayout());
+    // Another file leaves the windows that are open alone.
+    s_bOriginal = true;
+    char other[] = R"(<Window Name="InventoryMenu"/>)";
+    Read(other);
+    CHECK(!PortPcMenuOriginalLayout());
 }
 
 static void WeaponSelector() {
@@ -180,6 +212,14 @@ static void ResizePreview() {
     s_fHeight = 1080;
     s_bOriginal = false;
     CHECK(weapon.Scaled(rect) && rect[0] == 64 && rect[1] == 112);
+    // With pc_hud_size off the Original scale does not shrink the page.
+    s_bOriginal = true;
+    Settings().bPcHudSize = false;
+    CHECK(!PortPcPixelSize());
+    CHECK(weapon.Scaled(rect) && rect[0] == 64 && rect[1] == 112);
+    Settings().bPcHudSize = true;
+    CHECK(PortPcPixelSize());
+    CHECK(weapon.Scaled(rect) && rect[0] != 64);
 }
 
 static void WeaponClip() {
@@ -197,11 +237,17 @@ static void WeaponClip() {
     int32 full[] = { 0, 511, 0, 447 };
     PortPcWeaponPageScissor(view, full);
     CHECK(full[0] == 0 && full[1] == 511 && full[2] == 0 && full[3] == 447);
+    s_bOriginal = true;
+    Settings().bPcHudSize = false;
+    PortPcWeaponPageScissor(view, full);
+    CHECK(full[0] == 0 && full[1] == 511 && full[2] == 0 && full[3] == 447);
+    Settings().bPcHudSize = true;
 }
 
 int main() {
     Settings().lVersion = GAME_VERSION_PC;
     ProfileLayout();
+    ResultsLayout();
     WeaponSelector();
     SwitchBriefing();
     ResizePreview();

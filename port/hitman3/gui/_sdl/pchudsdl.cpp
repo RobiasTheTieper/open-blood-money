@@ -33,6 +33,11 @@ bool PortAutoHudLayout()
     return !DISPLAY_FULLSCREEN_ONLY && Settings().bPcHudSize && !GpuOriginalUiScale();
 }
 
+bool PortPcPixelSize()
+{
+    return Settings().bPcHudSize && GpuOriginalUiScale();
+}
+
 // Fit the 640 x 360 interface, over the UI scale, inside the available picture. Keep the
 // renderer's blur and credits independent of this HUD and menu transform.
 static bool InterfaceArea(float *left, float *width, float *pixelsW, float *pixelsH)
@@ -258,7 +263,7 @@ static float PcPageFit()
     const SDL_FPoint safe = GpuSafeUiScale();
     float fit = SDL_min(1.0f, SDL_min(safe.y, GpuView().fWidth * safe.x / GPU_TARGET_WIDTH));
     float fLeft, fWidth, fPixelsW, fPixelsH;
-    if (GpuOriginalUiScale() && InterfaceArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH))
+    if (PortPcPixelSize() && InterfaceArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH))
         fit = SDL_min(fit, PC_PAGE_HEIGHT / fPixelsH);
     return fit;
 }
@@ -373,6 +378,12 @@ void ZOldViewSDL::UpdateMenuViewport()
         SetViewport(aViewport);
 }
 
+bool PortMenuBackgroundIsScreen()
+{
+    const ZXMLGUISystem *pMenus = g_pGameData && g_pGameData->GetMenuElements() ? g_pGameData->GetMenuElements()->GetXMLGUISystem() : 0;
+    return pMenus && pMenus->*OBM_PRIVATE(XmlGuiGot3dBackground);
+}
+
 bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY)
 {
     if (PortPcMenuIsWeaponPage(pCamera)) {
@@ -463,13 +474,13 @@ bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfSca
 void PortPcInventoryLines(float *pfLines)
 {
     float fLeft, fWidth, fPixelsW, fPixelsH;
-    if (GpuOriginalUiScale() && Settings().bPcHudSize && InterfaceArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH))
+    if (PortPcPixelSize() && InterfaceArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH))
         *pfLines = fPixelsH;
 }
 
 bool PortPcInventoryCameraTransform(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY, float *pfOffsetY)
 {
-    if (!pCamera || !GpuOriginalUiScale() || !Settings().bPcHudSize || !g_pGameData || !g_pGameData->GetMenuElements())
+    if (!pCamera || !PortPcPixelSize() || !g_pGameData || !g_pGameData->GetMenuElements())
         return false;
     ZXMLGUISystem *pMenus = g_pGameData->GetMenuElements()->GetXMLGUISystem();
     if (!pMenus || pMenus->GetNumOfWindows() <= 0)

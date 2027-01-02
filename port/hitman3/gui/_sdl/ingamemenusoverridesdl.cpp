@@ -258,7 +258,7 @@ enum class ActionRow { Drop,
 static SDL_FPoint ActionRowOffset(const SActionPrompt &prompt, ActionRow row, float x, float y)
 {
     // At the PC's pixel size the rows keep the PC's places.
-    if (!prompt.PortLabel() || GpuOriginalUiScale())
+    if (!prompt.PortLabel() || PortPcPixelSize())
         return {};
     float width, height;
     PortPcHudResolution(&width, &height);
@@ -331,7 +331,7 @@ static bool PortDrawKeyLabel(ZActionMenuFade *pMenu, ZDrawBuffer *pDrawBuffer, Z
     if (bGlyph)
         lAlpha = static_cast<uint8>(lAlpha + lAlpha * (255 - lAlpha) / (2 * 255));
     // The standalone action buttons have more room than inline text.
-    const float size = bGlyph && !PortAutoHudLayout() && !GpuOriginalUiScale() ? 2.0f : 1.0f;
+    const float size = bGlyph && !PortAutoHudLayout() && !PortPcPixelSize() ? 2.0f : 1.0f;
     V2 scale = { size, size };
     pLabel->pKeyText->SetScale(scale, false);
     pLabel->pKeyText->SetAlpha(lAlpha);

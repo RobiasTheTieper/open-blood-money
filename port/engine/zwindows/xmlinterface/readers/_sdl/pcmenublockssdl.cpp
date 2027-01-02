@@ -876,6 +876,11 @@ char *PortPcMenuPrepare(char *pBuffer, int32 *piSize)
     if (FileHasPcLayout(pBuffer, *piSize)) {
         s_bReadPcLayout = UsePcWindows();
         s_bPcLayout = s_bReadPcLayout;
+    } else if (FindText(pBuffer, pBuffer + *piSize, "Name=\"MissionBreakdown\"")) {
+        // The results are read without any of those files. Their blocks are the
+        // same at every UI scale, but FormatText breaks their lines by it, and it
+        // may have changed since the mission's menus were read.
+        s_bPcLayout = UsePcWindows();
     }
     char *pColumn = s_bReadPcLayout ? pBuffer : MoveKeyColumn(pBuffer, piSize);
     if (pColumn == pBuffer)

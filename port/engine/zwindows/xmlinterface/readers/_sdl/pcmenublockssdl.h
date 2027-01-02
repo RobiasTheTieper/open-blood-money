@@ -30,7 +30,7 @@ bool PortPcMenuXenonPostmiss();
 bool PortPcMenuPremissLayout();
 // True when the menus took the PC version's own windows, larger than the PS2's
 // 512 x 448 page. These require PC data, PC HUD sizing and GpuOriginalUiScale.
-// A UI scale changed in play keeps the windows read.
+// A UI scale changed in play keeps the windows read, until the next scene.
 bool PortPcMenuOriginalLayout();
 // True when the briefing took the Xbox 360's own layout, a page of 640 x 360 menu
 // units (the disc's 1280 x 720 pixels).

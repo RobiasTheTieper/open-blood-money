@@ -18,6 +18,9 @@ class ZCAMERA;
 // Desktop fits the HUD and menus to the picture, rather than drawing them at the
 // PC's pixel size (GpuOriginalUiScale).
 bool PortAutoHudLayout();
+// The HUD and menus are drawn at the PC's pixel size: the Original UI scale, which
+// does nothing with pc_hud_size off.
+bool PortPcPixelSize();
 // True while the HUD uses the PC positioning code.
 bool PortPcHudSize();
 // The size ZOSD places its elements in: the HUD area in window pixels with the
@@ -43,6 +46,9 @@ bool PortPcHudCameraScale(const ZCAMERA *pCamera, float *pfLeft, float *pfTop, f
 // items (the inventory and the weapon and upgrade screens). All layouts are
 // additionally constrained to the safe area.
 bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY);
+// A 3D scene is behind the menus. Their background camera then keeps the units of
+// the 512 x 448 screen, whatever the page's size and scale.
+bool PortMenuBackgroundIsScreen();
 // The PC weapon screens use a 640x480 page even when the other menus use
 // the PS2 layout. Clip to that page after fitting it to the picture.
 bool PortPcMenuIsWeaponPage(const ZCAMERA *pCamera);

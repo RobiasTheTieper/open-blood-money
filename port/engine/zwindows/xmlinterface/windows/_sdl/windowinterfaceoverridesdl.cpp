@@ -12,6 +12,11 @@
 // for the window, are left as they are. With the PC's own windows
 // (PortPcMenuOriginalLayout) the pictures still fill the screen, not only the
 // 1024 x 768 pixels the PC gave them.
+//
+// Over a 3D scene the picture's camera keeps the units of the 512 x 448 screen
+// whatever size the page has (PortMenuBackgroundIsScreen). The Xbox 360's pages
+// have 360 lines, so a picture made for the screen, as behind a custom level's
+// results (BuildDebriefing, front.cpp), is centred on the page at its own size.
 #include "engine/zwindows/xmlinterface/windows/windowinterface.h"
 #include "engine/zwindows/xmlinterface/system/resourcemanager.h"
 #include "engine/zwindows/xmlinterface/elements/colorset.h"
@@ -20,13 +25,14 @@
 #include "engine/zwindows/xmlinterface/readers/_sdl/pcmenublockssdl.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
 #include "hitman3/gui/_sdl/menuportsdl.h"
+#include "hitman3/gui/_sdl/pchudsdl.h"
 
 // Port: fits a background picture taller than its window to the window's
 // height and centres it. Only a picture of one ZWINOBJ is changed (the
 // front-end pictures are). Its bounds are scaled by the object's scale
 // (ZWINOBJ::CalcCenSize), so its own size is the half size over that scale;
 // the scale this sets is reset each time the window opens.
-static void FitLargeBackground(ZWINGROUP *pWinGroup, const float *v2Pos, const float *v2WindowSize, bool bSquareUnits)
+static void FitLargeBackground(ZWINGROUP *pWinGroup, const float *v2Pos, const float *v2WindowSize, bool bXenonPage)
 {
     if (!pWinGroup || !pWinGroup->m_pBaseGeom)
         return;
@@ -49,9 +55,11 @@ static void FitLargeBackground(ZWINGROUP *pWinGroup, const float *v2Pos, const f
         return;
     // A logical 512x448 screen is displayed as 4:3. Fit the complete
     // picture using square source pixels, including 16:9 Xbox artwork.
-    const float pixelAspect = bSquareUnits ? 1.0f : (4.0f / 3.0f) * GPU_TARGET_HEIGHT / GPU_TARGET_WIDTH;
-    const float width = bSquareUnits ? v2WindowSize[0] : v2WindowSize[0] * GpuView().fWidth / GPU_TARGET_WIDTH;
-    const float fScale = SDL_min(v2WindowSize[1] / fHeight, width * pixelAspect / fWidth);
+    const float pixelAspect = bXenonPage ? 1.0f : (4.0f / 3.0f) * GPU_TARGET_HEIGHT / GPU_TARGET_WIDTH;
+    const float width = bXenonPage ? v2WindowSize[0] : v2WindowSize[0] * GpuView().fWidth / GPU_TARGET_WIDTH;
+    float fScale = SDL_min(v2WindowSize[1] / fHeight, width * pixelAspect / fWidth);
+    if (bXenonPage && PortMenuBackgroundIsScreen() && fHeight <= GPU_TARGET_HEIGHT + 1.0f)
+        fScale = 1.0f;
     float v2Scale[2] = { fScale / pixelAspect, fScale };
     pPicture->SetScale(v2Scale, false);
     const float *pPicturePos = pPictureGeom->Pos();

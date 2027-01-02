@@ -544,7 +544,8 @@ bool BuildDebriefing(const Host &host)
         // it, and black to both sides, in a graphic that the windows leave out.
         // 512 by 448 is all of a 4:3 screen, on which these windows of 640 are
         // centred, and PICTURE as wide as 16:9. The line more covers the last
-        // row of pixels. A higher graphic would be made to fit
+        // row of pixels. On the Xbox 360's windows, of 360 lines, the graphic is
+        // centred as it is, and a higher one would be made to fit
         // (windowinterfaceoverridesdl.cpp).
         enum { WINDOW = 640,
             WIDTH = 2560,
