@@ -1,5 +1,6 @@
 #include "engine/mods/_sdl/world/reader.h"
 #include "engine/mods/_sdl/worldsurfaces.h"
+#include "engine/system/_sdl/pcdata/pcmaterialfx.h"
 #include "engine/drawing/old/_sdl/drawlistsdl.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
 #include "engine/drawing/old/_sdl/texturesdl.h"
@@ -58,13 +59,14 @@ Host host = { nullptr, allocate, nullptr, [](int) { return true; } };
 
 void collision() {
     // The OCT prefix changes when a room is inserted. Relocate all three
-    // strip kinds and their PC material variants, leaving unrelated data alone.
+    // strip kinds, with the PC's material terms or draw order after them or not,
+    // leaving unrelated data alone.
     Bytes data = zeros(16), directory = zeros(16);
     IdMap expected;
-    auto record = [&](int kind, int base, const char *suffix, uint32 id, uint32 result) {
+    auto record = [&](int kind, int base, const char *suffix, size_t length, uint32 id, uint32 result) {
         Bytes bytes = u16(129) + u16(kind) + zeros(44) + word(id) + zeros(base - 52);
         if (suffix)
-            bytes += string(suffix) + zeros(316);
+            bytes += string(suffix) + zeros(length - 4);
         bytes = align(bytes);
         directory += word(data.size()) + word(bytes.size()) + word(1) + word(0);
         expected[data.size() + 48] = result;
@@ -73,12 +75,13 @@ void collision() {
     for (int kind : { 0, 1, 6 }) {
         int base = kind == 0 ? 72 : kind == 1 ? 144
                                               : 96;
-        record(kind, base, nullptr, 101, 53);
-        record(kind, base, "PMFX", 101, 53);
-        record(kind, base, "DATA", 101, 101);
-        record(kind, base, nullptr, 0, 0);
+        record(kind, base, nullptr, 0, 101, 53);
+        record(kind, base, "PMFX", sizeof(SPcMaterialExtension), 101, 53);
+        record(kind, base, "PORD", sizeof(SPcDrawOrder), 101, 53);
+        record(kind, base, "DATA", sizeof(SPcMaterialExtension), 101, 101);
+        record(kind, base, nullptr, 0, 0, 0);
     }
-    record(3, 72, nullptr, 101, 101);
+    record(3, 72, nullptr, 0, 101, 101);
     put(data, 0, uint32(data.size()));
     put(data, 4, uint32(directory.size() / 16));
     Blocks blocks(data + directory, false);

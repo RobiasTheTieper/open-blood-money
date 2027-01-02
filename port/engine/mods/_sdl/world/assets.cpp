@@ -1,4 +1,5 @@
 #include "reader.h"
+#include "engine/system/_sdl/pcdata/pcmaterialfx.h"
 #include <functional>
 #include "engine/mods/_sdl/modglbparse.h"
 
@@ -167,7 +168,7 @@ struct Importer {
                                                   : 72;
         if (r.size() < base + 4 || r.compare(base, 4, "PMFX"))
             return {};
-        Bytes fx = slice(r, base, 320);
+        Bytes fx = slice(r, base, sizeof(SPcMaterialExtension));
         for (int k : { 8, 10, 12, 14, 16, 18, 20, 22, 140, 228, 230, 232, 234, 236 }) {
             auto id = half(fx, k);
             if (id)
@@ -195,8 +196,9 @@ struct Importer {
     }
     void link(Bytes &s, size_t k, const Edit &edit = {})
     {
-        uint32 id = relocate(at(s, k), edit);
-        put(s, k, id);
+        // The upper three bits are flags (PrimHandleData in primhandlesdl.h).
+        uint32 h = at(s, k);
+        put(s, k, (h & 0xe0000000u) | relocate(h & 0x1fffffffu, edit));
     }
     void material(Bytes &s, size_t k)
     {
@@ -273,10 +275,8 @@ struct Importer {
         int kind = half(r, 2);
         check(kind == 0 || kind == 1 || kind == 6, "unsupported installed model type");
         setup(r);
-        for (int k : { 32, 40, 44, 56 })
+        for (int k : { 32, 36, 40, 44, 56 })
             link(r, k);
-        uint32 colors = at(r, 36);
-        put(r, 36, (colors & 0x80000000u) | relocate(colors & 0x7fffffff));
         put(r, 48, 0u);
         link(r, 60, [&](Bytes &chunks) {
             for (int i = 0; i < byte(r, 67); i++)
@@ -305,7 +305,7 @@ struct Importer {
         if (!fx.empty())
             r.replace(kind == 1 ? 144 : kind == 6 ? 96
                                                   : 72,
-                320, fx);
+                fx.size(), fx);
     }
     uint32 copy(uint32 h)
     {

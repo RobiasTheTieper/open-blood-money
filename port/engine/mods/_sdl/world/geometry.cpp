@@ -1,5 +1,6 @@
 #include "reader.h"
 #include "engine/mods/_sdl/worldsurfaces.h"
+#include "engine/system/_sdl/pcdata/pcmaterialfx.h"
 
 namespace World {
 Blocks::Blocks(Bytes src, bool textures)
@@ -66,8 +67,10 @@ void Blocks::finish(const Host &host, uint32 handle, const IdMap &relocate)
                                                      : 0;
             if (!base)
                 continue;
-            uint32 rounded = (base + 15) & ~15u;
-            if (len == rounded || (len == rounded + 320 && !data.compare(off + base, 4, "PMFX")))
+            // The PC's material terms or its draw order can follow the record.
+            auto padded = [&](size_t more) { return uint32((base + more + 15) & ~size_t(15)); };
+            if (len == padded(0) || (len == padded(sizeof(SPcDrawOrder)) && !data.compare(off + base, 4, "PORD")) ||
+                (len == padded(sizeof(SPcMaterialExtension)) && !data.compare(off + base, 4, "PMFX")))
                 edits.insert(off + 48);
         }
         for (uint32 k : edits) {
