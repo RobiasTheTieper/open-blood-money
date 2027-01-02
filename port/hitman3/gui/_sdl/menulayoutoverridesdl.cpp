@@ -66,6 +66,14 @@ OBM_PRIVATE_MEMBER(ObjectivesBriefResourceManager, ZHM3ObjectivesBrief, ZResourc
 OBM_PRIVATE_MEMBER(BriefingDetailWhoOrWhat, ZHM3BriefingDetail, ZWINGROUP *, m_pWhoOrWhat);
 OBM_PRIVATE_MEMBER(BriefingDetailPic, ZHM3BriefingDetail, ZWINGROUP *, m_pPic);
 OBM_PRIVATE_MEMBER(BriefingDetailDetails, ZHM3BriefingDetail, ZWINGROUP *, m_pDetails);
+OBM_PRIVATE_MEMBER(HintDetailText, ZHM3HintDetail, ZWINGROUP *, m_pText);
+
+// The Xbox 360's own briefing page (PortPcMenuXenonBriefing), in menu units. Its
+// XENON blocks give the panels and the titles; the places the game's code adds to
+// them are fitted to those panels here. Its text has 15 units a line.
+static const int32 XENON_ROW_SPACING = 15;
+// The objectives' panel is 132 to 508, and a banner is 126 wide.
+static const float XENON_COMPLETED_COLUMN = 257.0f;
 
 struct PortHM3Objectives : ZHM3Objectives {
     ZGUIElementLink PortSetup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent)
@@ -80,6 +88,11 @@ struct PortHM3ObjectivesBrief : ZHM3ObjectivesBrief {
 struct PortHM3BriefingDetail : ZHM3BriefingDetail {
     ZGUIElementLink PortSetup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent)
         OBM_SYMBOL(_ZN18ZHM3BriefingDetail5SetupEPfP16ZResourceManagerP9ZWINGROUP);
+};
+
+struct PortHM3HintDetail : ZHM3HintDetail {
+    ZGUIElementLink PortSetup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent)
+        OBM_SYMBOL(_ZN14ZHM3HintDetail5SetupEPfP16ZResourceManagerP9ZWINGROUP);
 };
 
 // The PC fonts need slightly tighter spacing to fit the 325-unit briefing
@@ -110,14 +123,16 @@ ZGUIElementLink PortHM3Objectives::PortSetup(float *v2Pos, ZResourceManager *pRe
     float *m_v2DefaultPos = this->*OBM_PRIVATE(ObjectivesDefaultPos);
     // Port: the PC layout's row spacing, indent and column.
     const bool bPcLayout = PortPcLayout();
-    const bool fitColumns = bPcLayout && (DiscIsXbox360() || TouchControlsActive());
-    const int32 lRowSpacing = bPcLayout ? 18 : 16;
+    const bool bXenon = PortPcMenuXenonBriefing();
+    const bool fitColumns = !bXenon && bPcLayout && (DiscIsXbox360() || TouchControlsActive());
+    const int32 lRowSpacing = bXenon ? XENON_ROW_SPACING : bPcLayout ? 18
+                                                                     : 16;
     zstring szLocaleKey;
     zstring szTmp;
     V2 v2OffsetPos;
     m_pParent = pParent;
     m_pResourceManager = pResourceManager;
-    float fYOffset = -44.0f;
+    float fYOffset = bXenon ? -15.0f : -44.0f;
     v2copy(m_v2DefaultPos, v2Pos);
     ZColorSet *pColorSetGreen = g_pGameData->GetMenuElements()->GetColorSet("Green");
     ZColorSet *pColorSetWhite = g_pGameData->GetMenuElements()->GetColorSet("White");
@@ -131,7 +146,8 @@ ZGUIElementLink PortHM3Objectives::PortSetup(float *v2Pos, ZResourceManager *pRe
             V2 v2LocalPos;
             v2add(v2LocalPos, v2Pos, v2OffsetPos);
             m_apObjectiveText[i] = pResourceManager->GetTextGroup(v2LocalPos, pColorSetGreen, m_pParent, 1 << ZWINOBJ::TYPE_Background, ZResourceManager::FT_MENU, true, ZResourceManager::ELEFT);
-            v2LocalPos[0] += bPcLayout && !fitColumns ? 220.0f : 205.0f;
+            v2LocalPos[0] += bXenon ? XENON_COMPLETED_COLUMN : bPcLayout && !fitColumns ? 220.0f
+                                                                                        : 205.0f;
             m_apCompletedText[i] = pResourceManager->GetTextGroup(v2LocalPos, pColorSetWhite, m_pParent, 1 << ZWINOBJ::TYPE_Background, ZResourceManager::FT_MENU, true, ZResourceManager::ELEFT);
             if (fitColumns) {
                 FitBriefingColumn(m_apObjectiveText[i]);
@@ -182,16 +198,19 @@ ZGUIElementLink PortHM3ObjectivesBrief::PortSetup(float *v2Pos, ZResourceManager
     ZWINGROUP **m_apObjectiveText = this->*OBM_PRIVATE(ObjectivesBriefText);
     ZWINGROUP *&m_pParent = this->*OBM_PRIVATE(ObjectivesBriefParent);
     ZResourceManager *&m_pResourceManager = this->*OBM_PRIVATE(ObjectivesBriefResourceManager);
-    // Port: the PC layout's start and row spacing.
+    // Port: the PC layout's start and row spacing, or the Xbox 360 page's.
     const bool bPcLayout = PortPcLayout();
-    const int32 lRowSpacing = bPcLayout ? 18 : 16;
+    const bool bXenon = PortPcMenuXenonBriefing();
+    const int32 lRowSpacing = bXenon ? XENON_ROW_SPACING : bPcLayout ? 18
+                                                                     : 16;
     zstring szLocaleKey;
     zstring szTmp;
     V2 v2OffsetPos;
     m_pParent = pParent;
     m_pResourceManager = pResourceManager;
-    float fXOffset = 155.0f;
-    float fYOffset = bPcLayout ? -35.0f : -37.0f;
+    float fXOffset = bXenon ? 75.0f : 155.0f;
+    float fYOffset = bXenon ? -11.0f : bPcLayout ? -35.0f
+                                                 : -37.0f;
     ZColorSet *pColorSetGreen = g_pGameData->m_pMenuElements->GetColorSet("Green");
     int j = 0;
     for (int i = 0; i < 6; i++) {
@@ -225,16 +244,22 @@ ZGUIElementLink ZHM3InfoList::Setup(float *v2Pos, ZResourceManager *pResourceMan
     ZGUIElementLink ElementLink = ZNavigator::Setup(v2Pos, pResourceManager, pParent);
     ZStackArrayInsert<30, ZInfoDisplay::sInfoStruct, TIMETYPE> infoHistory = GetHM3GameData()->GetOSD()->GetInfoDisplay()->m_InfoHistory;
     float fYOffset = -55.0f;
-    // Port: the PC layout's column, start, row spacing and line width.
+    // Port: the PC layout's column, start, row spacing and line width, or the Xbox
+    // 360 page's.
     const bool bPcLayout = PortPcLayout();
-    const int32 lRowSpacing = bPcLayout ? 18 : 16;
-    const float fXOffset = !bPcLayout ? 0.0f : m_bShortList ? 10.0f
-                                                            : 70.0f;
+    const bool bXenon = PortPcMenuXenonBriefing();
+    const int32 lRowSpacing = bXenon ? XENON_ROW_SPACING : bPcLayout ? 18
+                                                                     : 16;
+    const float fXOffset = bXenon ? (m_bShortList ? 8.0f : 38.0f) : !bPcLayout ? 0.0f
+        : m_bShortList                                                         ? 10.0f
+                                                                               : 70.0f;
     GetHM3GameData()->GetOSD()->GetInfoDisplay()->ShowExclamationMark(false, 10.0f, false);
     GetHM3GameData()->GetOSD()->GetInfoDisplay()->ShowTickoffMark(false, 10.0f);
     if (m_bShortList) {
         fYOffset = bPcLayout ? -46.0f : -45.0f;
     }
+    if (bXenon)
+        fYOffset = m_bShortList ? -18.0f : -32.0f;
     int8 i = 0;
     uint8 iCurrentInfoIdx = 0;
     for (; i < (m_bShortList && infoHistory.Count() != 0 ? 4 : 13); i++) {
@@ -260,7 +285,8 @@ ZGUIElementLink ZHM3InfoList::Setup(float *v2Pos, ZResourceManager *pResourceMan
         }
         m_apInfoText[iCurrentInfoIdx] = pResourceManager->GetTextGroup(v2LocalPos, pColorSet, pParent, 1 << ZWINOBJ::TYPE_Background, ZResourceManager::FT_MENU, true, ZResourceManager::ELEFT);
         m_apInfoText[iCurrentInfoIdx]->SetLineSpacing(-8);
-        SetLineWidth(m_apInfoText[iCurrentInfoIdx], bPcLayout ? 260 : 330);
+        SetLineWidth(m_apInfoText[iCurrentInfoIdx], bXenon ? 350 : bPcLayout ? 260
+                                                                             : 330);
         zstring szTmp = infoStruct.pText;
         szTmp.to_upper();
         m_apInfoText[iCurrentInfoIdx]->SetText(szTmp.c_str());
@@ -291,6 +317,9 @@ ZGUIElementLink PortHM3BriefingDetail::PortSetup(float *v2Pos, ZResourceManager 
     ZWINGROUP *&m_pDetails = this->*OBM_PRIVATE(BriefingDetailDetails);
     // Port: the numbers of the PC's own briefing window.
     const bool bPcWindow = PortPcMenuOriginalLayout();
+    // Port: the Xbox 360 page has room for 8 lines under a picture, and its DETAILS
+    // panel starts at 470.
+    const bool bXenon = PortPcMenuXenonBriefing();
     zstring szLocaleKey;
     zstring szPictureName;
     zstring szObjectiveNumber;
@@ -342,7 +371,8 @@ ZGUIElementLink PortHM3BriefingDetail::PortSetup(float *v2Pos, ZResourceManager 
         m_pTextSlider->SetColorSet(pColorSetYellow);
         m_pTextSlider->Setup(v2LocalPos, pResourceManager, pParent);
         if (m_pPic) {
-            m_pTextSlider->SetMaxNumOfLinesInUse(bPcWindow ? 10 : 9);
+            m_pTextSlider->SetMaxNumOfLinesInUse(bXenon ? 8 : bPcWindow ? 10
+                                                                        : 9);
         } else {
             m_pTextSlider->SetMaxNumOfLinesInUse(12);
         }
@@ -352,7 +382,8 @@ ZGUIElementLink PortHM3BriefingDetail::PortSetup(float *v2Pos, ZResourceManager 
     szTmp += AppendDetail(szObjectiveNumber.c_str(), "Weight");
     szTmp += AppendDetail(szObjectiveNumber.c_str(), "Hair");
     szTmp += AppendDetail(szObjectiveNumber.c_str(), "Age");
-    v2LocalPos[0] = v2Pos[0] + (bPcWindow ? 258.0f : 218.0f);
+    v2LocalPos[0] = v2Pos[0] + (bXenon ? 291.0f : bPcWindow ? 258.0f
+                                                            : 218.0f);
     v2LocalPos[1] = v2Pos[1] + 28.0f;
     m_pDetails = pResourceManager->GetTextGroup(v2LocalPos, pColorSetGreen, pParent, 1 << ZWINOBJ::TYPE_Background, ZResourceManager::FT_MENU, true, ZResourceManager::ELEFT);
     if (!szTmp.empty()) {
@@ -360,6 +391,39 @@ ZGUIElementLink PortHM3BriefingDetail::PortSetup(float *v2Pos, ZResourceManager 
         m_pDetails->SetLineSpacing(-5);
         m_pDetails->SetText(szTmp.c_str());
     }
+    return ElementLink;
+}
+
+// Port copy of 0x003d0568: ZHM3HintDetail::Setup (916 bytes) (src/hitman3/gui/menu/elements/briefingmenu.cpp)
+//
+// The line width is the game's 200 except on the Xbox 360's page, whose text has
+// 250 (the Width="500" of its other texts).
+ZGUIElementLink PortHM3HintDetail::PortSetup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent)
+{
+    ZGUIElementLink ElementLink = IGUIElement::Setup(v2Pos, pResourceManager, pParent);
+    ZLevelLinking *pLevelLinking = GetHM3GameData()->GetLevelLinking();
+    ZWINGROUP *&m_pText = this->*OBM_PRIVATE(HintDetailText);
+    zstring szLocaleKey;
+    zstring szIntelNumber;
+    zstring szTmp;
+    V2 v2LocalPos;
+    v2LocalPos[0] = v2Pos[0] + 2.0f;
+    v2LocalPos[1] = v2Pos[1] + 5.0f;
+    ZColorSet *pColorSetYellow = g_pGameData->m_pMenuElements->GetColorSet("Yellow");
+    m_pText = pResourceManager->GetTextGroup(v2LocalPos, pColorSetYellow, pParent, 1 << ZWINOBJ::TYPE_Background, ZResourceManager::FT_TEXT, true, ZResourceManager::ELEFT);
+    szIntelNumber = g_pGameData->GetMenuElements()->GetXMLGUISystem()->GetTopWindow()->GetTopSubWindow()->GetName();
+    const char *pStr = szIntelNumber.c_str();
+    while (pStr && *pStr && (*pStr < '0' || '9' < *pStr))
+        pStr++;
+    int lIntelNumber = atoi(pStr);
+    if (!pLevelLinking->IsIntelBought(static_cast<char>(lIntelNumber)))
+        szLocaleKey = "/AllLevels/Interface/BuyIntel";
+    else
+        szLocaleKey.format("/%s/MissionObjectives/Hints/%s", pLevelLinking->GetCurrentLevelName(), szIntelNumber.c_str());
+    // Port: the text's width on the Xbox 360's page.
+    SetLineWidth(m_pText, PortPcMenuXenonBriefing() ? 250 : 200);
+    SetLineSpace(m_pText, -5);
+    m_pText->SetText(g_pEngineData->m_pLocaleResources->GetResourceText("", szLocaleKey.c_str()));
     return ElementLink;
 }
 

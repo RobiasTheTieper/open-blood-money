@@ -527,6 +527,24 @@ static const char s_szPcLayoutBriefingTextLegend[] = PC_BRIEFING_TEXT_FRAME
     "<GuiElement Type=\"CloseWindow\" Text=\"Buttons/Back\" Font=\"Menu\" X=\"155\" Y=\"426\" TakeFocus=\"False\" />"
     "<GuiElement Text=\"BriefingMoney\" X=\"272\" Y=\"426\" ColorSet=\"Yellow\" Type=\"ShowVar\" Alignment=\"Left\" />";
 
+// The Xbox 360's briefing (its XENON blocks, 1280 x 720 pixels) in menu units, two
+// of its pixels each: a page of 640 x 360. Its Back and money are at X="240" and
+// "550", Y="642", and its weapon selection ends at X="1040". The header's second
+// line (GamePausedTextblock) is the console's own element.
+#define XENON_BRIEFING_BACK "<GuiElement Type=\"CloseWindow\" Text=\"Buttons/Back\" Font=\"Menu\" X=\"120\" Y=\"321\" />"
+#define XENON_BRIEFING_MONEY "<GuiElement Text=\"BriefingMoney\" X=\"275\" Y=\"321\" ColorSet=\"Yellow\" Type=\"ShowVar\" Alignment=\"Left\" />"
+#define XENON_BRIEFING_WEAPONS \
+    "<GuiElement Type=\"OpenWindow\" Text=\"Buttons/WeaponSelection\" Window=\"WeaponSelectMenu\" Alignment=\"Right\" X=\"520\" Y=\"321\" />"
+#define XENON_BRIEFING_TEXT_FRAME "X=\"177\" Y=\"87\" W=\"290\" H=\"215\" />"
+static const char s_szXenonPlatform[] = "<Platform XENON=\"True\"";
+static const char s_szXenonBriefingLegends[] =
+    "<Template Name=\"Legend1\">" XENON_BRIEFING_BACK XENON_BRIEFING_MONEY "</Template>"
+    "<Template Name=\"Legend2\">" XENON_BRIEFING_BACK XENON_BRIEFING_MONEY "</Template>"
+    "<Template Name=\"Legend3\"><Navigation Navigation=\"Horizontal\">" XENON_BRIEFING_MONEY XENON_BRIEFING_WEAPONS "</Navigation></Template>"
+    "<Template Name=\"Legend4\">" XENON_BRIEFING_BACK XENON_BRIEFING_MONEY XENON_BRIEFING_WEAPONS "</Template>";
+static const char s_szXenonBriefingTextLegend[] = XENON_BRIEFING_TEXT_FRAME
+    "<GuiElement Type=\"CloseWindow\" Text=\"Buttons/Back\" Font=\"Menu\" X=\"120\" Y=\"321\" TakeFocus=\"False\" />" XENON_BRIEFING_MONEY;
+
 // The credits have their own size (textcreditsoverridesdl.cpp) and keep the PS2's
 // page.
 static const char s_szCreditsWindow[] = "<Window Name=\"CreditsMenu\" Template=\"Window\">";
@@ -555,6 +573,10 @@ static bool s_bTakePcBlocks;
 // read that has any.
 static bool s_bReadPcLayout;
 static bool s_bPcLayout;
+// The Xbox 360's own briefing, in the menu file being read and in the last
+// briefing read.
+static bool s_bTakeXenonBlocks;
+static bool s_bXenonBriefing;
 
 static bool StartsWith(const char *p, const char *pEnd, const char *pszText)
 {
@@ -652,6 +674,17 @@ static void FindBlocks(const char *pText, int32 lSize)
             }
             if (s_bTakePcBlocks) {
                 s_alBlockAction[alOpen[lDepth]] = bHasPc ? 1 : -1;
+                continue;
+            }
+            // The training hints keep the port's window (s_szXenonTrainingWindow) and
+            // the PC's arrow that goes with its legend.
+            if (s_bTakeXenonBlocks) {
+                bool bTake = Contains(pStart, pOpenerEnd, "XENON=\"True\"");
+                if (Contains(pStart, p, "<Window Name=\"TrainingBriefing\""))
+                    bTake = bHasPs2;
+                else if (Contains(pStart, p, "<Template Name=\"NextButton\""))
+                    bTake = bHasPc;
+                s_alBlockAction[alOpen[lDepth]] = bTake ? 1 : -1;
                 continue;
             }
             if (s_bReadPcLayout && (bHasPc || bHasPs2)) {
@@ -888,6 +921,7 @@ static char *AddQuitToLauncher(char *pBuffer, int32 *piSize, const char *pOrigin
 
 static const char s_szPs2Platform[] = "<Platform PS2=\"True\">";
 static const char s_szPcPlatform[] = "<Platform PC=\"True\">";
+static const char s_szPs2Block[] = "<Platform PS2=\"True\"";
 
 // Replaces a span [pszFirst .. pszLast + pszLastEnd] inside any block that starts with pszPlatform.
 static char *ReplaceInPlatform(char *pBuffer, int32 *piSize, const char *pszPlatform, const char *pszFirst, const char *pszLast,
@@ -922,6 +956,86 @@ static char *ApplyMenuEdits(char *pBuffer, int32 *piSize, const SMenuEdit *pEdit
         pBuffer = ReplaceInPlatform(pBuffer, piSize, pszPlatform, pEdits[i].pszFind, pEdits[i].pszFind, "/>", pEdits[i].pszReplace,
             pBuffer != pOriginal);
     return pBuffer;
+}
+
+// A copy of the briefing with its places and sizes halved, from the Xbox 360's pixels
+// to menu units, or pBuffer when there is no memory for it. The PS2's blocks are
+// in those units, and so are the arrows of the port's training hints: the left one
+// every platform shares and the PC's right one.
+static char *HalveXenonSizes(char *pBuffer, int32 *piSize, bool bOwned)
+{
+    static const char *const names[] = {
+        "X", "Y", "W", "H", "Width", "LineSpace", "TextOffsetX", "TextOffsetY", "BrowserX", "BrowserY"
+    };
+    const char *pEnd = pBuffer + *piSize;
+    // Half a number has at most two more characters (".5").
+    char *pCopy = static_cast<char *>(SDL_malloc(static_cast<size_t>(*piSize) * 2));
+    if (!pCopy)
+        return pBuffer;
+    char *pOut = pCopy;
+    for (const char *p = pBuffer; p < pEnd;) {
+        const bool bPs2Block = StartsWith(p, pEnd, s_szPs2Block);
+        if (bPs2Block || StartsWith(p, pEnd, "<Template Name=\"PrevButton\"") || StartsWith(p, pEnd, "<Template Name=\"NextButton\"")) {
+            const char *pClose = FindText(p, pEnd, bPs2Block ? "</Platform>" : "/>");
+            if (!pClose)
+                pClose = pEnd;
+            SDL_memcpy(pOut, p, static_cast<size_t>(pClose - p));
+            pOut += pClose - p;
+            p = pClose;
+            continue;
+        }
+        const char c = *p++;
+        *pOut++ = c;
+        if (c != ' ' && c != '\t')
+            continue;
+        for (const char *pszName : names) {
+            const size_t lName = SDL_strlen(pszName);
+            if (!StartsWith(p, pEnd, pszName) || !StartsWith(p + lName, pEnd, "=\""))
+                continue;
+            const char *pNumber = p + lName + 2;
+            const char *pQuote = pNumber;
+            while (pQuote < pEnd && ((*pQuote >= '0' && *pQuote <= '9') || *pQuote == '-'))
+                pQuote++;
+            char szNumber[16];
+            const size_t lNumber = static_cast<size_t>(pQuote - pNumber);
+            if (pQuote == pEnd || *pQuote != '"' || lNumber == 0 || lNumber >= sizeof(szNumber))
+                break;
+            SDL_memcpy(szNumber, pNumber, lNumber);
+            szNumber[lNumber] = 0;
+            SDL_memcpy(pOut, p, lName + 2);
+            pOut += lName + 2;
+            const int lPixels = SDL_atoi(szNumber);
+            SDL_snprintf(szNumber, sizeof(szNumber), lPixels % 2 ? "%.1f" : "%.0f", lPixels * 0.5);
+            const size_t lHalf = SDL_strlen(szNumber);
+            SDL_memcpy(pOut, szNumber, lHalf);
+            pOut += lHalf;
+            p = pQuote;
+            break;
+        }
+    }
+    *piSize = static_cast<int32>(pOut - pCopy);
+    if (bOwned)
+        SDL_free(pBuffer);
+    return pCopy;
+}
+
+// The Xbox 360's briefing with the port's own parts: legends that can be clicked and
+// the training hints' legend, whose window is the port's.
+static char *PrepareXenonBriefing(char *pBuffer, int32 *piSize, const char *pOriginal)
+{
+    char *pCur = HalveXenonSizes(pBuffer, piSize, pBuffer != pOriginal);
+    if (pCur == pBuffer)
+        return pBuffer;
+    s_bTakeXenonBlocks = true;
+    s_bXenonBriefing = true;
+    pCur = ReplaceInPlatform(pCur, piSize, s_szXenonPlatform, "<Template Name=\"Legend1\">", "<Template Name=\"Legend4\">", "</Template>",
+        s_szXenonBriefingLegends, true);
+    pCur = ReplaceInPlatform(pCur, piSize, s_szXenonPlatform, "<Template Name=\"TrainingLegend\">", "<Template Name=\"TrainingLegend\">",
+        "</Template>", s_szPcTrainingLegend, true);
+    pCur = ReplaceInPlatform(pCur, piSize, s_szXenonPlatform, XENON_BRIEFING_TEXT_FRAME, "<GuiElement Template=\"Legend2\"", "/>",
+        s_szXenonBriefingTextLegend, true);
+    return ReplaceInPlatform(pCur, piSize, s_szXenonPlatform, "<GuiElement Type=\"GamePausedTextblock\"",
+        "<GuiElement Type=\"GamePausedTextblock\"", "/>", "", true);
 }
 
 // The port's own parts in the PC version's windows (s_bReadPcLayout).
@@ -1001,6 +1115,7 @@ static char *ReplaceMemoryCardStrings(char *pBuffer, int32 *piSize, bool bOwned,
 static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
 {
     s_bTakePcBlocks = false;
+    s_bTakeXenonBlocks = false;
     char *pCur = pBuffer;
     const char *pEnd = pCur + *piSize;
     const bool bFrontEnd = FindText(pCur, pEnd, "Name=\"MainMenu\"") != 0;
@@ -1081,6 +1196,9 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
         return pCur;
     }
     if (FindText(pCur, pEnd, "Name=\"HM3Briefing\"") != 0) {
+        s_bXenonBriefing = false;
+        if (DiscIsXbox360() && Settings().bPcHudSize)
+            return PrepareXenonBriefing(pCur, piSize, pBuffer);
         pCur = ReplaceInPs2Platform(pCur, piSize, "<Template Name=\"Legend1\">", "<Template Name=\"Legend4\">", "</Template>",
             s_szPcBriefingLegends, pCur != pBuffer);
         pCur = ReplaceInPs2Platform(pCur, piSize, BRIEFING_TEXT_FRAME, "<GuiElement Template=\"Legend2\"", "/>",
@@ -1246,4 +1364,9 @@ bool PortPcMenuPremissLayout()
 bool PortPcMenuOriginalLayout()
 {
     return s_bPcLayout;
+}
+
+bool PortPcMenuXenonBriefing()
+{
+    return s_bXenonBriefing;
 }

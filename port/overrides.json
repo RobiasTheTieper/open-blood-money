@@ -925,24 +925,30 @@
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
         "source_hash": "eb0978692a1088cd",
         "port_name": "PortHM3Objectives::PortSetup",
-        "port_hash": "17f59e4e60802119"
+        "port_hash": "7020f41d2cb9aeac"
       },
       "ZHM3ObjectivesBrief::Setup": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
         "source_hash": "93a6037d21f96dc8",
         "port_name": "PortHM3ObjectivesBrief::PortSetup",
-        "port_hash": "1ef17db3dcd8a7c0"
+        "port_hash": "88ef63a6aa680f25"
       },
       "ZHM3InfoList::Setup": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
         "source_hash": "c7ba4476d5d8ae8a",
-        "port_hash": "53af68be538e1876"
+        "port_hash": "608a9d0aeccc5cfd"
       },
       "ZHM3BriefingDetail::Setup": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
         "source_hash": "836ffbaf1040c4e3",
         "port_name": "PortHM3BriefingDetail::PortSetup",
-        "port_hash": "3524f5ca1500892c"
+        "port_hash": "af10254fa822065b"
+      },
+      "ZHM3HintDetail::Setup": {
+        "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
+        "source_hash": "a887fea9ceea3c99",
+        "port_name": "PortHM3HintDetail::PortSetup",
+        "port_hash": "dd6016431dae96cd"
       },
       "ZHM3TrainingInfo::Invalidate": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
@@ -1105,7 +1111,7 @@
       "IWindowInterface::OpenWindow": {
         "port": "port/engine/zwindows/xmlinterface/windows/_sdl/windowinterfaceoverridesdl.cpp",
         "source_hash": "e20af65cfe0da6ba",
-        "port_hash": "538c794fa46f67f6"
+        "port_hash": "2dc118264ac946c2"
       }
     },
     "src/engine/zwindows/xmlinterface/system/resourcemanager.cpp": {

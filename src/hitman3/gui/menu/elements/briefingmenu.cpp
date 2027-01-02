@@ -695,7 +695,7 @@ ZHM3HintDetail::ZHM3HintDetail() {
 }
 
 // 0x003d0568: ZHM3HintDetail::Setup (916 bytes)
-ZGUIElementLink ZHM3HintDetail::Setup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent) {
+OBM_FN ZGUIElementLink ZHM3HintDetail::Setup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent) {
     ZGUIElementLink ElementLink = IGUIElement::Setup(v2Pos, pResourceManager, pParent);
     ZLevelLinking *pLevelLinking = GetHM3GameData()->GetLevelLinking();
     zstring szLocaleKey;

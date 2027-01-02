@@ -19,13 +19,14 @@
 #include "engine/zstdlib/zbasegeom.h"
 #include "engine/zwindows/xmlinterface/readers/_sdl/pcmenublockssdl.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
+#include "hitman3/gui/_sdl/menuportsdl.h"
 
 // Port: fits a background picture taller than its window to the window's
 // height and centres it. Only a picture of one ZWINOBJ is changed (the
 // front-end pictures are). Its bounds are scaled by the object's scale
 // (ZWINOBJ::CalcCenSize), so its own size is the half size over that scale;
 // the scale this sets is reset each time the window opens.
-static void FitLargeBackground(ZWINGROUP *pWinGroup, const float *v2Pos, const float *v2WindowSize)
+static void FitLargeBackground(ZWINGROUP *pWinGroup, const float *v2Pos, const float *v2WindowSize, bool bSquareUnits)
 {
     if (!pWinGroup || !pWinGroup->m_pBaseGeom)
         return;
@@ -48,8 +49,8 @@ static void FitLargeBackground(ZWINGROUP *pWinGroup, const float *v2Pos, const f
         return;
     // A logical 512x448 screen is displayed as 4:3. Fit the complete
     // picture using square source pixels, including 16:9 Xbox artwork.
-    const float pixelAspect = (4.0f / 3.0f) * GPU_TARGET_HEIGHT / GPU_TARGET_WIDTH;
-    const float width = v2WindowSize[0] * GpuView().fWidth / GPU_TARGET_WIDTH;
+    const float pixelAspect = bSquareUnits ? 1.0f : (4.0f / 3.0f) * GPU_TARGET_HEIGHT / GPU_TARGET_WIDTH;
+    const float width = bSquareUnits ? v2WindowSize[0] : v2WindowSize[0] * GpuView().fWidth / GPU_TARGET_WIDTH;
     const float fScale = SDL_min(v2WindowSize[1] / fHeight, width * pixelAspect / fWidth);
     float v2Scale[2] = { fScale / pixelAspect, fScale };
     pPicture->SetScale(v2Scale, false);
@@ -84,6 +85,6 @@ void IWindowInterface::OpenWindow(ZResourceManager *pResourceManager, bool bPush
             v2Fit[1] = GPU_TARGET_HEIGHT;
         }
         V2 v2FitPos = { v2Pos[0] + (m_v2WindowSize[0] - v2Fit[0]) * 0.5f, v2Pos[1] + (m_v2WindowSize[1] - v2Fit[1]) * 0.5f };
-        FitLargeBackground(m_pWinGroupBackGround, v2FitPos, v2Fit);
+        FitLargeBackground(m_pWinGroupBackGround, v2FitPos, v2Fit, PortPcMenuXenonBriefing() && PortMenuIsBriefing(GetName()));
     }
 }

@@ -31,5 +31,8 @@ bool PortPcMenuPremissLayout();
 // 512 x 448 page: the PC installation's data with the menus at the PC's pixel
 // size (GpuOriginalUiScale). A UI scale changed in play keeps the windows read.
 bool PortPcMenuOriginalLayout();
+// True when the briefing took the Xbox 360's own layout, a page of 640 x 360 menu
+// units (the disc's 1280 x 720 pixels).
+bool PortPcMenuXenonBriefing();
 
 #endif

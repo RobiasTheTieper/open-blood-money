@@ -239,10 +239,20 @@ static void PcPageScale(float *pfScaleX, float *pfScaleY)
     *pfScaleY = fit * GPU_TARGET_HEIGHT / PC_PAGE_HEIGHT;
 }
 
+static bool WindowIsXenonBriefing(IWindowInterface *pWindow)
+{
+    return pWindow && PortPcMenuXenonBriefing() && PortMenuIsBriefing(pWindow->GetName());
+}
+
 // The PC version's own windows (PortPcMenuOriginalLayout) are larger than the
-// 512 x 448 screen they are centred on.
+// 512 x 448 screen they are centred on, and the Xbox 360's briefing is wider.
 static bool PcWindowPage(IWindowInterface *pWindow, float *pfWidth, float *pfHeight)
 {
+    if (WindowIsXenonBriefing(pWindow)) {
+        *pfWidth = pWindow->GetWindowSize()[0];
+        *pfHeight = pWindow->GetWindowSize()[1];
+        return true;
+    }
     if (!pWindow || !PortPcMenuOriginalLayout())
         return false;
     const float *v2Size = pWindow->GetWindowSize();
@@ -310,10 +320,21 @@ bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfSca
         return false;
     IWindowInterface *pTop = CameraWindow(pMenus, pCamera);
     const char *name = pTop ? pTop->GetName() : 0;
-    // The Xbox 360 briefing uses a 1280x720 canvas. Fit the shared 512x448
-    // template into that aspect, including the background and tap transform.
     const float safeWidth = GpuView().fWidth * safe.x / GPU_TARGET_WIDTH;
-    if (PortMenuIsBriefing(name) && GpuView().bWide && (DiscIsXbox360() || TouchControlsActive())) {
+    if (WindowIsXenonBriefing(pTop) && TouchControlsActive()) {
+        // As large as the screen has room for. Only the artwork fills the outer
+        // margin: Back is at y=321 of 360, 147 from the middle with its height.
+        const float fSquare = (3.0f / 4.0f) * GPU_TARGET_WIDTH / GPU_TARGET_HEIGHT;
+        const float fLines = pTop->GetWindowSize()[1];
+        *pfScaleY = SDL_min(SDL_min(GPU_TARGET_HEIGHT / fLines, safe.y * GPU_TARGET_HEIGHT * 0.5f / 147.0f),
+            GpuView().fWidth * safe.x / (pTop->GetWindowSize()[0] * fSquare));
+        *pfScaleX = *pfScaleY * fSquare;
+        return true;
+    }
+    // Without its own layout (pc_hud_size off) the Xbox 360's briefing artwork is
+    // 16:9 behind the PS2's page, as on touch screens. Fit the 512x448 template
+    // into that aspect, including the background and tap transform.
+    if (PortMenuIsBriefing(name) && !WindowIsXenonBriefing(pTop) && GpuView().bWide && (DiscIsXbox360() || TouchControlsActive())) {
         // Only the artwork fills the outer margin. Back is at y=401 of 448.
         const float wide = (16.0f / 9.0f) / (4.0f / 3.0f);
         *pfScaleY = SDL_min(1.0f, SDL_min(safe.y / 0.875f, safeWidth / wide));
@@ -465,7 +486,7 @@ bool PortMenuCreditsBackdrop(const ZCAMERA *pCamera)
 void PortPcMenuPageGrow(const ZCAMERA *pCamera, float *pfGrowX, float *pfGrowY)
 {
     *pfGrowX = *pfGrowY = 1.0f;
-    if (!pCamera || !PortPcMenuOriginalLayout() || !g_pGameData || !g_pGameData->GetMenuElements())
+    if (!pCamera || !(PortPcMenuOriginalLayout() || PortPcMenuXenonBriefing()) || !g_pGameData || !g_pGameData->GetMenuElements())
         return;
     ZXMLGUISystem *pMenus = g_pGameData->GetMenuElements()->GetXMLGUISystem();
     if (!pMenus || pMenus->GetNumOfWindows() <= 0)
